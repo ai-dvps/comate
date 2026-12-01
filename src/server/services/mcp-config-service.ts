@@ -103,7 +103,8 @@ export class McpConfigService extends EventEmitter {
     const entries = Object.entries(root.data.mcpServers).map(([name, raw]) => {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new McpConfigError(`mcpServers.${name}: invalid connection`);
       const object = raw as Record<string, unknown>;
-      const connection = mcpConnectionSchema.safeParse({ ...object, type: object.type ?? (object.command ? 'stdio' : 'http') });
+      const type = object.type === 'streamable-http' ? 'http' : object.type ?? (object.command ? 'stdio' : 'http');
+      const connection = mcpConnectionSchema.safeParse({ ...object, type });
       if (!connection.success) throw new McpConfigError(`mcpServers.${name}: ${this.validationMessage(connection.error)}`);
       return { name, enabled: true, connection: connection.data };
     });

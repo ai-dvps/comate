@@ -5,6 +5,27 @@ import { SqliteStore } from '../storage/sqlite-store.js';
 import { McpConfigService } from './mcp-config-service.js';
 
 describe('MCP configuration service', () => {
+  for (const jsonText of [true, false]) {
+    it(`imports streamable-http as HTTP from ${jsonText ? 'JSON text' : 'a parsed object'} without exposing URL credentials`, async () => {
+      const store = new SqliteStore(':memory:');
+      const service = new McpConfigService(store);
+      const connection = { type: 'streamable-http', url: 'https://example.test/mcp/v2/bot/msg?apikey=import-test-token' };
+      const configuration = { mcpServers: { '企业微信消息': connection } };
+      try {
+        await assert.rejects(service.import('global', { mcpServers: {
+          good: connection, bad: { ...connection, unsupported: 'value' },
+        } }));
+        assert.deepEqual(store.mcp.list('global'), []);
+        const [view] = await service.import('global', jsonText ? JSON.stringify(configuration) : configuration);
+        assert.equal(view.type, 'http');
+        assert.equal(view.url, 'https://example.test/mcp/v2/bot/msg');
+        assert.deepEqual(store.mcp.get(view.id)?.connection, { ...connection, type: 'http' });
+        assert.equal(connection.type, 'streamable-http');
+        assert.ok(!JSON.stringify(await service.list('global')).includes('import-test-token'));
+      } finally { store.close(); }
+    });
+  }
+
   it('rejects duplicate JSON service keys before any entry is imported', async () => {
     const store = new SqliteStore(':memory:');
     const service = new McpConfigService(store);

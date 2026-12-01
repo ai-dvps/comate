@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Import Streamable HTTP MCP configurations** — JSON imports now accept `type: "streamable-http"` as an alias for HTTP, preserving connection settings and URL credentials.
+
 ## [0.4.10] - 2026-11-16
 
 ### Added
