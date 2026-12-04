@@ -106,7 +106,7 @@ function buildSidecarTriple(triple: string, bundlePath: string) {
 async function build() {
   // The pkg runtime and better-sqlite3 ABI must share one supported Node major.
   // Fail before cleaning or producing build output when the local toolchain
-  // differs from the Node 22 runtime used by release CI.
+  // differs from the runtime used by release CI.
   assertSupportedSidecarBuildNode();
 
   // 1. Clean and prepare directories
@@ -483,8 +483,8 @@ async function build() {
   copyFileSync(nativeModuleSource, nativeModuleDest);
   console.log(`Copied to ${nativeModuleDest}`);
 
-  // ABI guard (KTD-1, U3): the pkg sidecar and this build process are both
-  // pinned to Node 22, so the staged .node must load under the current Node.
+  // ABI guard (KTD-1, U3): the pkg sidecar and this build process share a
+  // Node major, so the staged .node must load under the current Node.
   // node_modules can silently hold a foreign-ABI prebuild (an
   // npm install under a different Node major, or an Electron-ABI rebuild
   // flow); without this probe the defect only surfaces in the packaged app as
@@ -603,9 +603,8 @@ function stageNpmPackageTree(pkgName: string, version: string, pathInPkg: string
  * Obtain a better_sqlite3.node for the other macOS arch. A scratch
  * `npm install better-sqlite3@<ver>` runs better-sqlite3's own install script
  * (`prebuild-install || node-gyp rebuild --release`) with npm_config_arch/
- * npm_config_platform pointing at the target arch: on Node >= 22 (CI) this
- * downloads the official GitHub-releases prebuild (published from ABI v127);
- * otherwise prebuild-install misses and node-gyp cross-compiles from source
+ * npm_config_platform pointing at the target arch. This downloads the official
+ * prebuild for the build Node's ABI and target arch, or cross-compiles via node-gyp
  * (clang -arch x86_64 works on arm64 hosts and vice versa). Either way the
  * result is arch-asserted by the caller before it ships.
  */

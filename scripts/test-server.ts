@@ -55,7 +55,7 @@ function runServerTests(): void {
   }
 
   // The stable `--test-isolation` flag only exists on Node 23+; Node 22 (the
-  // repo-pinned toolchain, see .nvmrc/engines) carries the same feature behind
+  // previous toolchain) carries the same feature behind
   // `--experimental-test-isolation`. tsx is loaded via `--import` rather than
   // as the entry script: under process isolation Node re-execs one child per
   // test file, and only `--import`-registered loaders propagate into those

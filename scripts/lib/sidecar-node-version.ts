@@ -1,20 +1,18 @@
-export const SIDECAR_NODE_MAJOR = 22;
-
-export function getNodeMajor(version: string): number {
-  const match = /^v?(\d+)\./.exec(version);
-  if (!match) {
-    throw new Error(`Unable to determine Node major version from ${JSON.stringify(version)}`);
-  }
-  return Number(match[1]);
-}
+export const SIDECAR_NODE_MAJOR = 24;
+const SIDECAR_NODE_MIN_MINOR = 9;
 
 export function assertSupportedSidecarBuildNode(version = process.version): void {
-  const detectedMajor = getNodeMajor(version);
-  if (detectedMajor !== SIDECAR_NODE_MAJOR) {
+  const match = /^v?(\d+)\.(\d+)\.\d+$/.exec(version);
+  if (!match) {
+    throw new Error(`Unable to determine Node version from ${JSON.stringify(version)}`);
+  }
+
+  const [, major, minor] = match;
+  if (Number(major) !== SIDECAR_NODE_MAJOR || Number(minor) < SIDECAR_NODE_MIN_MINOR) {
+    const range = `>=${SIDECAR_NODE_MAJOR}.${SIDECAR_NODE_MIN_MINOR}.0 <${SIDECAR_NODE_MAJOR + 1}`;
     throw new Error(
-      `Sidecar builds require Node ${SIDECAR_NODE_MAJOR}.x, but ${version} is running. ` +
-        `Run \`nvm use\` (or activate another Node ${SIDECAR_NODE_MAJOR} environment), ` +
-        `reinstall/rebuild native dependencies, and retry.`,
+      `Sidecar builds require Node ${range}, but ${version} is running. ` +
+        `Run \`nvm use\` with a supported version, reinstall/rebuild native dependencies, and retry.`,
     );
   }
 }

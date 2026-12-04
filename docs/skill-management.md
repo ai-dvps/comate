@@ -12,7 +12,7 @@ The inventory discovers actual files in supported project and user roots. Lock r
 
 ## Bundled CLI
 
-`npm run build:cli:skills` builds `dist/skills-cli/bundle.cjs`. `build:sidecar` packages this as a separate Node 22 executable and copies the standard Skills and third-party notices into application resources. End users do not need a separate Node installation. Git sources still require Git.
+`npm run build:cli:skills` builds `dist/skills-cli/bundle.cjs`. `build:sidecar` packages this as a separate Node 24 executable and copies the standard Skills and third-party notices into application resources. End users do not need a separate Node installation. Git sources still require Git.
 
 The entry point in `scripts/skills-cli-entry.ts` reuses the pinned vendored Skills CLI 1.5.11. The vendor directory remains unchanged. Build-time transforms disable upstream telemetry and propagate both upstream partial-install failure branches to a nonzero exit code; a changed upstream anchor fails the build. `ThirdPartyNoticeText.txt` accompanies the packaged resources.
 

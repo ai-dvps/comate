@@ -6,7 +6,7 @@
   "type": "module",
   "main": "dist-electron/main/main.cjs",
   "engines": {
-    "node": ">=22 <23"
+    "node": ">=24.9.0 <25"
   },
   "workspaces": [
     "packages/*"

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Bundle Node 24 for the desktop sidecar and command-line tools** — Building CoMate now requires Node 24.9.0 or later in the Node 24 series.
+
 ### Fixed
 
 - **Import Streamable HTTP MCP configurations** — JSON imports now accept `type: "streamable-http"` as an alias for HTTP, preserving connection settings and URL credentials.

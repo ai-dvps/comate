@@ -78,10 +78,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          # >= 22.12 for CI robustness. electron-builder stays pinned at
-          # 26.12.1 regardless (26.14+ hard-crashes on Node 20.11 via the
-          # noble/hashes ESM require).
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install npm dependencies

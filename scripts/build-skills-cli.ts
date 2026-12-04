@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 export async function buildSkillsCli(outfile = resolve('dist/skills-cli/bundle.cjs')) {
   await build({
     entryPoints: [resolve('scripts/skills-cli-entry.ts')], outfile,
-    bundle: true, platform: 'node', target: 'node22', format: 'cjs',
+    bundle: true, platform: 'node', target: 'node24', format: 'cjs',
     define: { 'import.meta.url': 'undefined' },
     plugins: [{
       name: 'disable-upstream-telemetry',

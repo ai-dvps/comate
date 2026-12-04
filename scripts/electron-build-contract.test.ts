@@ -17,6 +17,7 @@ interface WorkflowStep {
   if?: string;
   shell?: string;
   run?: string;
+  with?: Record<string, unknown>;
 }
 
 interface BuildWorkflow {
@@ -32,13 +33,16 @@ function requiredWorkflowStep(steps: WorkflowStep[] | undefined, name: string): 
   return step;
 }
 
-test('the repository and sidecar build share the Node 22 runtime contract', () => {
+test('local development and release builds share the Node 24 runtime contract', () => {
   const packageJson = JSON.parse(readFileSync('package.json', 'utf8')) as PackageJson;
   const nvmVersion = readFileSync('.nvmrc', 'utf8').trim();
   const sidecarBuildSource = readFileSync('scripts/build-sidecar.ts', 'utf8');
+  const workflow = parse(readFileSync('.github/workflows/build.yml', 'utf8')) as BuildWorkflow;
+  const nodeSetup = requiredWorkflowStep(workflow.jobs?.build?.steps, 'Setup Node.js');
 
-  assert.equal(nvmVersion, '22', '.nvmrc must select the release sidecar Node major');
-  assert.equal(packageJson.engines?.node, '>=22 <23', 'package engines must reject other majors');
+  assert.equal(nvmVersion, '24', '.nvmrc must select the release sidecar Node major');
+  assert.equal(packageJson.engines?.node, '>=24.9.0 <25');
+  assert.equal(nodeSetup.with?.['node-version-file'], '.nvmrc');
   assert.match(
     sidecarBuildSource,
     /assertSupportedSidecarBuildNode\(\);[\s\S]*?if \(existsSync\(sidecarDir\)\)/,
