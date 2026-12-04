@@ -8,9 +8,10 @@ import { DEEPSEEK_MODEL } from '../../src/server/services/deepseek-runtime.js';
 export async function startDeepSeekMessagesFixture(holdPrompt?: string) {
   const reply = 'DeepSeek local fixture reply';
   const requests: Array<Record<string, unknown>> = [];
+  const apiKeys: Array<string | string[] | undefined> = [];
   const events = new EventEmitter();
   const fixture = createServer(async (req, res) => {
-    if (req.method !== 'POST' || req.url !== '/v1/messages') {
+    if (req.method !== 'POST' || req.url?.split('?', 1)[0] !== '/v1/messages') {
       res.writeHead(404).end();
       return;
     }
@@ -18,6 +19,7 @@ export async function startDeepSeekMessagesFixture(holdPrompt?: string) {
     for await (const chunk of req) body += String(chunk);
     const request = JSON.parse(body) as Record<string, unknown>;
     requests.push(request);
+    apiKeys.push(req.headers['x-api-key']);
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const lastMessage = Array.isArray(request.messages) ? request.messages.at(-1) : undefined;
     if (holdPrompt && lastMessage?.content?.at(-1)?.text === holdPrompt) {
@@ -42,7 +44,8 @@ export async function startDeepSeekMessagesFixture(holdPrompt?: string) {
   const address = fixture.address();
   assert.ok(address && typeof address === 'object');
   return {
-    reply, requests,
+    reply, requests, apiKeys,
+    baseUrl: `http://127.0.0.1:${address.port}`,
     waitForHeldRequest: () => once(events, 'held', { signal: AbortSignal.timeout(20_000) }),
     async configureSession(dataDir: string, sessionId: string): Promise<void> {
       const harnessHome = join(dataDir, 'deepseek-harness', sessionId);

@@ -27,7 +27,7 @@ const BIGMODEL_MODEL = 'glm-5.3';
 const PRESETS: readonly ProviderPresetDefinition[] = [
   {
     id: 'kimi',
-    version: 2,
+    version: 3,
     name: 'Kimi For Coding',
     vendorId: 'kimi',
     configuration: {
@@ -40,7 +40,8 @@ const PRESETS: readonly ProviderPresetDefinition[] = [
           format: 'openai-chat-completions',
         },
       },
-      models: { claudeCode: KIMI_MODEL, codex: KIMI_MODEL, openCode: KIMI_MODEL },
+      models: { claudeCode: KIMI_MODEL, codex: KIMI_MODEL, openCode: KIMI_MODEL, deepseek: 'kimi-for-coding' },
+      deepseek: { protocol: 'anthropic' },
       openCode: { protocol: 'openai' },
       claude: {},
       codex: {
@@ -53,7 +54,7 @@ const PRESETS: readonly ProviderPresetDefinition[] = [
           },
         },
       },
-      preset: { id: 'kimi', version: 2 },
+      preset: { id: 'kimi', version: 3 },
     },
     capabilities: {
       promptCacheRouting: 'auto',
@@ -64,7 +65,7 @@ const PRESETS: readonly ProviderPresetDefinition[] = [
   },
   {
     id: 'bigmodel',
-    version: 2,
+    version: 3,
     name: 'BigModel Coding Plan',
     vendorId: 'bigmodel',
     configuration: {
@@ -77,7 +78,8 @@ const PRESETS: readonly ProviderPresetDefinition[] = [
           format: 'openai-responses',
         },
       },
-      models: { claudeCode: BIGMODEL_MODEL, codex: BIGMODEL_MODEL, openCode: BIGMODEL_MODEL },
+      models: { claudeCode: BIGMODEL_MODEL, codex: BIGMODEL_MODEL, openCode: BIGMODEL_MODEL, deepseek: BIGMODEL_MODEL },
+      deepseek: { protocol: 'anthropic' },
       openCode: {
         protocol: 'anthropic',
         modelProfiles: {
@@ -104,7 +106,7 @@ const PRESETS: readonly ProviderPresetDefinition[] = [
           },
         },
       },
-      preset: { id: 'bigmodel', version: 2 },
+      preset: { id: 'bigmodel', version: 3 },
     },
     capabilities: {
       promptCacheRouting: 'unsupported',

@@ -193,9 +193,11 @@
     "models": {
       "claudeCode": "Claude Code model",
       "codex": "Codex model",
-      "openCode": "OpenCode model"
+      "openCode": "OpenCode model",
+      "deepseek": "DeepSeek Harness model"
     },
     "openCodeProtocol": "Protocol used by OpenCode",
+    "deepSeekProtocol": "Protocol used by DeepSeek Harness",
     "claudeCapabilities": "Advanced Claude Code capabilities",
     "codexCapabilities": "Advanced Codex capabilities",
     "openCodeCapabilities": "Advanced OpenCode capabilities",

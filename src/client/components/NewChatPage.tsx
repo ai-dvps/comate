@@ -150,7 +150,10 @@ export default function NewChatPage({
               workspaceId={workspaceId}
               mode="new-chat"
               backendId={composerOptions.backendId}
-              onBackendChange={(backendId) => updateComposerOptions({ backendId })}
+              onBackendChange={(backendId) => updateComposerOptions({
+                backendId,
+                ...((backendId === 'deepseek') !== (composerOptions.backendId === 'deepseek') ? { providerId: null } : {}),
+              })}
               providerId={composerOptions.providerId}
               onProviderChange={(providerId) => updateComposerOptions({ providerId })}
               codexModel={composerOptions.codexModel}
@@ -165,7 +168,7 @@ export default function NewChatPage({
                 if (!workspaceId || isSubmitting) return
                 void onSubmit(workspaceId, turn, {
                   backend: composerOptions.backendId ?? undefined,
-                  providerId: composerOptions.backendId === 'deepseek' ? undefined : composerOptions.providerId ?? undefined,
+                  providerId: composerOptions.providerId ?? undefined,
                   codexModel: composerOptions.codexModel ?? undefined,
                   codexEffort: composerOptions.codexEffort ?? undefined,
                   codexSpeed: composerOptions.codexSpeed ?? undefined,

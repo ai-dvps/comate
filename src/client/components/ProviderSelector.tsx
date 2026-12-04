@@ -325,9 +325,12 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
   }
 
   const nativeCodexActive = Boolean(activeBackend === 'codex' && codexAccount && !currentProviderId)
-  const displayName = nativeCodexActive
-    ? t('provider.codexAccount')
-    : currentProvider?.name ?? (missingProvider ? t('provider.unavailableProvider', { id: currentProviderId }) : (activeBackend === 'codex' ? t('provider.selectProvider') : defaultProvider?.name) ?? t('provider.default'))
+  const nativeDeepSeek = activeBackend === 'deepseek'
+  const nativeLabel = nativeDeepSeek ? t('provider.deepSeekOfficial') : t('provider.codexAccount')
+  const nativeActive = nativeCodexActive || (nativeDeepSeek && !currentProviderId)
+  const fallbackName = activeBackend === 'codex' ? t('provider.selectProvider') : defaultProvider?.name ?? t('provider.default')
+  const selectedName = missingProvider ? t('provider.unavailableProvider', { id: currentProviderId }) : fallbackName
+  const displayName = nativeActive ? nativeLabel : currentProvider?.name ?? selectedName
 
   return (
     <>
@@ -363,7 +366,7 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
           </div>
         )}
         {missingProvider && <div role="alert" className="mx-2 mb-1 rounded-md bg-destructive/10 px-2 py-1.5 text-[10px] text-destructive">{t('provider.missingProviderRepair')}</div>}
-        {activeBackend === 'codex' && codexAccount && (
+        {(nativeDeepSeek || (activeBackend === 'codex' && codexAccount)) && (
           <div
             role="button"
             tabIndex={0}
@@ -375,15 +378,15 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
               }
             }}
             className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-left text-xs rounded-md transition-colors cursor-pointer ${
-              nativeCodexActive ? 'bg-surface-active text-text-primary' : 'text-text-secondary hover:bg-surface-hover'
+              nativeActive ? 'bg-surface-active text-text-primary' : 'text-text-secondary hover:bg-surface-hover'
             }`}
           >
-            <ProviderAvatar name="Codex" className="w-5 h-5 text-[10px] flex-shrink-0" />
+            <ProviderAvatar name={nativeDeepSeek ? 'DeepSeek' : 'Codex'} className="w-5 h-5 text-[10px] flex-shrink-0" />
             <div className="min-w-0 flex-1">
-              <div className="font-medium truncate">{t('provider.codexAccount')}</div>
-              <div className="text-[10px] text-text-tertiary truncate">{t('provider.codexManagedByCodex')}</div>
+              <div className="font-medium truncate">{nativeLabel}</div>
+              <div className="text-[10px] text-text-tertiary truncate">{t(nativeDeepSeek ? 'provider.deepSeekOfficialCredential' : 'provider.codexManagedByCodex')}</div>
             </div>
-            <Check className={`w-3.5 h-3.5 flex-shrink-0 ${nativeCodexActive ? '' : 'opacity-0'}`} />
+            <Check className={`w-3.5 h-3.5 flex-shrink-0 ${nativeActive ? '' : 'opacity-0'}`} />
           </div>
         )}
         {providers.map((provider) => {
@@ -414,7 +417,7 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
               <ProviderAvatar name={provider.name} className="w-5 h-5 text-[10px] flex-shrink-0" />
               <div className="min-w-0 flex-1">
                 <div className="font-medium truncate">{provider.name}</div>
-                <div className="text-[10px] text-text-tertiary truncate">{provider.baseUrl}</div>
+                <div className="text-[10px] text-text-tertiary truncate">{nativeDeepSeek ? compatibility?.model : provider.baseUrl}</div>
                 {!isCodexCompatible && <div className="whitespace-normal break-words text-[10px] text-amber-500">{t(providerReasonKey(compatibility?.reason))}</div>}
                 {showUsage && (
                   <div className="mt-0.5">
@@ -426,7 +429,7 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
             </div>
           )
         })}
-        {providers.length === 0 && !(activeBackend === 'codex' && codexAccount) && (
+        {providers.length === 0 && !nativeDeepSeek && !(activeBackend === 'codex' && codexAccount) && (
           <div className="px-2.5 py-2 text-xs text-text-tertiary text-center">
             {t('provider.noProviders')}
           </div>

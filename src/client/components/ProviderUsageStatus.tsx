@@ -26,7 +26,7 @@ export default function ProviderUsageStatus({
   const providers = useProviderStore((s) => s.providers)
   const selectedProvider = providers.find((provider) => provider.id === session?.providerId)
   const defaultProvider = providers.find((provider) => provider.isDefault)
-  const activeProvider = session?.backend === 'deepseek' ? undefined : selectedProvider ?? defaultProvider
+  const activeProvider = selectedProvider ?? (session?.backend === 'deepseek' ? undefined : defaultProvider)
   const supportsUsage = activeProvider
     ? hasUsageSupport(activeProvider)
     : false

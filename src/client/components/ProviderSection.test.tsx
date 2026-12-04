@@ -23,13 +23,14 @@ const kimiConfiguration: ProviderConfiguration = {
     anthropic: { enabled: true, baseUrl: 'https://api.kimi.com/coding' },
     openai: { enabled: true, baseUrl: 'https://api.kimi.com/coding/v1', format: 'openai-chat-completions' },
   },
-  models: { claudeCode: 'kimi-k2.5', codex: 'kimi-k2.5', openCode: 'kimi-k2.5' },
+  models: { claudeCode: 'kimi-k2.5', codex: 'kimi-k2.5', openCode: 'kimi-k2.5', deepseek: 'kimi-for-coding' },
+  deepseek: { protocol: 'anthropic' },
   openCode: { protocol: 'openai' }, claude: {},
   codex: { modelProfiles: { 'kimi-k2.5': { promptCacheRouting: 'auto', thinking: 'required', supportedEfforts: ['low', 'high', 'xhigh'] } } },
-  preset: { id: 'kimi', version: 2 },
+  preset: { id: 'kimi', version: 3 },
 }
 const presets: ProviderPreset[] = [
-  { id: 'kimi', version: 2, name: 'Kimi For Coding', vendorId: 'kimi', configuration: kimiConfiguration, capabilities: { promptCacheRouting: 'auto', thinking: 'required', codexEffortWireMapping: {}, thirdPartySpeed: false } },
+  { id: 'kimi', version: 3, name: 'Kimi For Coding', vendorId: 'kimi', configuration: kimiConfiguration, capabilities: { promptCacheRouting: 'auto', thinking: 'required', codexEffortWireMapping: {}, thirdPartySpeed: false } },
   { id: 'custom', version: 1, name: 'Custom', vendorId: 'custom', configuration: customConfiguration, capabilities: { promptCacheRouting: 'unsupported', thinking: 'unknown', codexEffortWireMapping: {}, thirdPartySpeed: false } },
 ]
 
@@ -81,6 +82,27 @@ describe('ProviderSection', () => {
     expect(screen.getByLabelText('OpenAI upstream format')).toHaveValue('openai-chat-completions')
     expect(screen.getByLabelText('Codex model')).toHaveValue('kimi-k2.5')
     expect(screen.getByLabelText('Protocol used by OpenCode')).toHaveValue('openai')
+    expect(screen.getByLabelText('DeepSeek Harness model')).toHaveValue('kimi-for-coding')
+    expect(screen.getByLabelText('Protocol used by DeepSeek Harness')).toHaveValue('anthropic')
+  })
+
+  it('saves a DeepSeek Harness model and protocol independently of other Agents', async () => {
+    const user = userEvent.setup()
+    const updateProvider = vi.fn().mockResolvedValue({ provider: kimiProvider() })
+    useProviderStore.setState({ providers: [kimiProvider()], updateProvider })
+    renderSection()
+    await user.click(screen.getByRole('button', { name: 'Edit Provider' }))
+    const model = screen.getByLabelText('DeepSeek Harness model')
+    await user.clear(model)
+    await user.type(model, 'harness-model')
+    await user.selectOptions(screen.getByLabelText('Protocol used by DeepSeek Harness'), 'openai')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(updateProvider).toHaveBeenCalledWith('provider-kimi', expect.objectContaining({
+      configuration: expect.objectContaining({
+        models: expect.objectContaining({ deepseek: 'harness-model', codex: 'kimi-k2.5' }),
+        deepseek: { protocol: 'openai' },
+      }),
+    }), expect.any(Object))
   })
 
   it('confirms before a preset switch discards dirty edits', async () => {

@@ -59,6 +59,7 @@ vi.mock('../stores/provider-store', () => ({
           claude: { available: true, supportedEfforts: [], speedSupported: false },
           codex: { available: true, model: 'kimi-k2.5', supportedEfforts: ['low', 'high'], speedSupported: false },
           opencode: { available: false, reason: 'protocol-unsupported', supportedEfforts: [], speedSupported: false },
+          deepseek: { available: true, model: 'kimi-k2.5', supportedEfforts: [], speedSupported: false },
         },
       },
     ],
@@ -189,6 +190,17 @@ describe('ProviderSelector', () => {
     fireEvent.click(screen.getByText('Provider Two'))
 
     expect(setSessionProvider).toHaveBeenCalledWith('ws-1', 'session-1', 'provider-2')
+  })
+
+  it('shows the native DeepSeek route and selects a compatible Provider in New Chat', () => {
+    const onProviderChange = vi.fn()
+    render(<I18nextProvider i18n={i18n}>
+      <ProviderSelector mode="new-chat" workspaceId="ws-1" backendId="deepseek" providerId={null} onProviderChange={onProviderChange} />
+    </I18nextProvider>)
+    fireEvent.click(screen.getByRole('button', { name: /DeepSeek Official/i }))
+    expect(screen.getByRole('button', { name: /Provider One/i })).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByText('Provider Two'))
+    expect(onProviderChange).toHaveBeenCalledWith('provider-2')
   })
 
   it('handles a rejected session Codex settings request at the event boundary', async () => {

@@ -193,9 +193,11 @@
     "models": {
       "claudeCode": "Claude Code 模型",
       "codex": "Codex 模型",
-      "openCode": "OpenCode 模型"
+      "openCode": "OpenCode 模型",
+      "deepseek": "DeepSeek Harness 模型"
     },
     "openCodeProtocol": "OpenCode 使用的协议",
+    "deepSeekProtocol": "DeepSeek Harness 使用的协议",
     "claudeCapabilities": "Claude Code 高级能力",
     "codexCapabilities": "Codex 高级能力",
     "openCodeCapabilities": "OpenCode 高级能力",

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Try DeepSeek Harness in desktop chats** — Select the experimental DeepSeek agent per chat to use the official DeepSeek model, tool approvals, and resumable history. The [setup guide](docs/deepseek-harness.md) covers the pinned runtime and API key.
+- **Try DeepSeek Harness in desktop chats** — Select the experimental DeepSeek agent per chat for tool approvals and resumable history. Use DeepSeek Official or configure a model and endpoint in Providers, including the Kimi and BigModel presets. The [setup guide](docs/deepseek-harness.md) covers the pinned runtime and setup.
 
 ### Changed
 

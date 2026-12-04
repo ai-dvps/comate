@@ -25,6 +25,27 @@ function provider(configuration: ProviderConfigurationV1 = config): Provider {
 }
 
 describe('provider resolver', () => {
+  it('selects the configured DeepSeek Harness model and endpoint without inheriting another Agent model', () => {
+    const routed = {
+      ...config,
+      models: { ...config.models, deepseek: 'kimi-fixture' },
+      deepseek: { protocol: 'openai' as const },
+    };
+    const resolved = resolveProviderForAgent(provider(routed), 'deepseek');
+    assert.equal(resolved.available && resolved.model, 'kimi-fixture');
+    assert.equal(resolved.mode, 'direct-openai-chat');
+    assert.equal(providerAvailability(provider(routed)).deepseek.available, true);
+    assert.equal(resolveProviderForAgent(provider(), 'deepseek').available, false);
+    const responses = structuredClone(routed);
+    responses.endpoints.openai!.format = 'openai-responses';
+    assert.equal(resolveProviderForAgent(provider(responses), 'deepseek').mode, 'direct-openai-responses');
+    const anthropic = { ...structuredClone(routed), deepseek: { protocol: 'anthropic' as const } };
+    assert.equal(resolveProviderForAgent(provider(anthropic), 'deepseek').mode, 'direct-anthropic');
+    anthropic.endpoints.anthropic = { enabled: false, baseUrl: 'https://anthropic.example/api' };
+    const unavailable = resolveProviderForAgent(provider(anthropic), 'deepseek');
+    assert.equal(!unavailable.available && unavailable.reason, 'endpoint-disabled');
+  });
+
   it('selects only the requested Agent endpoint, model, and mode', () => {
     const claude = resolveProviderForAgent(provider(), 'claude');
     assert.equal(claude.available && claude.mode, 'direct-anthropic');

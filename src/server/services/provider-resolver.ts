@@ -54,6 +54,10 @@ type ResolutionSelection = {
   unsupported?: boolean;
 };
 
+function deepSeekProviderProtocol(config: NonNullable<Provider['configuration']>): 'anthropic' | 'openai' {
+  return config.deepseek?.protocol ?? (config.endpoints.openai?.enabled && !config.endpoints.anthropic?.enabled ? 'openai' : 'anthropic');
+}
+
 function selectionFor(provider: Provider, agent: BackendId): ResolutionSelection {
   const config = provider.configuration;
   if (!config) return {};
@@ -67,6 +71,14 @@ function selectionFor(provider: Provider, agent: BackendId): ResolutionSelection
       model: config.models.codex,
       mode: endpoint?.format === 'openai-chat-completions' ? 'codex-chat-route' : 'direct-openai-responses',
     };
+  }
+  if (agent === 'deepseek') {
+    const model = config.models.deepseek;
+    if (deepSeekProviderProtocol(config) === 'anthropic') {
+      return { endpoint: config.endpoints.anthropic, model, mode: 'direct-anthropic' };
+    }
+    const endpoint = config.endpoints.openai;
+    return { endpoint, model, mode: endpoint?.format === 'openai-chat-completions' ? 'direct-openai-chat' : 'direct-openai-responses' };
   }
   if (config.openCode.protocol === 'anthropic') {
     return { endpoint: config.endpoints.anthropic, model: config.models.openCode, mode: 'direct-anthropic' };
@@ -98,7 +110,6 @@ export function resolveProviderForAgent(provider: Provider, agent: BackendId): E
     speedSupported: false,
   });
   if (!config) return unavailable('configuration-missing');
-  if (agent === 'deepseek') return unavailable('protocol-unsupported');
   const selected = selectionFor(provider, agent);
   if (selected.unsupported) return unavailable('protocol-unsupported', selected.model);
   if (!selected.endpoint) return unavailable('endpoint-missing', selected.model);
@@ -134,11 +145,12 @@ export function resolveProviderForAgent(provider: Provider, agent: BackendId): E
   };
 }
 
-export function providerAvailability(provider: Provider): Record<Exclude<BackendId, 'deepseek'>, PublicProviderAvailability> {
+export function providerAvailability(provider: Provider): Record<BackendId, PublicProviderAvailability> {
   return {
     claude: redactResolvedProvider(resolveProviderForAgent(provider, 'claude')),
     codex: redactResolvedProvider(resolveProviderForAgent(provider, 'codex')),
     opencode: redactResolvedProvider(resolveProviderForAgent(provider, 'opencode')),
+    deepseek: redactResolvedProvider(resolveProviderForAgent(provider, 'deepseek')),
   };
 }
 

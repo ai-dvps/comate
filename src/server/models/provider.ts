@@ -15,6 +15,7 @@ export interface ProviderAgentModels {
   claudeCode?: string;
   codex?: string;
   openCode?: string;
+  deepseek?: string;
 }
 
 export interface ProviderClaudeOptions {
@@ -93,6 +94,7 @@ export interface ProviderConfigurationV1 {
     protocol: ProviderOpenCodeProtocol;
     modelProfiles?: Record<string, ProviderOpenCodeModelProfile>;
   };
+  deepseek?: { protocol: ProviderOpenCodeProtocol };
   claude: ProviderClaudeOptions;
   codex: ProviderCodexCapabilities;
   preset?: ProviderPresetProvenance;

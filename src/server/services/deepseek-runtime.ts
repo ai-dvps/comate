@@ -6,9 +6,21 @@ import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { getStorageDir } from '../storage/data-dir.js';
+import type { EffectiveProviderConfiguration } from './provider-resolver.js';
 
 export const DEEPSEEK_VERSION = '0.2.2-rc.5';
 export const DEEPSEEK_MODEL = 'deepseek-v4-flash';
+export const DEEPSEEK_CUSTOM_ROUTE = 'comate-provider';
+const PROVIDER_KEY_ENV = 'COMATE_DSH_PROVIDER_API_KEY';
+const PROVIDER_PROTOCOLS = {
+  'direct-anthropic': 'anthropic-messages',
+  'direct-openai-chat': 'openai-completions',
+  'direct-openai-responses': 'openai-responses',
+  'codex-chat-route': 'openai-completions',
+} as const;
+
+export type DeepSeekProviderRoute = Pick<Extract<EffectiveProviderConfiguration, { available: true }>,
+  'baseUrl' | 'credential' | 'mode' | 'model'>;
 let apiKey: string | undefined;
 
 export function captureDeepSeekCredential(): void {
@@ -21,8 +33,12 @@ export function stripDeepSeekCredential(env: NodeJS.ProcessEnv): void {
   if (apiKey && env.DEEPSEEK_API_KEY?.trim() === apiKey) delete env.DEEPSEEK_API_KEY;
 }
 
-export function redactDeepSeekCredential(text: string): string {
-  return apiKey ? text.split(apiKey).join('[REDACTED]') : text;
+export function hasDeepSeekOfficialCredential(): boolean {
+  return Boolean(apiKey);
+}
+
+export function redactDeepSeekCredential(text: string, credential = apiKey): string {
+  return credential ? text.split(credential).join('[REDACTED]') : text;
 }
 
 export interface DeepSeekNotification {
@@ -80,7 +96,7 @@ export function resolveDeepSeekInstallation(directory: string): { sdkEntry: stri
   }
 }
 
-export function deepseekChildEnvironment(key: string, parent = process.env): NodeJS.ProcessEnv {
+export function deepseekChildEnvironment(key?: string, parent = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const name of ['PATH', 'Path', 'HOME', 'USERPROFILE', 'SystemRoot', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'LANG']) {
     if (parent[name] !== undefined) env[name] = parent[name];
@@ -88,18 +104,17 @@ export function deepseekChildEnvironment(key: string, parent = process.env): Nod
   return {
     ...env,
     ...((process as NodeJS.Process & { pkg?: unknown }).pkg ? { PKG_EXECPATH: 'PKG_INVOKE_NODEJS' } : {}),
-    DEEPSEEK_API_KEY: key,
+    ...(key ? { DEEPSEEK_API_KEY: key } : {}),
     DSH_PERMISSION_MODE: 'workspace-write',
     DSH_TELEMETRY_MODE: 'DISABLED',
   };
 }
 
 export async function checkDeepSeekInstallation(directory: string): Promise<true | string> {
-  if (!apiKey) return 'DEEPSEEK_API_KEY is not configured';
   try {
     const { cliEntry } = resolveDeepSeekInstallation(directory);
     const { stdout } = await promisify(execFile)(process.execPath, [cliEntry, '--version'], {
-      env: deepseekChildEnvironment(''), timeout: 5_000, windowsHide: true,
+      env: deepseekChildEnvironment(), timeout: 5_000, windowsHide: true,
     });
     if (stdout.trim() === DEEPSEEK_VERSION) return true;
   } catch (error) {
@@ -114,10 +129,10 @@ export async function createDeepSeekClient(
   sessionId: string,
   cwd: string,
   onUserQuestion?: DeepSeekQuestionHandler,
+  route?: DeepSeekProviderRoute,
 ): Promise<DeepSeekClient> {
   const directory = process.env.COMATE_DEEPSEEK_RUNTIME_DIR;
-  const key = apiKey;
-  if (!directory || !key) throw new Error('DeepSeek Harness installation and API key are required');
+  if (!directory || !(route?.credential ?? apiKey)) throw new Error('DeepSeek Harness installation and API key are required');
   if (!/^[a-f0-9-]{36}$/i.test(sessionId)) throw new Error('Invalid DeepSeek session ID');
   const { sdkEntry, cliEntry } = resolveDeepSeekInstallation(directory);
   const dshHome = join(getStorageDir(), 'deepseek-harness', sessionId);
@@ -125,6 +140,14 @@ export async function createDeepSeekClient(
   const patch = join(dshHome, 'comate.patch.yml');
   await writeFile(patch, JSON.stringify([
     { id: 'session-log-deepseek', config: { enabled: false } },
+    ...(route ? [{
+      id: 'llm-pi-ai', config: { providers: {
+        [DEEPSEEK_CUSTOM_ROUTE]: {
+          api: PROVIDER_PROTOCOLS[route.mode], baseURL: route.baseUrl, apiKeyEnv: PROVIDER_KEY_ENV,
+          models: [{ id: route.model, contextWindow: 128_000, maxTokens: 8_192 }],
+        },
+      } },
+    }] : []),
   ]), { mode: 0o600 });
   // A file URL keeps Node's ESM loader responsible for this on-disk package,
   // including when the importing sidecar was built as a CJS pkg bundle.
@@ -133,7 +156,10 @@ export async function createDeepSeekClient(
   };
   return new HarnessClient({
     dshBin: cliEntry, dshHome, processCwd: cwd, patches: [patch],
-    env: deepseekChildEnvironment(key), onUserQuestion,
+    env: route
+      ? { ...deepseekChildEnvironment(), [PROVIDER_KEY_ENV]: route.credential }
+      : deepseekChildEnvironment(apiKey),
+    onUserQuestion,
     initializeTimeoutMs: 15_000, disposeEofGraceMs: 1_000, disposeGraceMs: 1_000,
   });
 }

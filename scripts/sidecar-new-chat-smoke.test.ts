@@ -240,18 +240,23 @@ test('packaged sidecar runs a real Codex turn through the production Provider ro
   }
 });
 
-test('packaged sidecar runs and restores a DeepSeek chat with the pinned SDK', {
-  skip: !process.env.COMATE_DEEPSEEK_RUNTIME_DIR && 'DeepSeek runtime is not installed',
-}, async () => {
+for (const routed of [false, true]) {
+  test(`packaged sidecar runs and restores a DeepSeek chat with the pinned SDK (${routed ? 'Provider' : 'official'})`, {
+    skip: !process.env.COMATE_DEEPSEEK_RUNTIME_DIR && 'DeepSeek runtime is not installed',
+  }, () => checkPackagedDeepSeekChat(routed));
+}
+
+async function checkPackagedDeepSeekChat(routed: boolean): Promise<void> {
   const dataDir = await mkdtemp(join(tmpdir(), 'comate-sidecar-deepseek-'));
   const holdPrompt = 'DeepSeek interrupt test';
+  const providerKey = routed ? `fixture-${randomBytes(24).toString('base64url')}` : 'comate-local-verification';
   const fixture = await startDeepSeekMessagesFixture(holdPrompt);
   const processOutput: string[] = [];
   const pathEnv = { isPackaged: false, resourcesPath: '', repoRoot: process.cwd(), platform: process.platform, arch: process.arch };
   const env = buildSidecarEnv({ dataDir, resourceDir: resolveResourceDir(pathEnv) });
   const start = (directory: string) => spawnSidecar({
     binaryPath: resolveSidecarBinaryPath(pathEnv),
-    env: { ...env, HOME: dataDir, USERPROFILE: dataDir, COMATE_DEEPSEEK_RUNTIME_DIR: directory, DEEPSEEK_API_KEY: 'comate-local-verification' },
+    env: { ...env, HOME: dataDir, USERPROFILE: dataDir, COMATE_DEEPSEEK_RUNTIME_DIR: directory, DEEPSEEK_API_KEY: routed ? '' : providerKey },
     logger: { info: message => processOutput.push(message), error: message => processOutput.push(message) },
     debugStdout: true,
     onStdoutLine: line => processOutput.push(line),
@@ -290,18 +295,36 @@ test('packaged sidecar runs and restores a DeepSeek chat with the pinned SDK', {
     port = ready.port;
     const baseUrl = `http://127.0.0.1:${port}`;
     const headers = { Authorization: `Bearer ${ready.desktopToken}`, 'Content-Type': 'application/json' };
+    let providerId: string | undefined;
+    if (routed) {
+      const response = await fetch(`${baseUrl}/api/providers`, {
+        method: 'POST', headers, body: JSON.stringify({
+          name: 'Packaged DeepSeek Provider', authToken: providerKey, agent: 'deepseek', skipHealthCheck: true,
+          configuration: {
+            schemaVersion: 1, endpoints: { anthropic: { enabled: true, baseUrl: fixture.baseUrl } },
+            models: { deepseek: 'kimi-fixture' }, deepseek: { protocol: 'anthropic' },
+            openCode: { protocol: 'anthropic' }, claude: {}, codex: {},
+          },
+        }),
+      });
+      assert.equal(response.status, 201, await response.clone().text());
+      const { provider } = await response.json() as { provider: { id: string; availability: { deepseek: { available: boolean } } } };
+      assert.equal(provider.availability.deepseek.available, true);
+      assert.doesNotMatch(JSON.stringify(provider), new RegExp(providerKey));
+      providerId = provider.id;
+    }
     const workspaceResponse = await fetch(`${baseUrl}/api/workspaces`, {
       method: 'POST', headers, body: JSON.stringify({ name: 'packaged-deepseek', folderPath: dataDir }),
     });
     assert.equal(workspaceResponse.status, 201, await workspaceResponse.clone().text());
     const { workspace: { id: workspaceId } } = await workspaceResponse.json() as { workspace: { id: string } };
     const sessionResponse = await fetch(`${baseUrl}/api/workspaces/${workspaceId}/sessions`, {
-      method: 'POST', headers, body: JSON.stringify({ backend: 'deepseek', prompt: 'DeepSeek first turn' }),
+      method: 'POST', headers, body: JSON.stringify({ backend: 'deepseek', providerId, prompt: 'DeepSeek first turn' }),
     });
     assert.equal(sessionResponse.status, 201, await sessionResponse.clone().text());
     const { id: sessionId } = await sessionResponse.json() as { id: string };
     const session = { workspaceId, sessionId };
-    await fixture.configureSession(dataDir, sessionId);
+    if (!routed) await fixture.configureSession(dataDir, sessionId);
     const firstSocket = await subscribe(session);
     await send(firstSocket, session, 'DeepSeek first turn');
     await Promise.all([
@@ -329,6 +352,11 @@ test('packaged sidecar runs and restores a DeepSeek chat with the pinned SDK', {
         messages.includes('DeepSeek resumed turn');
     }));
     assert.ok(fixture.requests.every(request => !Object.hasOwn(request, 'dsh_session_log')));
+    if (routed) {
+      assert.ok(fixture.requests.every(request => request.model === 'kimi-fixture'));
+      assert.ok(fixture.apiKeys.every(key => key === providerKey));
+      assert.equal(await directoryMatches(join(dataDir, 'deepseek-harness'), new RegExp(providerKey)), false);
+    }
     socket?.terminate();
     await shutdownSidecar(handle, { port, graceMs: 100, logger });
 
@@ -346,7 +374,7 @@ test('packaged sidecar runs and restores a DeepSeek chat with the pinned SDK', {
     await fixture.close();
     await rm(dataDir, { recursive: true, force: true });
   }
-});
+}
 
 function writeCompletedChatResponse(res: import('node:http').ServerResponse): void {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });

@@ -42,11 +42,12 @@ export interface ProviderConfiguration {
     anthropic?: { enabled: boolean; baseUrl: string }
     openai?: { enabled: boolean; baseUrl: string; format: ProviderOpenAiFormat }
   }
-  models: { claudeCode?: string; codex?: string; openCode?: string }
+  models: { claudeCode?: string; codex?: string; openCode?: string; deepseek?: string }
   openCode: {
     protocol: ProviderOpenCodeProtocol
     modelProfiles?: Record<string, ProviderOpenCodeModelProfile>
   }
+  deepseek?: { protocol: ProviderOpenCodeProtocol }
   claude: {
     defaultOpusModel?: string
     defaultSonnetModel?: string
@@ -83,7 +84,7 @@ export interface Provider {
   configuration?: ProviderConfiguration
   authTokenPresent: boolean
   isDefault: boolean
-  availability: Record<Exclude<BackendId, 'deepseek'>, ProviderAvailability> & { deepseek?: never }
+  availability: Record<Exclude<BackendId, 'deepseek'>, ProviderAvailability> & { deepseek?: ProviderAvailability }
   baseUrl: string
   protocol: 'anthropic' | 'openai-responses'
   model?: string
@@ -156,8 +157,9 @@ function normalizeProvider(raw: Partial<Provider> & Pick<Provider, 'id' | 'name'
   })
   return {
     ...raw,
-    availability: raw.availability ?? {
+    availability: {
       claude: unavailable('claude'), codex: unavailable('codex'), opencode: unavailable('opencode'),
+      deepseek: unavailable('deepseek'), ...raw.availability,
     },
     baseUrl,
     protocol,

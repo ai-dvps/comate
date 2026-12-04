@@ -47,7 +47,7 @@ export interface UsageLoginState {
 const API_BASE = '/api/providers'
 /** Avoid refetching on every render/open; the server always fetches live. */
 const CLIENT_FETCH_THROTTLE_MS = 10_000
-const USAGE_AGENT_IDS = ['claude', 'codex', 'opencode'] as const
+const USAGE_AGENT_IDS = ['claude', 'codex', 'opencode', 'deepseek'] as const
 
 /** Usage is available only for Providers carrying trusted preset provenance. */
 export function hasUsageSupport(provider: UsageProvider): boolean {

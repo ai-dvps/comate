@@ -1814,7 +1814,7 @@ export default function PromptInput(props: PromptInputProps) {
                       disabled={disabled}
                       hideNameBelowSm
                     />
-                    {showProvider && !isDeepSeek && (
+                    {showProvider && (
                       <ProviderSelector
                         mode="new-chat"
                         workspaceId={workspaceId}
@@ -1853,7 +1853,7 @@ export default function PromptInput(props: PromptInputProps) {
                 ) : sessionId && !isBotSession ? (
                   <>
                     <BackendSelector workspaceId={workspaceId} sessionId={sessionId} disabled={isComposerLocked || isRestarting} hideNameBelowSm />
-                    {showProvider && !isDeepSeek && <ProviderSelector workspaceId={workspaceId} sessionId={sessionId} disabled={isComposerLocked || isRestarting} hideNameBelowSm />}
+                    {showProvider && <ProviderSelector workspaceId={workspaceId} sessionId={sessionId} disabled={isComposerLocked || isRestarting} hideNameBelowSm />}
                     {showFast && !isDeepSeek && <FastModeToggle workspaceId={workspaceId} sessionId={sessionId} disabled={isComposerLocked || isRestarting} />}
                     {showApproval && !isDeepSeek && <ApprovalModeToggle workspaceId={workspaceId} sessionId={sessionId} disabled={isComposerLocked || isRestarting} hideNameBelowSm />}
                   </>

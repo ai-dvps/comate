@@ -5886,7 +5886,12 @@ function normalizeProviderConfiguration(configuration: ProviderConfigurationV1):
   if (configuration.openCode.protocol === 'anthropic' && !anthropic) throw new Error('Provider Anthropic endpoint is missing');
   if (configuration.openCode.protocol === 'openai' && !openai) throw new Error('Provider OpenAI endpoint is missing');
 
-  const models = normalizeStringRecord(configuration.models, ['claudeCode', 'codex', 'openCode']);
+  const models = normalizeStringRecord(configuration.models, ['claudeCode', 'codex', 'openCode', 'deepseek']);
+  const deepseek = configuration.deepseek;
+  if (deepseek !== undefined && (!isPlainObject(deepseek) ||
+      (deepseek.protocol !== 'anthropic' && deepseek.protocol !== 'openai'))) {
+    throw new Error('Provider DeepSeek Harness protocol is invalid');
+  }
   const claude = normalizeStringRecord(configuration.claude, [
     'defaultOpusModel', 'defaultSonnetModel', 'defaultHaikuModel', 'subagentModel', 'effortLevel',
   ]);
@@ -5905,6 +5910,7 @@ function normalizeProviderConfiguration(configuration: ProviderConfigurationV1):
     schemaVersion: PROVIDER_CONFIGURATION_VERSION,
     endpoints: { ...(anthropic && { anthropic }), ...(openai && { openai }) },
     models,
+    ...(deepseek && { deepseek: { protocol: deepseek.protocol } }),
     openCode: {
       protocol: configuration.openCode.protocol,
       ...(openCodeModelProfiles && { modelProfiles: openCodeModelProfiles }),

@@ -39,7 +39,7 @@ import {
 import { OpencodeBackendDriver, buildServeConfig } from './opencode-adapter.js';
 import { CodexBackendDriver } from './codex-adapter.js';
 import { DeepSeekBackendDriver } from './deepseek-adapter.js';
-import { DEEPSEEK_MODEL, stripDeepSeekCredential } from './deepseek-runtime.js';
+import { DEEPSEEK_MODEL, hasDeepSeekOfficialCredential, stripDeepSeekCredential } from './deepseek-runtime.js';
 import { getCodexDefaults } from './codex-settings.js';
 import { codexSessionService } from './codex-session-service.js';
 import {
@@ -799,11 +799,14 @@ export class ChatService {
     if (!localSession) return null;
     if (localSession.workspaceId !== workspaceId) return null;
     if ((input.backend ?? localSession.backend) === 'deepseek') {
+      if (input.approvalMode && input.approvalMode !== 'manual') {
+        throw new ChatError('DeepSeek uses manual approvals', 'DEEPSEEK_NATIVE_SETTINGS', 400);
+      }
       if (input.backend === 'deepseek' && localSession.backend !== 'deepseek') {
         await this.validateDeepSeekSelection({ ...localSession, providerId: input.providerId });
-        input = { ...input, providerId: null, approvalMode: 'manual', fastMode: false };
-      } else if (input.providerId || (input.approvalMode && input.approvalMode !== 'manual')) {
-        throw new ChatError('DeepSeek uses the official provider and manual approvals', 'DEEPSEEK_NATIVE_SETTINGS', 400);
+        input = { ...input, providerId: input.providerId ?? null, approvalMode: 'manual', fastMode: false };
+      } else if (input.providerId !== undefined) {
+        await this.validateDeepSeekSelection({ ...localSession, providerId: input.providerId });
       }
     }
     await this.validateCodexSelectionForUpdate(localSession, input);
@@ -1640,13 +1643,11 @@ export class ChatService {
     if (input.botId || (input.source && input.source !== 'gui')) {
       throw new ChatError('DeepSeek Harness is available for desktop chats only', 'DEEPSEEK_DESKTOP_ONLY', 409);
     }
-    if (input.providerId) {
-      throw new ChatError('DeepSeek Harness uses the official DeepSeek provider', 'DEEPSEEK_NATIVE_SETTINGS', 400);
-    }
     const availability = await getBackendAvailability('deepseek');
     if (availability.status !== 'available') {
       throw new ChatError(availability.reason ?? 'DeepSeek Harness is unavailable', 'BACKEND_UNAVAILABLE', 409);
     }
+    if (input.providerId) this.resolveRuntimeProvider({ providerId: input.providerId }, 'deepseek');
   }
 
   private async validateCodexSelectionForUpdate(session: ChatSession, input: UpdateSessionInput): Promise<void> {
@@ -1724,8 +1725,8 @@ export class ChatService {
     return projected;
   }
 
-  private resolveRuntimeProvider(session: ChatSession, backend: BackendId): RuntimeProviderResolution {
-    if (backend === 'deepseek' || (backend === 'codex' && !session.providerId)) {
+  private resolveRuntimeProvider(session: Pick<ChatSession, 'providerId' | 'codexModel' | 'codexEffort' | 'codexSpeed'>, backend: BackendId): RuntimeProviderResolution {
+    if ((backend === 'deepseek' || backend === 'codex') && !session.providerId) {
       return { source: 'native', revision: 'native' };
     }
     const source = session.providerId ? 'explicit' : 'inherited';
@@ -1869,6 +1870,9 @@ export class ChatService {
       const backend = await this.resolveSessionBackend(session);
       if (backend === 'deepseek') {
         await this.validateDeepSeekSelection(session);
+        if (!session.providerId && !hasDeepSeekOfficialCredential()) {
+          throw new ChatError('Set DEEPSEEK_API_KEY for DeepSeek Official or select a configured Provider', 'PROVIDER_CONFIGURATION_UNAVAILABLE', 409);
+        }
       } else if (backend === 'opencode' || backend === 'codex') {
         const availability = await getBackendAvailability(backend);
         if (availability.status !== 'available') {
@@ -1936,7 +1940,7 @@ export class ChatService {
       }
 
       const options: Options = backend === 'deepseek'
-        ? { cwd: normalizeWindowsPath(workspace.folderPath), model: DEEPSEEK_MODEL }
+        ? { cwd: normalizeWindowsPath(workspace.folderPath), model: providerResolution.effective?.model ?? DEEPSEEK_MODEL }
         : await this.buildSdkOptions(workspace, session, isBotSession, botUserId, providerResolution, true);
       if (session.source === 'scheduled' && backend === 'claude') {
         // U4 (KTD-3, path B): scheduled runs get the completion evaluator —
@@ -2057,6 +2061,7 @@ export class ChatService {
             ? new DeepSeekBackendDriver({
                 directory: normalizeWindowsPath(workspace.folderPath), sessionId,
                 backendSessionId: session.backendSessionId,
+                provider: providerResolution.effective,
                 persistAdmission: (id, message) => workspaceStore.recordDeepSeekAdmission(sessionId, id, message),
                 persistMessage: message => workspaceStore.recordDeepSeekMessage(sessionId, message),
               })

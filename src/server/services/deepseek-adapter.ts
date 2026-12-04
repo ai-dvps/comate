@@ -3,7 +3,7 @@ import type { Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-age
 import { isPlainObject } from '../utils/plain-object.js';
 import type { ChatMessage } from '../types/message.js';
 import type { BackendDriver, BackendToolRequestHandler } from './backend-driver.js';
-import { createDeepSeekClient, DEEPSEEK_MODEL, redactDeepSeekCredential, type DeepSeekClient, type DeepSeekNotification } from './deepseek-runtime.js';
+import { createDeepSeekClient, DEEPSEEK_CUSTOM_ROUTE, DEEPSEEK_MODEL, redactDeepSeekCredential, type DeepSeekClient, type DeepSeekNotification, type DeepSeekProviderRoute } from './deepseek-runtime.js';
 import { deepSeekText, deepSeekToolInput, deepSeekTranscriptEvent } from './deepseek-transcript.js';
 import { PushableIterator } from './pushable-iterator.js';
 
@@ -11,6 +11,7 @@ interface DeepSeekDriverOptions {
   sessionId: string;
   directory: string;
   backendSessionId?: string;
+  provider?: DeepSeekProviderRoute;
   persistAdmission(backendSessionId: string, message: ChatMessage): void;
   persistMessage(message: ChatMessage): void;
   createClient?: typeof createDeepSeekClient;
@@ -41,6 +42,8 @@ export class DeepSeekBackendDriver implements BackendDriver {
   constructor(private readonly options: DeepSeekDriverOptions) {
     this.backendSessionId = options.backendSessionId;
   }
+
+  private readonly redact = (text: string) => redactDeepSeekCredential(text, this.options.provider?.credential);
 
   bindToolRequestHandler(handler: BackendToolRequestHandler): void {
     this.handleToolRequest = handler;
@@ -90,7 +93,7 @@ export class DeepSeekBackendDriver implements BackendDriver {
     if (this.client) return this.client;
     const create = this.options.createClient ?? createDeepSeekClient;
     const client = await create(this.options.sessionId, this.options.directory,
-      (request, { signal }) => this.answerQuestion(request, signal));
+      (request, { signal }) => this.answerQuestion(request, signal), this.options.provider);
     this.client = client;
     if (turn.abort.signal.aborted) {
       await client.close();
@@ -100,7 +103,8 @@ export class DeepSeekBackendDriver implements BackendDriver {
     client.onRequest((method, params) => this.answerApproval(method, params));
     const result = await client.initialize({
       cwd: this.options.directory,
-      provider: 'deepseek-official', model: DEEPSEEK_MODEL,
+      provider: this.options.provider ? DEEPSEEK_CUSTOM_ROUTE : 'deepseek-official',
+      model: this.options.provider?.model ?? DEEPSEEK_MODEL,
       approvalRequests: true, capabilities: { userQuestions: true },
     });
     if (result.serverInfo?.name !== 'deepseek-harness-sdk-runtime') throw new Error('Unexpected DeepSeek runtime');
@@ -123,7 +127,7 @@ export class DeepSeekBackendDriver implements BackendDriver {
         try {
           this.options.persistAdmission(backendId, {
             id: turn.id, role: 'user', timestamp: Date.now(),
-            parts: [{ type: 'text', text: redactDeepSeekCredential(text) }],
+            parts: [{ type: 'text', text: this.redact(text) }],
           });
         } catch {
           turn.failure = 'DeepSeek accepted the turn, but its history could not be saved';
@@ -166,14 +170,14 @@ export class DeepSeekBackendDriver implements BackendDriver {
     const data = event.data;
     if (!isPlainObject(data)) return;
     if (event.type === 'tool/call' && typeof data.callId === 'string' && typeof data.name === 'string') {
-      const input = deepSeekToolInput(data.arguments, redactDeepSeekCredential);
+      const input = deepSeekToolInput(data.arguments, this.redact);
       if (input) turn.tools.set(data.callId, { name: data.name, input });
     }
     if (event.type === 'turn/end' && isPlainObject(data.reason) && data.reason.kind !== 'completed') {
       turn.failure ??= `DeepSeek turn ended: ${['aborted', 'blocked', 'max-tokens'].includes(String(data.reason.kind))
         ? data.reason.kind : 'error'}`;
     }
-    const projected = deepSeekTranscriptEvent(this.options.sessionId, event, redactDeepSeekCredential);
+    const projected = deepSeekTranscriptEvent(this.options.sessionId, event, this.redact);
     if (!projected) return;
     try {
       this.options.persistMessage(projected.history);
@@ -196,7 +200,7 @@ export class DeepSeekBackendDriver implements BackendDriver {
     turn.tools.delete(params.callId);
     const decision = await this.handleToolRequest({
       requestId: randomUUID(), toolUseId: params.callId, toolName: tool.name, input: tool.input,
-      description: typeof params.reason === 'string' ? redactDeepSeekCredential(params.reason) : undefined,
+      description: typeof params.reason === 'string' ? this.redact(params.reason) : undefined,
       signal: turn.abort.signal, oneShot: true,
     });
     if (turn.abort.signal.aborted) return { outcome: 'cancelled' };
@@ -212,12 +216,12 @@ export class DeepSeekBackendDriver implements BackendDriver {
     const questions = request.questions.flatMap(q =>
       isPlainObject(q) && typeof q.id === 'string' && typeof q.question === 'string'
         ? [{
-            id: q.id, question: redactDeepSeekCredential(q.question),
-            header: typeof q.header === 'string' ? redactDeepSeekCredential(q.header) : undefined,
+            id: q.id, question: this.redact(q.question),
+            header: typeof q.header === 'string' ? this.redact(q.header) : undefined,
             multiSelect: q.multiSelect === true,
             options: Array.isArray(q.options) ? q.options.filter(isPlainObject).flatMap(option =>
-              typeof option.label === 'string' && redactDeepSeekCredential(option.label) === option.label
-                ? [{ label: option.label, description: typeof option.description === 'string' ? redactDeepSeekCredential(option.description) : undefined }]
+              typeof option.label === 'string' && this.redact(option.label) === option.label
+                ? [{ label: option.label, description: typeof option.description === 'string' ? this.redact(option.description) : undefined }]
                 : [],
             ) : [],
           }] : []);

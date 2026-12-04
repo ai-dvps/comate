@@ -50,14 +50,22 @@ function providerSummary(provider: Provider): string {
 }
 
 function healthAgent(kind: EndpointKind, form: ProviderFormData): BackendId {
+  const config = form.configuration
+  if (config.models.deepseek && deepSeekProtocol(config) === kind &&
+      !(kind === 'anthropic' ? config.models.claudeCode : config.models.codex)) return 'deepseek'
   if (kind === 'anthropic') return 'claude'
   return form.configuration.openCode.protocol === 'openai' && !form.configuration.models.codex ? 'opencode' : 'codex'
+}
+
+function deepSeekProtocol(config: ProviderConfiguration): EndpointKind {
+  return config.deepseek?.protocol ?? (config.endpoints.openai?.enabled && !config.endpoints.anthropic?.enabled ? 'openai' : 'anthropic')
 }
 
 function firstHealthAgent(form: ProviderFormData): BackendId {
   const config = form.configuration
   if (config.endpoints.anthropic?.enabled && config.models.claudeCode) return 'claude'
   if (config.endpoints.openai?.enabled && config.models.codex) return 'codex'
+  if (config.models.deepseek && config.endpoints[deepSeekProtocol(config)]?.enabled) return 'deepseek'
   return 'opencode'
 }
 
@@ -463,15 +471,24 @@ export default function ProviderSection() {
           <EndpointCard kind="openai" form={form} state={endpointStates.openai.state} error={endpointStates.openai.error} editable onChange={updateConfiguration} onTest={existing ? () => testEndpoint('openai') : undefined} />
         </div>
 
-        <fieldset className="mb-4 grid gap-4 rounded-xl border border-border p-4 sm:grid-cols-3">
+        <fieldset className="mb-4 grid gap-4 rounded-xl border border-border p-4 sm:grid-cols-2 lg:grid-cols-4">
           <legend className="px-1 text-xs font-semibold text-text-primary">{t('providers.agentModels')}</legend>
-          {(['claudeCode', 'codex', 'openCode'] as const).map((agent) => <label key={agent} className="text-[11px] font-medium text-text-tertiary">{t(`providers.models.${agent}`)}<input value={form.configuration.models[agent] ?? ''} onChange={(event) => updateConfiguration({ ...form.configuration, models: { ...form.configuration.models, [agent]: event.target.value } })} className="mt-1 block w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-accent/40" /></label>)}
-          <label className="text-[11px] font-medium text-text-tertiary sm:col-span-3">{t('providers.openCodeProtocol')}
+          {(['claudeCode', 'codex', 'openCode', 'deepseek'] as const).map((agent) => <label key={agent} className="text-[11px] font-medium text-text-tertiary">{t(`providers.models.${agent}`)}<input value={form.configuration.models[agent] ?? ''} onChange={(event) => updateConfiguration({ ...form.configuration, models: { ...form.configuration.models, [agent]: event.target.value } })} className="mt-1 block w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-accent/40" /></label>)}
+          <label className="text-[11px] font-medium text-text-tertiary lg:col-start-3">{t('providers.openCodeProtocol')}
             <select value={form.configuration.openCode.protocol} onChange={(event) => {
               const protocol = event.target.value as 'anthropic' | 'openai'
               const modelProfiles = Object.fromEntries(Object.entries(form.configuration.openCode.modelProfiles ?? {}).map(([model, profile]) => [model, { ...profile, variants: undefined, reasoningField: undefined }]))
               updateConfiguration({ ...form.configuration, openCode: { protocol, ...(Object.keys(modelProfiles).length && { modelProfiles }) } })
             }} className="mt-1 block w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-accent/40"><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option></select>
+          </label>
+          <label className="text-[11px] font-medium text-text-tertiary">{t('providers.deepSeekProtocol')}
+            <select value={deepSeekProtocol(form.configuration)} onChange={(event) => {
+              const protocol = event.target.value as EndpointKind
+              updateConfiguration({ ...form.configuration, deepseek: { protocol } })
+            }} className="mt-1 block w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
+              <option value="anthropic">Anthropic</option>
+              <option value="openai">OpenAI</option>
+            </select>
           </label>
         </fieldset>
 
