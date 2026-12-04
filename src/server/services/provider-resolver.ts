@@ -98,6 +98,7 @@ export function resolveProviderForAgent(provider: Provider, agent: BackendId): E
     speedSupported: false,
   });
   if (!config) return unavailable('configuration-missing');
+  if (agent === 'deepseek') return unavailable('protocol-unsupported');
   const selected = selectionFor(provider, agent);
   if (selected.unsupported) return unavailable('protocol-unsupported', selected.model);
   if (!selected.endpoint) return unavailable('endpoint-missing', selected.model);
@@ -133,7 +134,7 @@ export function resolveProviderForAgent(provider: Provider, agent: BackendId): E
   };
 }
 
-export function providerAvailability(provider: Provider): Record<BackendId, PublicProviderAvailability> {
+export function providerAvailability(provider: Provider): Record<Exclude<BackendId, 'deepseek'>, PublicProviderAvailability> {
   return {
     claude: redactResolvedProvider(resolveProviderForAgent(provider, 'claude')),
     codex: redactResolvedProvider(resolveProviderForAgent(provider, 'codex')),

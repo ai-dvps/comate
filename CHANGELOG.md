@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Try DeepSeek Harness in desktop chats** — Select the experimental DeepSeek agent per chat to use the official DeepSeek model, tool approvals, and resumable history. The [setup guide](docs/deepseek-harness.md) covers the pinned runtime and API key.
+
 ### Changed
 
 - **Bundle Node 24 for the desktop sidecar and command-line tools** — Building CoMate now requires Node 24.9.0 or later in the Node 24 series.

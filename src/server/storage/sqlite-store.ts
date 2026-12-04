@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Workspace, WorkspaceSettings, CreateWorkspaceInput, UpdateWorkspaceInput, BrowserSiteAuthEntry, BrowserSiteAuthStoredEntry } from '../models/workspace.js';
 import { BrowserSiteAuthReadError, decodeSiteAuthEntry, encodeSiteAuthEntry, isEncryptedSiteAuthEntry } from '../services/browser-site-auth.js';
 import type { ChatSession, ApprovalMode } from '../models/session.js';
+import type { ChatMessage } from '../types/message.js';
 import type {
   Bot,
   BotChannel,
@@ -416,6 +417,14 @@ export class SqliteStore {
       )
     `);
     const sessionColumns = this.db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[];
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS deepseek_messages (
+        session_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        message_json TEXT NOT NULL,
+        PRIMARY KEY (session_id, message_id)
+      )
+    `);
     if (!sessionColumns.some(col => col.name === 'approval_mode')) {
       this.db.exec('ALTER TABLE sessions ADD COLUMN approval_mode TEXT');
     }
@@ -2360,6 +2369,7 @@ export class SqliteStore {
         DELETE FROM user_sessions WHERE session_id IN (SELECT id FROM sessions WHERE workspace_id = ?)
       `).run(id);
       this.db.prepare('DELETE FROM session_metadata WHERE session_id IN (SELECT id FROM sessions WHERE workspace_id = ?)').run(id);
+      this.db.prepare('DELETE FROM deepseek_messages WHERE session_id IN (SELECT id FROM sessions WHERE workspace_id = ?)').run(id);
       this.db.prepare('DELETE FROM sessions WHERE workspace_id = ?').run(id);
       // Deleted-session tombstones die with their workspace: a re-added
       // workspace starts clean and re-discovers whatever is on disk.
@@ -2501,6 +2511,35 @@ export class SqliteStore {
       .run(backendSessionId, now, id);
   }
 
+  recordDeepSeekAdmission(id: string, backendSessionId: string, message: ChatMessage): void {
+    this.db.transaction(() => {
+      const result = this.db.prepare(`
+        UPDATE sessions SET backend_session_id = ?, is_draft = 0
+        WHERE id = ? AND backend = 'deepseek'
+      `).run(backendSessionId, id);
+      if (result.changes !== 1) throw new Error('DeepSeek session is unavailable');
+      this.recordDeepSeekMessage(id, message);
+    })();
+  }
+
+  recordDeepSeekMessage(id: string, message: ChatMessage): void {
+    this.db.prepare(`
+      INSERT INTO deepseek_messages (session_id, message_id, message_json)
+      SELECT id, ?, ? FROM sessions WHERE id = ? AND backend = 'deepseek'
+      ON CONFLICT(session_id, message_id) DO NOTHING
+    `).run(message.id, JSON.stringify(message), id);
+  }
+
+  loadDeepSeekMessages(id: string, workspaceId: string): ChatMessage[] {
+    const rows = this.db.prepare(`
+      SELECT m.message_json FROM deepseek_messages AS m
+      JOIN sessions AS s ON s.id = m.session_id
+      WHERE s.id = ? AND s.workspace_id = ? AND s.backend = 'deepseek'
+      ORDER BY m.rowid
+    `).all(id, workspaceId) as Array<{ message_json: string }>;
+    return rows.map(row => JSON.parse(row.message_json) as ChatMessage);
+  }
+
   createLocalSession(
     workspaceId: string,
     name: string,
@@ -2605,6 +2644,7 @@ export class SqliteStore {
         { workspace_id: string } | undefined;
       if (session) this.purgeBrowserTasksForSession(session.workspace_id, id);
       this.db.prepare('DELETE FROM user_sessions WHERE session_id = ?').run(id);
+      this.db.prepare('DELETE FROM deepseek_messages WHERE session_id = ?').run(id);
       const result = this.db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
       return result.changes > 0;
     })();
@@ -2629,6 +2669,7 @@ export class SqliteStore {
       if (!session) return false;
       this.purgeBrowserTasksForSession(session.workspace_id, id);
       this.db.prepare('DELETE FROM user_sessions WHERE session_id = ?').run(id);
+      this.db.prepare('DELETE FROM deepseek_messages WHERE session_id = ?').run(id);
       const result = this.db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
       this.db.prepare(`
         INSERT INTO deleted_sessions (session_id, workspace_id, deleted_at)

@@ -13,6 +13,7 @@ import { loadWorkflowState, listWorkflowRunIds } from '../services/workflow-load
 import { validateQuestionAnswers } from '../utils/question-answer-validation.js';
 import { TaskRunChangedError } from '../services/session-runtime.js';
 import { deriveFallbackSessionTitle } from '../utils/session-title.js';
+import { BACKEND_IDS } from '../services/agent-backends.js';
 
 const router = Router({ mergeParams: true });
 
@@ -60,8 +61,8 @@ router.post('/sessions', async (req, res) => {
       res.status(400).json({ error: 'approvalMode must be one of: auto, readonly, manual' });
       return;
     }
-    if (backend !== undefined && !['claude', 'opencode', 'codex'].includes(backend)) {
-      res.status(400).json({ error: 'backend must be one of: claude, opencode, codex' });
+    if (backend !== undefined && !BACKEND_IDS.includes(backend)) {
+      res.status(400).json({ error: `backend must be one of: ${BACKEND_IDS.join(', ')}` });
       return;
     }
     if (fastMode !== undefined && typeof fastMode !== 'boolean') {
@@ -287,7 +288,8 @@ router.post('/sessions/:sessionId/approvals/:requestId', async (req, res) => {
     // resolution carries its source and the gate writes the same-shaped
     // audit row either way.
     const runtime = chatService.getRuntimeIfExists(sessionId);
-    if (!runtime) {
+    const local = store.getLocalSession(sessionId);
+    if (!runtime || (local?.backend === 'deepseek' && local.workspaceId !== (req.params as { id?: string }).id)) {
       res.status(404).json({ error: 'No active approval for this session', code: 'APPROVAL_NOT_FOUND' });
       return;
     }
@@ -363,6 +365,11 @@ router.post('/sessions/:sessionId/interrupt', async (req, res) => {
     const runtime = chatService.getRuntimeIfExists(sessionId);
     if (!runtime) {
       res.json({ ok: true });
+      return;
+    }
+    const local = store.getLocalSession(sessionId);
+    if (local?.backend === 'deepseek' && local.workspaceId !== (req.params as { id?: string }).id) {
+      res.status(404).json({ error: 'Session not found', code: 'SESSION_NOT_FOUND' });
       return;
     }
     await runtime.stopAll();

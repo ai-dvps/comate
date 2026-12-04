@@ -9,12 +9,12 @@ import type { BackendId } from './agent-backends.js';
 import type { SkillInstallation } from '../../shared/skill-types.js';
 export type { SkillInstallation } from '../../shared/skill-types.js';
 
-interface SkillRoot { path: string; scope: SkillInstallation['scope']; backends: BackendId[] }
-const ALL: BackendId[] = ['claude', 'codex', 'opencode'];
+interface SkillRoot { path: string; scope: SkillInstallation['scope']; backends: SkillInstallation['backends'] }
+const ALL: SkillInstallation['backends'] = ['claude', 'codex', 'opencode'];
 
 export function skillRoots(workspace?: string, home = getPrimaryHomeDir(), config = process.env.XDG_CONFIG_HOME || path.join(home, '.config')): SkillRoot[] {
   const roots: SkillRoot[] = [];
-  const add = (base: string, scope: SkillRoot['scope'], relative: string, backends: BackendId[]) => roots.push({ path: path.join(base, relative), scope, backends });
+  const add = (base: string, scope: SkillRoot['scope'], relative: string, backends: SkillRoot['backends']) => roots.push({ path: path.join(base, relative), scope, backends });
   for (const [base, scope] of [[workspace, 'project'], [home, 'global']] as const) {
     if (!base) continue;
     add(base, scope, '.claude/skills', ALL);
@@ -117,7 +117,7 @@ export async function discoverInstalledSkills(workspace?: string, home = getPrim
 }
 
 export function skillCommands(skills: SkillInstallation[], backend: BackendId) {
-  return skills.filter((skill) => skill.backends.includes(backend)).map((skill) => ({
+  return skills.filter((skill) => skill.backends.some(id => id === backend)).map((skill) => ({
     name: skill.invocationName,
     displayName: skill.name,
     description: `${skill.description} (${skill.scope}: ${skill.installPath})`,

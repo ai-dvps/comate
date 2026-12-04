@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { WebSocket } from 'ws';
+import { startDeepSeekMessagesFixture } from './fixtures/deepseek-messages-fixture.js';
 import { startManagedMcpHttpFixture } from './fixtures/managed-mcp-http-fixture.js';
 
 import {
@@ -239,6 +240,114 @@ test('packaged sidecar runs a real Codex turn through the production Provider ro
   }
 });
 
+test('packaged sidecar runs and restores a DeepSeek chat with the pinned SDK', {
+  skip: !process.env.COMATE_DEEPSEEK_RUNTIME_DIR && 'DeepSeek runtime is not installed',
+}, async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'comate-sidecar-deepseek-'));
+  const holdPrompt = 'DeepSeek interrupt test';
+  const fixture = await startDeepSeekMessagesFixture(holdPrompt);
+  const processOutput: string[] = [];
+  const pathEnv = { isPackaged: false, resourcesPath: '', repoRoot: process.cwd(), platform: process.platform, arch: process.arch };
+  const env = buildSidecarEnv({ dataDir, resourceDir: resolveResourceDir(pathEnv) });
+  const start = (directory: string) => spawnSidecar({
+    binaryPath: resolveSidecarBinaryPath(pathEnv),
+    env: { ...env, HOME: dataDir, USERPROFILE: dataDir, COMATE_DEEPSEEK_RUNTIME_DIR: directory, DEEPSEEK_API_KEY: 'comate-local-verification' },
+    logger: { info: message => processOutput.push(message), error: message => processOutput.push(message) },
+    debugStdout: true,
+    onStdoutLine: line => processOutput.push(line),
+  });
+  let handle = start(process.env.COMATE_DEEPSEEK_RUNTIME_DIR!);
+  let port: number | undefined;
+  let socket: WebSocket | undefined;
+  const subscribe = async (session: Record<string, string>) => {
+    socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await once(socket, 'open');
+    await wsRequest(socket, 'subscribe-deepseek', 'subscribe', session);
+    return socket;
+  };
+  const history = async (ws: WebSocket, session: Record<string, string>) => {
+    const response = waitForWsMessage(ws, (message) => message.id === 'history-deepseek', 20_000);
+    ws.send(JSON.stringify({ id: 'history-deepseek', type: 'loadMessages', payload: session }));
+    const result = await response;
+    assert.equal(result.ok, true, result.error?.message);
+    return JSON.stringify(result.payload);
+  };
+  const send = async (ws: WebSocket, session: Record<string, string>, content: string) => {
+    let renderedReply = false;
+    const completion = waitForWsMessage(ws, (message) => {
+      if (message.eventType !== 'sse') return false;
+      renderedReply ||= JSON.stringify(message.data).includes(fixture.reply);
+      return (message.data as { type?: string } | undefined)?.type === 'result';
+    }, 18_000);
+    const [, result] = await Promise.all([
+      wsRequest(ws, 'send-deepseek', 'sendMessage', { ...session, clientTurnId: randomUUID(), content }), completion,
+    ]).catch(error => { throw new Error(`DeepSeek smoke failed during ${content}`, { cause: error }); });
+    assert.doesNotMatch(JSON.stringify(result.data), /"isError":true|"subtype":"error/);
+    assert.ok(renderedReply);
+  };
+  try {
+    const ready = await handle.ready;
+    port = ready.port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const headers = { Authorization: `Bearer ${ready.desktopToken}`, 'Content-Type': 'application/json' };
+    const workspaceResponse = await fetch(`${baseUrl}/api/workspaces`, {
+      method: 'POST', headers, body: JSON.stringify({ name: 'packaged-deepseek', folderPath: dataDir }),
+    });
+    assert.equal(workspaceResponse.status, 201, await workspaceResponse.clone().text());
+    const { workspace: { id: workspaceId } } = await workspaceResponse.json() as { workspace: { id: string } };
+    const sessionResponse = await fetch(`${baseUrl}/api/workspaces/${workspaceId}/sessions`, {
+      method: 'POST', headers, body: JSON.stringify({ backend: 'deepseek', prompt: 'DeepSeek first turn' }),
+    });
+    assert.equal(sessionResponse.status, 201, await sessionResponse.clone().text());
+    const { id: sessionId } = await sessionResponse.json() as { id: string };
+    const session = { workspaceId, sessionId };
+    await fixture.configureSession(dataDir, sessionId);
+    const firstSocket = await subscribe(session);
+    await send(firstSocket, session, 'DeepSeek first turn');
+    await Promise.all([
+      fixture.waitForHeldRequest(),
+      wsRequest(firstSocket, 'send-held-deepseek', 'sendMessage', { ...session, clientTurnId: randomUUID(), content: holdPrompt }),
+    ]);
+    const wrongWorkspace = await fetch(`${baseUrl}/api/workspaces/${randomUUID()}/sessions/${sessionId}/interrupt`, {
+      method: 'POST', headers, signal: AbortSignal.timeout(30_000),
+    });
+    assert.equal(wrongWorkspace.status, 404);
+    const interrupted = await fetch(`${baseUrl}/api/workspaces/${workspaceId}/sessions/${sessionId}/interrupt`, {
+      method: 'POST', headers, signal: AbortSignal.timeout(30_000),
+    });
+    assert.equal(interrupted.status, 200, await interrupted.clone().text());
+    await send(firstSocket, session, 'DeepSeek after stop');
+    socket?.terminate();
+    await shutdownSidecar(handle, { port, graceMs: 100, logger });
+
+    handle = start(process.env.COMATE_DEEPSEEK_RUNTIME_DIR!);
+    port = (await handle.ready).port;
+    await send(await subscribe(session), session, 'DeepSeek resumed turn');
+    assert.ok(fixture.requests.some(request => {
+      const messages = JSON.stringify(request.messages);
+      return messages?.includes('DeepSeek first turn') && messages.includes('DeepSeek after stop') &&
+        messages.includes('DeepSeek resumed turn');
+    }));
+    assert.ok(fixture.requests.every(request => !Object.hasOwn(request, 'dsh_session_log')));
+    socket?.terminate();
+    await shutdownSidecar(handle, { port, graceMs: 100, logger });
+
+    handle = start(join(dataDir, 'missing-runtime'));
+    port = (await handle.ready).port;
+    const requestCount = fixture.requests.length;
+    const stored = await history(await subscribe(session), session);
+    assert.ok(stored.includes('DeepSeek first turn') && stored.includes('DeepSeek resumed turn') && stored.includes(fixture.reply));
+    assert.equal(fixture.requests.length, requestCount, 'loading history must not contact the model');
+  } catch (error) {
+    throw new Error(`Packaged DeepSeek failed after ${fixture.requests.length} model requests\n${processOutput.slice(-35).join('\n')}`, { cause: error });
+  } finally {
+    socket?.terminate();
+    await shutdownSidecar(handle, { port, graceMs: 100, logger });
+    await fixture.close();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
 function writeCompletedChatResponse(res: import('node:http').ServerResponse): void {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
   for (const delta of [
@@ -258,7 +367,7 @@ function chatChunk(delta: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-type SmokeWsMessage = { id?: string; ok?: boolean; error?: { message?: string }; type?: string; eventType?: string; data?: unknown };
+type SmokeWsMessage = { id?: string; ok?: boolean; error?: { message?: string }; type?: string; eventType?: string; data?: unknown; payload?: unknown };
 
 function waitForWsMessage(socket: WebSocket, predicate: (message: SmokeWsMessage) => boolean, timeoutMs: number): Promise<SmokeWsMessage> {
   return new Promise((resolve, reject) => {

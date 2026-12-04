@@ -18,7 +18,7 @@ import {
 } from './opencode-server-manager.js';
 import type { OpencodeRestMessage } from './opencode-transcript.js';
 
-export type AnalyticsBackend = Exclude<BackendId, 'claude'>;
+export type AnalyticsBackend = Extract<BackendId, 'opencode' | 'codex'>;
 
 export interface AnalyticsBackendTarget {
   session: ChatSession;

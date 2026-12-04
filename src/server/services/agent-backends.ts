@@ -24,9 +24,11 @@ import { getAppSetting, setAppSetting } from '../storage/app-settings-store.js';
 import { diagLog } from '../utils/diag-logger.js';
 import type { BackendDriver, BackendSessionRef } from './backend-driver.js';
 import { CodexAppServerManager } from './codex-app-server-manager.js';
+import { checkDeepSeekInstallation } from './deepseek-runtime.js';
 
-export type BackendId = 'claude' | 'opencode' | 'codex';
-export const BACKEND_IDS: readonly BackendId[] = ['claude', 'opencode', 'codex'];
+export type BackendId = 'claude' | 'opencode' | 'codex' | 'deepseek';
+export const BACKEND_IDS: readonly BackendId[] = ['claude', 'opencode', 'codex', 'deepseek'];
+const DEFAULT_BACKEND_IDS = BACKEND_IDS.filter(id => id !== 'deepseek');
 
 // ---------------------------------------------------------------------------
 // Backend service facets
@@ -187,6 +189,13 @@ const CAPABILITY_TABLE: Record<BackendId, Partial<Record<CapabilityId, Capabilit
       evidence: 'verified',
     },
   },
+  deepseek: {
+    streaming: { state: 'degraded', reasonKey: 'backend.deepseekCommittedMessages' },
+    toolRendering: { state: 'degraded', reasonKey: 'backend.deepseekGenericTools' },
+    approvals: { state: 'full' },
+    askUserQuestion: { state: 'full' },
+    sessionManagement: { state: 'degraded', reasonKey: 'backend.deepseekSessionManagement' },
+  },
 };
 
 export function getCapability(backend: BackendId, capability: CapabilityId): CapabilityEntry {
@@ -325,6 +334,10 @@ export async function getBackendAvailability(backend: BackendId): Promise<Backen
 // Built-in backends: their resolvers ship with the registry (claude via the
 // SDK's platform optional dep, opencode via the pinned opencode-* packages).
 function registerDefaultBackendRuntimes(): void {
+  registerBackendRuntime('deepseek', {
+    resolveBinaryPath: () => process.env.COMATE_DEEPSEEK_RUNTIME_DIR,
+    healthCheck: checkDeepSeekInstallation,
+  });
   registerBackendRuntime('claude', { resolveBinaryPath: () => resolveSdkBinary() });
   registerBackendRuntime('opencode', { resolveBinaryPath: () => resolveOpencodeBinary() });
   registerBackendRuntime('codex', {
@@ -375,10 +388,11 @@ const DEFAULT_BACKEND_KEY = 'defaultBackend';
 
 export async function getDefaultBackend(): Promise<BackendId | undefined> {
   const value = await getAppSetting<string>(DEFAULT_BACKEND_KEY);
-  return BACKEND_IDS.includes(value as BackendId) ? value as BackendId : undefined;
+  return DEFAULT_BACKEND_IDS.some(id => id === value) ? value as BackendId : undefined;
 }
 
 export async function setDefaultBackend(backend: BackendId): Promise<void> {
+  if (backend === 'deepseek') throw new Error('DeepSeek Harness must be selected per desktop chat');
   await setAppSetting(DEFAULT_BACKEND_KEY, backend);
 }
 
@@ -398,7 +412,7 @@ export async function resolveDefaultBackend(): Promise<ResolvedDefaultBackend> {
     if ((await getBackendAvailability(stored)).status === 'available') {
       return { backend: stored };
     }
-    for (const candidate of BACKEND_IDS) {
+    for (const candidate of DEFAULT_BACKEND_IDS) {
       if (candidate === stored) continue;
       if ((await getBackendAvailability(candidate)).status === 'available') {
         return { backend: candidate, fallbackFrom: stored };
@@ -407,7 +421,7 @@ export async function resolveDefaultBackend(): Promise<ResolvedDefaultBackend> {
     // Nothing available: surface the stored value; callers check availability.
     return { backend: stored };
   }
-  for (const candidate of BACKEND_IDS) {
+  for (const candidate of DEFAULT_BACKEND_IDS) {
     if ((await getBackendAvailability(candidate)).status === 'available') {
       return { backend: candidate };
     }

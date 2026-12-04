@@ -29,6 +29,7 @@ const BACKEND_LABEL_KEYS: Record<string, string> = {
   claude: 'backend.claude',
   opencode: 'backend.opencode',
   codex: 'backend.codex',
+  deepseek: 'backend.deepseek',
 }
 
 /**

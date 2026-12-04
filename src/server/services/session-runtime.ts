@@ -279,6 +279,7 @@ export class SessionRuntime {
   }
 
   setApprovalMode(mode: ApprovalMode): void {
+    if (this.driver.backendId === 'deepseek') return;
     diagLog(`[Runtime ${this.sessionId}] approvalMode changed: ${this.approvalMode} -> ${mode}`);
     this.approvalMode = mode;
   }
@@ -387,17 +388,21 @@ export class SessionRuntime {
         : canUseTool(name, input, extra),
       ...(Object.keys(hooks).length > 0 ? { hooks } : {}),
     };
-    this.driver.bindToolRequestHandler?.((request) => optionsWithCallback.canUseTool!(
-      request.toolName,
-      request.input,
-      {
-        signal: new AbortController().signal,
+    this.driver.bindToolRequestHandler?.((request) => {
+      const options = {
+        signal: request.signal ?? new AbortController().signal,
         toolUseID: request.toolUseId,
         requestId: request.requestId,
         title: request.title,
         description: request.description,
-      },
-    ));
+      };
+      if (request.oneShot) {
+        return this.requestToolApproval(request.requestId, request.toolName, request.toolUseId, request.input, {
+          ...options, suppressAlwaysAllowRule: true, defaultToNo: true,
+        });
+      }
+      return optionsWithCallback.canUseTool!(request.toolName, request.input, options);
+    });
     this.backgroundTasks.clear();
     this.backgroundTaskToolUseIds.clear();
     this.backgroundTaskRunIds.clear();
@@ -1510,7 +1515,7 @@ export class SessionRuntime {
     });
     this.stopDeadlineTimer = setTimeout(() => {
       this.hardCloseForStop('Stop deadline expired before SDK work reached zero.');
-    }, STOP_DRAIN_TIMEOUT_MS);
+    }, this.driver.stopDrainTimeoutMs ?? STOP_DRAIN_TIMEOUT_MS);
 
     void this.beginStopDrain();
     return this.stopOperation;

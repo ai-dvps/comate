@@ -28,6 +28,7 @@ const BACKEND_LABEL_KEYS: Record<string, string> = {
   claude: 'backend.claude',
   opencode: 'backend.opencode',
   codex: 'backend.codex',
+  deepseek: 'backend.deepseek',
 }
 
 interface BackendOptionProps {
@@ -634,11 +635,14 @@ export default function BackendSection() {
               backend={backend}
               isDefault={defaultBackend === backend.id}
               isSaving={saving === backend.id}
-              selectionLocked={saving !== null}
+              selectionLocked={saving !== null || backend.id === 'deepseek'}
               onSelect={(backendId) => void handleSelect(backendId)}
             >
               {backend.id === 'claude' ? <OutputStyleSetting /> : null}
               {backend.id === 'codex' ? <CodexAccountSetting /> : null}
+              {backend.id === 'deepseek' ? (
+                <p className="px-4 py-2 text-xs text-text-tertiary">{t('backend.deepseekPerChat')}</p>
+              ) : null}
             </BackendOption>
           ))}
         </div>

@@ -241,6 +241,7 @@ export default function PromptInput(props: PromptInputProps) {
   const backends = useBackendStore((s) => s.backends)
   const defaultBackend = useBackendStore((s) => s.defaultBackend)
   const activeBackend = (isNewChat ? props.backendId : sessionBackend) ?? defaultBackend ?? 'claude'
+  const isDeepSeek = activeBackend === 'deepseek'
   const backgroundTasks = activity?.backgroundTasks ?? []
   const backgroundTaskCount = backgroundTasks.filter(task => !task.ambient).length
   const isForegroundActive = isStreaming && activity?.phase !== 'background'
@@ -752,6 +753,7 @@ export default function PromptInput(props: PromptInputProps) {
 
     // Detect / trigger only while the composer is available.
     if (
+      !isDeepSeek &&
       !isComposerLocked &&
       !isRestarting &&
       !filePickerOpen &&
@@ -1599,12 +1601,12 @@ export default function PromptInput(props: PromptInputProps) {
               )}
               <span className="hidden sm:inline">{t('refresh')}</span>
             </button>
-            <ProviderSelector
+            {!isDeepSeek && <ProviderSelector
               workspaceId={workspaceId}
               sessionId={sessionId}
               disabled={isComposerLocked || isRestarting}
               hideNameBelowSm
-            />
+            />}
           </div>
         </div>
       ) : (
@@ -1753,7 +1755,7 @@ export default function PromptInput(props: PromptInputProps) {
                   workspaceId={workspaceId}
                   sessionId={commandSessionId}
                   backendId={activeBackend}
-                  open={pickerOpen}
+                  open={!isDeepSeek && pickerOpen}
                   onOpenChange={(open) => {
                     setPickerOpen(open)
                     if (!open) setSlashTriggerStart(null)
@@ -1812,7 +1814,7 @@ export default function PromptInput(props: PromptInputProps) {
                       disabled={disabled}
                       hideNameBelowSm
                     />
-                    {showProvider && (
+                    {showProvider && !isDeepSeek && (
                       <ProviderSelector
                         mode="new-chat"
                         workspaceId={workspaceId}
@@ -1827,7 +1829,7 @@ export default function PromptInput(props: PromptInputProps) {
                         hideNameBelowSm
                       />
                     )}
-                    {showFast && (
+                    {showFast && !isDeepSeek && (
                       <FastModeToggle
                         mode="new-chat"
                         workspaceId={workspaceId}
@@ -1837,7 +1839,7 @@ export default function PromptInput(props: PromptInputProps) {
                         disabled={disabled}
                       />
                     )}
-                    {showApproval && (
+                    {showApproval && !isDeepSeek && (
                       <ApprovalModeToggle
                         mode="new-chat"
                         workspaceId={workspaceId}
@@ -1851,9 +1853,9 @@ export default function PromptInput(props: PromptInputProps) {
                 ) : sessionId && !isBotSession ? (
                   <>
                     <BackendSelector workspaceId={workspaceId} sessionId={sessionId} disabled={isComposerLocked || isRestarting} hideNameBelowSm />
-                    {showProvider && <ProviderSelector workspaceId={workspaceId} sessionId={sessionId} disabled={isComposerLocked || isRestarting} hideNameBelowSm />}
-                    {showFast && <FastModeToggle workspaceId={workspaceId} sessionId={sessionId} disabled={isComposerLocked || isRestarting} />}
-                    {showApproval && <ApprovalModeToggle workspaceId={workspaceId} sessionId={sessionId} disabled={isComposerLocked || isRestarting} hideNameBelowSm />}
+                    {showProvider && !isDeepSeek && <ProviderSelector workspaceId={workspaceId} sessionId={sessionId} disabled={isComposerLocked || isRestarting} hideNameBelowSm />}
+                    {showFast && !isDeepSeek && <FastModeToggle workspaceId={workspaceId} sessionId={sessionId} disabled={isComposerLocked || isRestarting} />}
+                    {showApproval && !isDeepSeek && <ApprovalModeToggle workspaceId={workspaceId} sessionId={sessionId} disabled={isComposerLocked || isRestarting} hideNameBelowSm />}
                   </>
                 ) : null}
                 {canClear && showClear && (

@@ -165,7 +165,7 @@ export default function NewChatPage({
                 if (!workspaceId || isSubmitting) return
                 void onSubmit(workspaceId, turn, {
                   backend: composerOptions.backendId ?? undefined,
-                  providerId: composerOptions.providerId ?? undefined,
+                  providerId: composerOptions.backendId === 'deepseek' ? undefined : composerOptions.providerId ?? undefined,
                   codexModel: composerOptions.codexModel ?? undefined,
                   codexEffort: composerOptions.codexEffort ?? undefined,
                   codexSpeed: composerOptions.codexSpeed ?? undefined,

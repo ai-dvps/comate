@@ -31,7 +31,7 @@ export function permittedSkills<T extends Pick<SkillInstallation, 'name' | 'scop
     const pattern = /^Skill\((.*)\)$/.exec(rule)?.[1];
     return pattern !== undefined && new RegExp(`^${pattern.split('*').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(name);
   });
-  return skills.filter((skill) => skill.backends.includes(backend)
+  return skills.filter((skill) => skill.backends.some(id => id === backend)
     && (skill.scope !== 'builtin' || !builtinNames || builtinNames.includes(skill.name))
     && !(options.settingSources?.length === 0 && skill.scope === 'global')
     && (!Array.isArray(options.skills) || options.skills.includes(skill.name))

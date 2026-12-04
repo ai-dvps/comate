@@ -1,4 +1,4 @@
-import { Lock } from 'lucide-react'
+import { Bot, Lock } from 'lucide-react'
 import type { BackendId } from '../stores/backend-store'
 import { cn } from './ui/utils'
 
@@ -46,6 +46,7 @@ export function AgentIcon({ backendId, className, locked = false }: AgentIconPro
       {backendId === 'claude' && <ClaudeIcon />}
       {backendId === 'opencode' && <OpenCodeIcon />}
       {backendId === 'codex' && <CodexIcon />}
+      {backendId === 'deepseek' && <Bot className="h-full w-full" />}
       {locked && (
         <span
           data-agent-lock

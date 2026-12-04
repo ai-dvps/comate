@@ -56,6 +56,8 @@ export interface BackendToolRequest {
   input: Record<string, unknown>;
   title?: string;
   description?: string;
+  signal?: AbortSignal;
+  oneShot?: boolean;
 }
 
 export type BackendToolRequestHandler = (
@@ -66,6 +68,7 @@ export interface BackendDriver {
   readonly backendId: BackendId;
   /** Whether the shared UI may stop one background task without closing the session. */
   readonly supportsIndividualTaskStop?: boolean;
+  readonly stopDrainTimeoutMs?: number;
   /**
    * Register a turn before it enters the shared input iterator. Backends with
    * an asynchronous transport boundary resolve only after that transport has

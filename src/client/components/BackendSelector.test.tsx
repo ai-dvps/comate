@@ -27,6 +27,7 @@ vi.mock('../stores/backend-store', async (importOriginal) => {
       backends: [
         { id: 'claude', availability: { status: 'available' }, capabilities: {} },
         { id: 'opencode', availability: { status: 'available' }, capabilities: {} },
+        { id: 'deepseek', availability: { status: 'available' }, capabilities: {} },
       ],
       defaultBackend: 'claude',
       fetchBackends: vi.fn(),
@@ -71,7 +72,7 @@ describe('BackendSelector', () => {
     expect(icon?.querySelector('[data-agent-lock]')).toBeInTheDocument()
   })
 
-  it('selects an agent locally in New Chat mode', () => {
+  it.each([['Open Code', 'opencode'], ['DeepSeek Harness', 'deepseek']])('selects %s locally in New Chat mode', (label, backend) => {
     const onBackendChange = vi.fn()
     render(
       <I18nextProvider i18n={i18n}>
@@ -85,9 +86,9 @@ describe('BackendSelector', () => {
     )
 
     fireEvent.click(screen.getByTitle('Agent'))
-    fireEvent.click(screen.getByText('Open Code'))
+    fireEvent.click(screen.getByText(label))
 
-    expect(onBackendChange).toHaveBeenCalledWith('opencode')
+    expect(onBackendChange).toHaveBeenCalledWith(backend)
     expect(setSessionBackend).not.toHaveBeenCalled()
   })
 

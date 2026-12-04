@@ -8,7 +8,7 @@ import { createHash, randomUUID, type UUID } from 'crypto';
 import { existsSync, readFileSync } from 'fs';
 import { homedir } from 'os';
 import path from 'path';
-import type { HookCallback, Query, SDKMessage, SDKSessionInfo, SessionMessage, PermissionResult } from '@anthropic-ai/claude-agent-sdk';
+import type { HookCallback, Options, Query, SDKMessage, SDKSessionInfo, SessionMessage, PermissionResult } from '@anthropic-ai/claude-agent-sdk';
 import type {
   ChatSession,
   CodexProviderSelectionFailureCode,
@@ -31,12 +31,15 @@ import { normalizeSessionMessage, scanSdkMessagesForTasks, settleHistoricalAssis
 import type { StatusResult } from '../websocket/types.js';
 import { SdkClient } from './sdk-client.js';
 import {
+  BACKEND_IDS,
   getBackendAvailability,
   getDefaultBackend,
   type BackendId,
 } from './agent-backends.js';
 import { OpencodeBackendDriver, buildServeConfig } from './opencode-adapter.js';
 import { CodexBackendDriver } from './codex-adapter.js';
+import { DeepSeekBackendDriver } from './deepseek-adapter.js';
+import { DEEPSEEK_MODEL, stripDeepSeekCredential } from './deepseek-runtime.js';
 import { getCodexDefaults } from './codex-settings.js';
 import { codexSessionService } from './codex-session-service.js';
 import {
@@ -718,6 +721,10 @@ export class ChatService {
   }
 
   async createSession(input: CreateSessionInput): Promise<ChatSession> {
+    if (input.backend === 'deepseek') {
+      await this.validateDeepSeekSelection(input);
+      input = { ...input, approvalMode: 'manual', fastMode: false };
+    }
     if (input.providerId !== undefined && input.providerId !== null && !workspaceStore.getProvider(input.providerId)) {
       throw new ChatError(`Provider '${input.providerId}' not found`, 'PROVIDER_NOT_FOUND', 400);
     }
@@ -747,6 +754,7 @@ export class ChatService {
     if (localSession && localSession.workspaceId !== workspaceId) {
       return null;
     }
+    if (localSession?.backend === 'deepseek') return localSession;
 
     // Try SDK first for freshest data
     const workspace = await workspaceStore.get(workspaceId);
@@ -789,7 +797,26 @@ export class ChatService {
     // Validate the complete candidate before any partial metadata mutation.
     const localSession = workspaceStore.getLocalSession(id);
     if (!localSession) return null;
+    if (localSession.workspaceId !== workspaceId) return null;
+    if ((input.backend ?? localSession.backend) === 'deepseek') {
+      if (input.backend === 'deepseek' && localSession.backend !== 'deepseek') {
+        await this.validateDeepSeekSelection({ ...localSession, providerId: input.providerId });
+        input = { ...input, providerId: null, approvalMode: 'manual', fastMode: false };
+      } else if (input.providerId || (input.approvalMode && input.approvalMode !== 'manual')) {
+        throw new ChatError('DeepSeek uses the official provider and manual approvals', 'DEEPSEEK_NATIVE_SETTINGS', 400);
+      }
+    }
     await this.validateCodexSelectionForUpdate(localSession, input);
+
+    if (input.backend !== undefined && input.backend !== localSession.backend &&
+        (input.backend === 'deepseek' || localSession.backend === 'deepseek')) {
+      const current = workspaceStore.getLocalSession(id);
+      if (!current || current.workspaceId !== workspaceId) return null;
+      if (!current.isDraft || current.backend !== localSession.backend || this.creatingRuntimes.has(id) ||
+          this.getRuntimeIfExists(id)?.isTurnActive()) {
+        throw new ChatError('Session backend is locked while a turn is starting or running', 'BACKEND_LOCKED', 409);
+      }
+    }
 
     // Persist isWip to DB (applies to both drafts and SDK sessions)
     if (input.isWip !== undefined) {
@@ -813,7 +840,7 @@ export class ChatService {
     // different backend is a conflict, not a silent no-op. A change with a
     // live runtime closes it so the next use rebuilds on the new backend.
     if (input.backend !== undefined) {
-      if (input.backend !== 'claude' && input.backend !== 'opencode' && input.backend !== 'codex') {
+      if (!BACKEND_IDS.some(backend => backend === input.backend)) {
         throw new ChatError(`Unknown agent backend '${input.backend}'`, 'INVALID_BACKEND', 400);
       }
       if (!localSession?.isDraft && localSession?.backend && localSession.backend !== input.backend) {
@@ -842,6 +869,9 @@ export class ChatService {
         draftInput.customTitle = input.name;
       }
       if (input.providerId !== undefined) draftInput.providerId = input.providerId;
+      if (input.approvalMode !== undefined && (input.backend ?? localSession.backend) === 'deepseek') {
+        draftInput.approvalMode = input.approvalMode;
+      }
       if (input.isArchived !== undefined) draftInput.isArchived = input.isArchived;
       if (input.fastMode !== undefined) draftInput.fastMode = input.fastMode;
       if (input.codexModel !== undefined) draftInput.codexModel = input.codexModel;
@@ -872,6 +902,7 @@ export class ChatService {
 
     const isOpencodeBackend = localSession?.backend === 'opencode';
     const isCodexBackend = localSession?.backend === 'codex';
+    const isDeepSeekBackend = localSession?.backend === 'deepseek';
 
     if (input.name) {
       if (isCodexBackend && localSession?.backendSessionId) {
@@ -883,7 +914,7 @@ export class ChatService {
         // The claude-flavored SDK renameSession would fail here because the
         // session id has no matching .jsonl transcript.
         await this.renameOpencodeSession(id, localSession, input.name, workspace);
-      } else {
+      } else if (!isDeepSeekBackend) {
         await this.sdkClient.renameSession(id, input.name, { dir: workspace.folderPath });
       }
     }
@@ -901,7 +932,7 @@ export class ChatService {
     if (input.codexSpeed !== undefined) localUpdates.codexSpeed = input.codexSpeed;
     // For opencode sessions the title lives on the backend; mirror it locally
     // (name + custom_title) so the UI reflects the change without a round-trip.
-    if (input.name && (isOpencodeBackend || isCodexBackend)) {
+    if (input.name && (isOpencodeBackend || isCodexBackend || isDeepSeekBackend)) {
       localUpdates.name = input.name;
       localUpdates.customTitle = input.name;
     }
@@ -924,7 +955,7 @@ export class ChatService {
     // opencode sessions have no claude .jsonl transcript, so getSessionInfo
     // (which scans project dirs for {id}.jsonl) would throw — return the
     // locally-mirrored session instead.
-    if (isOpencodeBackend || isCodexBackend) {
+    if (isOpencodeBackend || isCodexBackend || isDeepSeekBackend) {
       const local = workspaceStore.getLocalSession(id);
       if (local) return this.withProviderDiagnostics(local);
     }
@@ -1032,6 +1063,13 @@ export class ChatService {
   }
 
   async forkSession(id: string, workspaceId: string): Promise<{ sessionId: string }> {
+    const localSession = workspaceStore.getLocalSession(id);
+    if (localSession?.backend === 'deepseek') {
+      if (localSession.workspaceId !== workspaceId) {
+        throw new ChatError('Session not found', 'SESSION_NOT_FOUND', 404);
+      }
+      throw new ChatError('DeepSeek Harness does not support forking sessions', 'BACKEND_CAPABILITY_UNAVAILABLE', 409);
+    }
     const workspace = await workspaceStore.get(workspaceId);
     if (!workspace) {
       throw new ChatError('Workspace not found', 'WORKSPACE_NOT_FOUND', 404);
@@ -1238,6 +1276,7 @@ export class ChatService {
     // Backend-aware loading (U7): opencode subagents are child sessions on
     // the session's serve, translated into the same SubagentState shape.
     const localSession = workspaceStore.getLocalSession(sessionId);
+    if (localSession?.backend === 'deepseek') return [];
     if (localSession?.backend === 'codex' && localSession.backendSessionId) {
       try {
         const children = await codexSessionService.listSubagents(
@@ -1443,6 +1482,10 @@ export class ChatService {
     // asking the claude SDK for them always returned empty and lost history on
     // refresh.
     const localSession = workspaceStore.getLocalSession(sessionId);
+    if (localSession?.backend === 'deepseek') {
+      const messages = workspaceStore.loadDeepSeekMessages(sessionId, workspaceId);
+      return { messages, tasks: [], subagents: [], workflows: [], total: messages.length };
+    }
     let sdkMessages: SessionMessage[];
     let historicalContextUsage: ContextUsageSnapshot | undefined;
     if (localSession?.backend === 'codex' && localSession.backendSessionId) {
@@ -1516,6 +1559,11 @@ export class ChatService {
     workspaceId: string,
     afterMessageId?: string,
   ): Promise<{ messages: ChatMessage[]; tasks: TaskItem[]; subagents: SubagentState[]; workflows: WorkflowState[] }> {
+    if (workspaceStore.getLocalSession(sessionId)?.backend === 'deepseek') {
+      const messages = workspaceStore.loadDeepSeekMessages(sessionId, workspaceId);
+      const from = messages.findIndex(message => message.id === afterMessageId) + 1;
+      return { messages: messages.slice(from), tasks: [], subagents: [], workflows: [] };
+    }
     const workspace = await workspaceStore.get(workspaceId);
     if (!workspace) {
       throw new ChatError('Workspace not found', 'WORKSPACE_NOT_FOUND', 404);
@@ -1586,6 +1634,19 @@ export class ChatService {
       effort: input.codexEffort,
       speed: input.codexSpeed,
     }, effective, false);
+  }
+
+  private async validateDeepSeekSelection(input: Pick<CreateSessionInput, 'source' | 'botId' | 'providerId'>): Promise<void> {
+    if (input.botId || (input.source && input.source !== 'gui')) {
+      throw new ChatError('DeepSeek Harness is available for desktop chats only', 'DEEPSEEK_DESKTOP_ONLY', 409);
+    }
+    if (input.providerId) {
+      throw new ChatError('DeepSeek Harness uses the official DeepSeek provider', 'DEEPSEEK_NATIVE_SETTINGS', 400);
+    }
+    const availability = await getBackendAvailability('deepseek');
+    if (availability.status !== 'available') {
+      throw new ChatError(availability.reason ?? 'DeepSeek Harness is unavailable', 'BACKEND_UNAVAILABLE', 409);
+    }
   }
 
   private async validateCodexSelectionForUpdate(session: ChatSession, input: UpdateSessionInput): Promise<void> {
@@ -1664,7 +1725,7 @@ export class ChatService {
   }
 
   private resolveRuntimeProvider(session: ChatSession, backend: BackendId): RuntimeProviderResolution {
-    if (backend === 'codex' && !session.providerId) {
+    if (backend === 'deepseek' || (backend === 'codex' && !session.providerId)) {
       return { source: 'native', revision: 'native' };
     }
     const source = session.providerId ? 'explicit' : 'inherited';
@@ -1738,6 +1799,13 @@ export class ChatService {
     botEventHandler?: (id: number, event: import('../types/message.js').SseEvent) => void,
     botUserId?: string,
   ): Promise<SessionRuntime> {
+    const local = workspaceStore.getLocalSession(sessionId);
+    if (local?.backend === 'deepseek' && local.workspaceId !== workspaceId) {
+      throw new ChatError('Session not found', 'SESSION_NOT_FOUND', 404);
+    }
+    if (isBotSession && local?.backend === 'deepseek') {
+      throw new ChatError('DeepSeek Harness is available for desktop chats only', 'DEEPSEEK_DESKTOP_ONLY', 409);
+    }
     const runtimeContext: RuntimeContext = { workspaceId, isBotSession, botUserId };
     let existing = this.runtimes.get(sessionId);
     if (existing && !existing.isClosed()) {
@@ -1799,7 +1867,9 @@ export class ChatService {
       diagLog(`[ChatService] runtime ${sessionId} session loaded elapsed=${Date.now() - startedAt}ms isDraft=${!!session.isDraft}`);
 
       const backend = await this.resolveSessionBackend(session);
-      if (backend === 'opencode' || backend === 'codex') {
+      if (backend === 'deepseek') {
+        await this.validateDeepSeekSelection(session);
+      } else if (backend === 'opencode' || backend === 'codex') {
         const availability = await getBackendAvailability(backend);
         if (availability.status !== 'available') {
           throw new ChatError(
@@ -1865,7 +1935,9 @@ export class ChatService {
         await ensureSandboxProbe();
       }
 
-      const options = await this.buildSdkOptions(workspace, session, isBotSession, botUserId, providerResolution, true);
+      const options: Options = backend === 'deepseek'
+        ? { cwd: normalizeWindowsPath(workspace.folderPath), model: DEEPSEEK_MODEL }
+        : await this.buildSdkOptions(workspace, session, isBotSession, botUserId, providerResolution, true);
       if (session.source === 'scheduled' && backend === 'claude') {
         // U4 (KTD-3, path B): scheduled runs get the completion evaluator —
         // a programmatic Stop hook that continues the session until the goal
@@ -1981,7 +2053,14 @@ export class ChatService {
                 }
               },
             })
-          : undefined;
+          : backend === 'deepseek'
+            ? new DeepSeekBackendDriver({
+                directory: normalizeWindowsPath(workspace.folderPath), sessionId,
+                backendSessionId: session.backendSessionId,
+                persistAdmission: (id, message) => workspaceStore.recordDeepSeekAdmission(sessionId, id, message),
+                persistMessage: message => workspaceStore.recordDeepSeekMessage(sessionId, message),
+              })
+            : undefined;
 
       diagLog(`[ChatService] runtime ${sessionId} calling SessionRuntime.open`);
       const openStart = Date.now();
@@ -2815,6 +2894,7 @@ export class ChatService {
   ): Promise<import('@anthropic-ai/claude-agent-sdk').Options> {
     const claudeSettings = loadClaudeSettings();
     let { env } = buildClaudeEnv(claudeSettings);
+    stripDeepSeekCredential(env);
     env.COMATE_SESSION_ID = session.id;
 
     // One scheduling system (KTD-3): Claude Code's built-in session-scoped
@@ -4283,9 +4363,9 @@ export class ChatService {
     }
 
     const builtinNames = sessionSkillOptions(session).env?.COMATE_BUILTIN_SKILLS?.split(',') ?? [];
-    const skillBackend: BackendId = session.backend === 'codex' || session.backend === 'opencode' ? session.backend : 'claude';
+    const skillBackend = session.backend === 'codex' || session.backend === 'opencode' ? session.backend : 'claude';
     const builtinSkills = permittedSkills(getBuiltinSkills().filter(skill => builtinNames.includes(skill.name))
-      .map(skill => ({ ...skill, scope: 'builtin' as const, backends: [skillBackend] as BackendId[] })), skillBackend, options);
+      .map(skill => ({ ...skill, scope: 'builtin' as const, backends: [skillBackend] })), skillBackend, options);
     if (options.env) {
       options.env.COMATE_BUILTIN_SKILLS = builtinSkills.map((skill) => skill.name).join(',');
       options.env.COMATE_SKILLS_CLI_PATH = resolveSkillsCliPath();

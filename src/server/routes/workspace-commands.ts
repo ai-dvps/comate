@@ -28,6 +28,9 @@ router.get('/', async (req, res) => {
       res.status(404).json({ error: 'Session not found in this workspace' }); return;
     }
     const backend = session?.backend ?? req.query.backend ?? 'claude';
+    if (backend === 'deepseek') {
+      res.json({ commands: [], partial: false }); return;
+    }
     if (!['claude', 'codex', 'opencode'].includes(String(backend))) {
       res.status(400).json({ error: 'Unsupported backend' }); return;
     }

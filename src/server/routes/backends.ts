@@ -89,7 +89,7 @@ router.get('/default', async (_req, res) => {
 router.put('/default', async (req, res) => {
   try {
     const backend = req.body?.backend as BackendId | undefined;
-    if (!BACKEND_IDS.includes(backend as BackendId)) {
+    if (backend === 'deepseek' || !BACKEND_IDS.includes(backend as BackendId)) {
       res.status(400).json({ error: "backend must be 'claude', 'opencode', or 'codex'" });
       return;
     }

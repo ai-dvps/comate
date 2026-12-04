@@ -1089,12 +1089,12 @@ export default function AgentCommandCenter({
             <button type="button" role="menuitem" className={menuItemClass} onClick={() => void copySessionId(session.id)}>
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />{tc('copySessionId')}
             </button>
-            <button type="button" role="menuitem" className={menuItemClass} onClick={() => {
+            {session.backend !== 'deepseek' && <button type="button" role="menuitem" className={menuItemClass} onClick={() => {
               setContextMenu(null)
               void forkSession(contextMenu.workspaceId, session.id)
             }}>
               <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />{tc('forkSession')}
-            </button>
+            </button>}
           </div>
         )
       })() : null}

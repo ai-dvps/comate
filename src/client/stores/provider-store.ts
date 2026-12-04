@@ -83,7 +83,7 @@ export interface Provider {
   configuration?: ProviderConfiguration
   authTokenPresent: boolean
   isDefault: boolean
-  availability: Record<BackendId, ProviderAvailability>
+  availability: Record<Exclude<BackendId, 'deepseek'>, ProviderAvailability> & { deepseek?: never }
   baseUrl: string
   protocol: 'anthropic' | 'openai-responses'
   model?: string
@@ -156,7 +156,9 @@ function normalizeProvider(raw: Partial<Provider> & Pick<Provider, 'id' | 'name'
   })
   return {
     ...raw,
-    availability: raw.availability ?? { claude: unavailable('claude'), codex: unavailable('codex'), opencode: unavailable('opencode') },
+    availability: raw.availability ?? {
+      claude: unavailable('claude'), codex: unavailable('codex'), opencode: unavailable('opencode'),
+    },
     baseUrl,
     protocol,
     model: configuration?.models.codex ?? configuration?.models.claudeCode ?? raw.model,
