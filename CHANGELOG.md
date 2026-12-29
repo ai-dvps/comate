@@ -7,14 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.11] - 2026-12-29
+
 ### Added
 
-- **Receive scheduled task updates in WeCom** — Tasks created in a WeCom chat now send start notices, results, approval requests and failure reasons to the requester through the original bot. Long replies are split into messages. Pending status and result messages can be retried after a disconnect or restart.
+- **Receive scheduled task updates in WeCom** — New tasks created through Claude in WeCom send start notices, results, approval requests and failure reasons to the requester through the original bot. Keep Comate running at the scheduled time. Long replies are split into messages. Pending status and result messages can be retried after a disconnect or restart.
 - **Try DeepSeek Harness in desktop chats** — Select the experimental DeepSeek agent per chat for tool approvals and resumable history. Use DeepSeek Official or configure a model and endpoint in Providers, including the Kimi and BigModel presets. The [setup guide](docs/deepseek-harness.md) covers the pinned runtime and setup.
 
 ### Changed
 
-- **Bundle Node 24 for the desktop sidecar and command-line tools** — Building CoMate now requires Node 24.9.0 or later in the Node 24 series.
+- **Bundle Node 24 for the desktop sidecar and command-line tools** — Building Comate now requires Node 24.9.0 or later in the Node 24 series.
 
 ### Fixed
 
