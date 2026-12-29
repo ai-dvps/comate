@@ -10,6 +10,7 @@ export interface TodoRun {
   startedAt: string | null;
   endedAt: string | null;
   reason: string | null;
+  resultText: string | null;
   instructionSnapshot: string;
   createdAt: string;
 }
@@ -22,6 +23,7 @@ export interface CreateTodoRunInput {
   startedAt?: string | null;
   endedAt?: string | null;
   reason?: string | null;
+  resultText?: string | null;
   instructionSnapshot: string;
 }
 
@@ -31,4 +33,5 @@ export interface UpdateTodoRunInput {
   startedAt?: string | null;
   endedAt?: string | null;
   reason?: string | null;
+  resultText?: string | null;
 }

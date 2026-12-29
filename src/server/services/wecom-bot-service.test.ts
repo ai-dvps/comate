@@ -49,6 +49,23 @@ function collectDiagLogs(): { logs: string[]; restore: () => void } {
   };
 }
 
+it('routes scheduled messages only through the original bot and checks the WeCom acknowledgement', async () => {
+  const service = new WeComBotService();
+  const recipients: string[] = [];
+  const connections = (service as any).connections;
+  const connection = (botId: string, errcode = 0) => ({
+    botId, status: 'connected',
+    client: { sendMessage: async (to: string) => { recipients.push(`${botId}:${to}`); return { errcode }; } },
+  });
+  connections.set('ws', connection('replacement'));
+  assert.equal(await service.sendScheduledTaskSummary('ws', 'sender', 'test', 'original'), false);
+  connections.set('original', connection('original', 40001));
+  assert.equal(await service.sendScheduledTaskSummary('ws', 'sender', 'test', 'original'), false);
+  connections.set('original', connection('original'));
+  assert.equal(await service.sendScheduledTaskSummary('ws', 'sender', 'test', 'original'), true);
+  assert.deepEqual(recipients, ['original:sender', 'original:sender']);
+});
+
 describe('WeComBotService handleMediaMessage', { concurrency: false }, () => {
   let service: WeComBotService;
   let tempDir: string;

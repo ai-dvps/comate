@@ -1,9 +1,41 @@
 import '../test-utils/test-env.js';
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert';
+import { join } from 'node:path';
 import { createIsolatedStore } from '../test-utils/test-store.js';
 
 type Store = ReturnType<typeof createIsolatedStore>;
+
+it('reopens a WeCom run with its original recipient, result and pending delivery intact', () => {
+  const file = join(process.env.COMATE_DATA_DIR!, 'wecom-runs.db');
+  const initial = createIsolatedStore(file);
+  const todo = initial.createTodo('ws', {
+    text: '日报', executionType: 'once', wecomBotId: 'bot', wecomRecipient: 'user', notifyWecom: true,
+  });
+  const run = initial.createTodoRun({
+    todoId: todo.id, status: 'succeeded', sessionId: 'session', fireAt: new Date().toISOString(),
+    resultText: '统计完毕', instructionSnapshot: '统计',
+  });
+  initial.linkTodoToSession(todo.id, 'session');
+  initial.enqueueTodoWecomMessages(run.id, ['first', 'second']);
+  initial.settleTodoWecomMessage(initial.nextTodoWecomMessage(run.id)!.id, 1000);
+  initial.close();
+
+  const reopened = createIsolatedStore(file);
+  try {
+    const persisted = reopened.getTodoById(todo.id)!;
+    assert.equal(persisted.wecomRecipient, 'user');
+    assert.equal(persisted.wecomBotId, 'bot');
+    assert.deepStrictEqual(reopened.listTodoRuns(todo.id), [run]);
+    assert.deepStrictEqual(reopened.dueTodoWecomRuns(999), []);
+    assert.deepStrictEqual(reopened.dueTodoWecomRuns(1000), [run.id]);
+    assert.equal(reopened.nextTodoWecomMessage(run.id)?.message, 'first');
+    reopened.deleteTodo(todo.id);
+    assert.deepStrictEqual(reopened.dueTodoWecomRuns(1000), []);
+  } finally {
+    reopened.close();
+  }
+});
 
 describe('global todo store (U1)', () => {
   let store: Store;

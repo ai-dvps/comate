@@ -391,11 +391,9 @@ const server = app.listen(Number(PORT), '127.0.0.1', () => {
   // Initialize WeCom proactive message queue worker
   wecomQueueWorker.initialize();
 
-  // Initialize the unified Todo scheduler (tick + startup reconciliation).
-  todoSchedulerService.initialize();
-
-  // Fan out run results (WeCom summary push; WS relay lives in the ws server)
+  // Subscribe before startup reconciliation emits missed/interrupted runs.
   runNotifier.initialize();
+  todoSchedulerService.initialize();
 
   // Backfill existing WeCom session names
   wecomSessionRenamer.backfillExistingSessions().catch((err) => {

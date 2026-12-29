@@ -8,7 +8,8 @@ import { getBuiltinSkills } from './builtin-skills.js';
 export function sessionSkillOptions(session?: ChatSession | null): Options {
   const bot = session?.botId ? botService.getBot(session.botId) : undefined;
   const policy = bot ? botService.getRolePolicy(bot.id) : undefined;
-  const isolated = session?.source === 'wecom' || session?.source === 'feishu';
+  const isolated = session?.source === 'wecom' || session?.source === 'feishu'
+    || (session?.source === 'scheduled' && !!session.botId);
   const wecom = isolated && bot && botService.getChannelSettings(bot.id).wecom?.enabled;
   const builtin = getBuiltinSkills().filter(skill => {
     if (skill.name !== 'skill-manager') return wecom;
@@ -17,7 +18,7 @@ export function sessionSkillOptions(session?: ChatSession | null): Options {
   });
   return {
     env: { COMATE_BUILTIN_SKILLS: builtin.map(skill => skill.name).join(',') },
-    ...(session?.source === 'wecom' || session?.source === 'feishu' ? { settingSources: [] } : {}),
+    ...(isolated ? { settingSources: [] } : {}),
     ...(isolated && policy?.skills ? { skills: compileSkillFilter(policy.skills) } : {}),
     ...(isolated && policy?.disabledSkills ? { settings: { permissions: { deny: compileSkillDenyRules(policy.disabledSkills) } } } : {}),
   };

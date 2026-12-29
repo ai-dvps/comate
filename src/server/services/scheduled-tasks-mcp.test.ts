@@ -2,7 +2,7 @@ import '../test-utils/test-env.js';
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { store } from '../storage/sqlite-store.js';
-import type { TodoRun } from '../models/todo.js';
+import type { TodoRun } from '../models/todo-run.js';
 import {
   buildScheduledTaskToolDefinitions,
   resolveScheduledTasksMcpDeps,
@@ -74,7 +74,7 @@ describe('tool surface by session source (KTD-5)', () => {
 describe('create tool', () => {
   it('creates an active scheduled Todo with a computed next fire time', async () => {
     const scheduleTime = new Date(Date.now() + 3600_000).toISOString();
-    const result = await callTool('wecom', 'create_scheduled_task', {
+    const result = await callTool('gui', 'create_scheduled_task', {
       name: 'deploy',
       instruction: 'run the deploy script at repo root and report the result',
       scheduleType: 'once',
@@ -87,6 +87,30 @@ describe('create tool', () => {
     assert.equal(todos[0].text, 'deploy');
     assert.equal(todos[0].executionStatus, 'active');
     assert.equal(todos[0].nextFireAt, scheduleTime);
+    assert.equal(todos[0].notifyWecom, false);
+    assert.equal(todos[0].wecomBotId, null);
+  });
+
+  it('rejects unowned WeCom requests even if a recipient is supplied in the tool input', async () => {
+    const result = await callTool('wecom', 'create_scheduled_task', {
+      name: 'nightly', instruction: 'check', scheduleType: 'recurring', cronExpr: '0 1 * * *',
+      wecomRecipient: 'admin',
+    });
+    assert.equal(result.isError, true);
+    assert.match(textOf(result), /发起人/);
+    assert.equal(scheduledTodos().length, 0);
+  });
+
+  it('does not confirm a schedule with no future occurrence', async () => {
+    for (const schedule of [
+      { scheduleType: 'once', scheduleTime: '2001-01-01T00:00:00Z' },
+      { scheduleType: 'once' }, { scheduleType: 'recurring' },
+      { scheduleType: 'recurring', cronExpr: '0 9 31 2 *' },
+    ]) {
+      const result = await callTool('gui', 'create_scheduled_task', { name: 'bad', instruction: 'test', ...schedule });
+      assert.equal(result.isError, true);
+    }
+    assert.equal(scheduledTodos().length, 0);
   });
 
   it('rejects invalid schedules as error text instead of throwing, leaving nothing behind', async () => {

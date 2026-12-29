@@ -1395,13 +1395,17 @@ export class WeComBotService {
    * user never received. Admin escalations are excluded: their durable
    * notifier queue owns disconnected delivery and eventual settlement.
    */
-  private async sendSessionTemplateCard(
+  async sendSessionTemplateCard(
     workspaceId: string,
     toUser: string,
     sessionId: string,
     card: TemplateCard,
+    expectedBotId?: string,
   ): Promise<void> {
     try {
+      if (expectedBotId && this.getConnectionForWorkspace(workspaceId)?.botId !== expectedBotId) {
+        throw new Error('The original WeCom bot is no longer connected to this workspace');
+      }
       await this.sendTemplateCard(workspaceId, toUser, card);
     } catch (error) {
       const requestId = card.task_id;
@@ -2189,18 +2193,18 @@ export class WeComBotService {
     workspaceId: string,
     wecomUserId: string,
     markdown: string,
+    botId?: string,
   ): Promise<boolean> {
-    const conn = this.getConnectionForWorkspace(workspaceId);
-    if (!conn) {
-      console.warn(`[WeComBotService] no live connection for workspace ${workspaceId}; task summary not sent`);
-      return false;
-    }
+    // A workspace can switch bots. Only the originating bot can address
+    // its channel user, including when reporting a binding failure.
+    const conn = botId ? this.connections.get(botId) : this.getConnectionForWorkspace(workspaceId);
+    if (!conn || conn.status !== 'connected' || (botId && conn.botId !== botId)) return false;
     try {
-      await conn.client.sendMessage(wecomUserId, {
+      const ack = await conn.client.sendMessage(wecomUserId, {
         msgtype: 'markdown',
         markdown: { content: markdown },
       });
-      return true;
+      return !ack?.errcode;
     } catch (err) {
       console.error('[WeComBotService] failed to send scheduled task summary:', err);
       return false;

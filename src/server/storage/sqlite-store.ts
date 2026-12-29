@@ -742,6 +742,7 @@ export class SqliteStore {
     add('notify_in_app', 'ALTER TABLE todos ADD COLUMN notify_in_app INTEGER NOT NULL DEFAULT 1');
     add('notify_wecom', 'ALTER TABLE todos ADD COLUMN notify_wecom INTEGER NOT NULL DEFAULT 0');
     add('wecom_recipient', 'ALTER TABLE todos ADD COLUMN wecom_recipient TEXT');
+    add('wecom_bot_id', 'ALTER TABLE todos ADD COLUMN wecom_bot_id TEXT');
     add('confirmed_snapshot', 'ALTER TABLE todos ADD COLUMN confirmed_snapshot TEXT');
     add('deleted_at', 'ALTER TABLE todos ADD COLUMN deleted_at TEXT');
     add('legacy_scheduled_task_id', 'ALTER TABLE todos ADD COLUMN legacy_scheduled_task_id TEXT');
@@ -753,11 +754,21 @@ export class SqliteStore {
       legacy_source_key TEXT UNIQUE
     )`);
     const runColumns = this.db.prepare('PRAGMA table_info(todo_runs)').all() as Array<{ name: string }>;
+    if (!runColumns.some((column) => column.name === 'result_text')) {
+      this.db.exec('ALTER TABLE todo_runs ADD COLUMN result_text TEXT');
+    }
+    this.db.exec(`CREATE TABLE IF NOT EXISTS todo_wecom_outbox (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      run_id TEXT NOT NULL REFERENCES todo_runs(id) ON DELETE CASCADE,
+      message TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL DEFAULT 0
+    )`);
+    this.db.exec('CREATE INDEX IF NOT EXISTS idx_todo_wecom_run ON todo_wecom_outbox (run_id, id)');
     if (!runColumns.some((column) => column.name === 'legacy_source_key')) {
       this.db.exec('ALTER TABLE todo_runs ADD COLUMN legacy_source_key TEXT');
       this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_todo_runs_legacy_source ON todo_runs (legacy_source_key) WHERE legacy_source_key IS NOT NULL');
     }
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_todo_runs_todo_created ON todo_runs (todo_id, created_at DESC)');
+    this.db.exec("CREATE INDEX IF NOT EXISTS idx_todo_runs_running ON todo_runs (started_at) WHERE status = 'running'");
     this.db.transaction(() => this.copyLegacyScheduledTasksToTodos())();
     const previous = this.getMigrationState().snapshot;
     this.setMigrationState(Math.max(this.getMigrationVersion() ?? 0, 9), new Date().toISOString(), {
@@ -824,7 +835,12 @@ export class SqliteStore {
       );
     }
 
-    const legacyTodoSessions = this.db.prepare('SELECT * FROM todos WHERE session_id IS NOT NULL').all() as RawTodoRow[];
+    // The latest-session pointer on a modern Todo already has a Run. Never
+    // manufacture a successful legacy run over a failed or interrupted one.
+    const legacyTodoSessions = this.db.prepare(`
+      SELECT * FROM todos WHERE session_id IS NOT NULL AND wecom_bot_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM todo_runs WHERE todo_id = todos.id AND session_id = todos.session_id)
+    `).all() as RawTodoRow[];
     for (const todo of legacyTodoSessions) {
       const sourceKey = `todo-session:${todo.id}:${todo.session_id}`;
       if (existingRun.get(sourceKey)) continue;
@@ -2463,6 +2479,19 @@ export class SqliteStore {
     return rows.map((r) => r.user_id);
   }
 
+  /** Scheduled delivery must never guess between users or use an active chat. */
+  getWecomSessionOwner(sessionId: string): BotUser | null {
+    const session = this.getLocalSession(sessionId);
+    if (!session || (session.source !== 'wecom' && session.source !== 'scheduled')) return null;
+    const ids = this.getSessionUsers(sessionId);
+    if (ids.length !== 1) return null;
+    const user = this.getBotUser(ids[0]);
+    if (!user?.channelUserId || user.channelKey !== 'wecom' || (session.botId && user.botId !== session.botId)) return null;
+    const channel = this.getBotChannelByKey(user.botId, 'wecom');
+    if (channel?.id !== user.channelId || this.getBot(user.botId)?.activeWorkspaceId !== session.workspaceId) return null;
+    return user;
+  }
+
   listLocalSessions(workspaceId?: string): ChatSession[] {
     const sql = workspaceId
       ? 'SELECT * FROM sessions WHERE workspace_id = ? ORDER BY updated_at DESC'
@@ -2929,6 +2958,7 @@ export class SqliteStore {
       notifyInApp: input.notifyInApp ?? true,
       notifyWecom: input.notifyWecom ?? false,
       wecomRecipient: input.wecomRecipient ?? null,
+      wecomBotId: input.wecomBotId ?? null,
       confirmedSnapshot: input.confirmedSnapshot ?? null,
       deletedAt: null,
       sessionId: null,
@@ -2952,13 +2982,13 @@ export class SqliteStore {
           origin, due_date, repo_full_name, issue_number, remote_snapshot_json,
           remote_updated_at, last_synced_at, assignee, labels_json, origin_deleted,
           execution_type, instruction, schedule_time, cron_expr, execution_status, next_fire_at,
-          notify_desktop, notify_in_app, notify_wecom, wecom_recipient, confirmed_snapshot, deleted_at
+          notify_desktop, notify_in_app, notify_wecom, wecom_recipient, wecom_bot_id, confirmed_snapshot, deleted_at
         ) VALUES (
           @id, @workspace_id, @text, @content, @status, @session_id, @created_at, @updated_at,
           @origin, @due_date, @repo_full_name, @issue_number, @remote_snapshot_json,
           @remote_updated_at, @last_synced_at, @assignee, @labels_json, @origin_deleted,
           @execution_type, @instruction, @schedule_time, @cron_expr, @execution_status, @next_fire_at,
-          @notify_desktop, @notify_in_app, @notify_wecom, @wecom_recipient, @confirmed_snapshot, @deleted_at
+          @notify_desktop, @notify_in_app, @notify_wecom, @wecom_recipient, @wecom_bot_id, @confirmed_snapshot, @deleted_at
         )`,
       )
       .run({
@@ -2990,6 +3020,7 @@ export class SqliteStore {
         notify_in_app: todo.notifyInApp ? 1 : 0,
         notify_wecom: todo.notifyWecom ? 1 : 0,
         wecom_recipient: todo.wecomRecipient,
+        wecom_bot_id: todo.wecomBotId,
         confirmed_snapshot: todo.confirmedSnapshot === null ? null : JSON.stringify(todo.confirmedSnapshot),
         deleted_at: todo.deletedAt,
       });
@@ -3214,8 +3245,10 @@ export class SqliteStore {
     if (input.nextFireAt !== undefined) { sets.push('next_fire_at = ?'); values.push(input.nextFireAt); }
     if (input.notifyDesktop !== undefined) { sets.push('notify_desktop = ?'); values.push(input.notifyDesktop ? 1 : 0); }
     if (input.notifyInApp !== undefined) { sets.push('notify_in_app = ?'); values.push(input.notifyInApp ? 1 : 0); }
-    if (input.notifyWecom !== undefined) { sets.push('notify_wecom = ?'); values.push(input.notifyWecom ? 1 : 0); }
-    if (input.wecomRecipient !== undefined) { sets.push('wecom_recipient = ?'); values.push(input.wecomRecipient); }
+    if (!existing.wecomBotId) {
+      if (input.notifyWecom !== undefined) { sets.push('notify_wecom = ?'); values.push(input.notifyWecom ? 1 : 0); }
+      if (input.wecomRecipient !== undefined) { sets.push('wecom_recipient = ?'); values.push(input.wecomRecipient); }
+    }
     if (input.confirmedSnapshot !== undefined) { sets.push('confirmed_snapshot = ?'); values.push(input.confirmedSnapshot === null ? null : JSON.stringify(input.confirmedSnapshot)); }
     if (input.origin !== undefined) { sets.push('origin = ?'); values.push(input.origin); }
     if (input.repoFullName !== undefined) { sets.push('repo_full_name = ?'); values.push(input.repoFullName); }
@@ -3517,16 +3550,17 @@ export class SqliteStore {
       startedAt: input.startedAt ?? null,
       endedAt: input.endedAt ?? null,
       reason: input.reason ?? null,
+      resultText: input.resultText ?? null,
       instructionSnapshot: input.instructionSnapshot,
       createdAt: new Date().toISOString(),
     };
     this.db.prepare(`
       INSERT INTO todo_runs (
-        id, todo_id, session_id, status, fire_at, started_at, ended_at, reason, instruction_snapshot, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        id, todo_id, session_id, status, fire_at, started_at, ended_at, reason, result_text, instruction_snapshot, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       run.id, run.todoId, run.sessionId, run.status, run.fireAt, run.startedAt,
-      run.endedAt, run.reason, run.instructionSnapshot, run.createdAt,
+      run.endedAt, run.reason, run.resultText, run.instructionSnapshot, run.createdAt,
     );
     return run;
   }
@@ -3546,6 +3580,7 @@ export class SqliteStore {
     if (input.startedAt !== undefined) { sets.push('started_at = ?'); values.push(input.startedAt); }
     if (input.endedAt !== undefined) { sets.push('ended_at = ?'); values.push(input.endedAt); }
     if (input.reason !== undefined) { sets.push('reason = ?'); values.push(input.reason); }
+    if (input.resultText !== undefined) { sets.push('result_text = ?'); values.push(input.resultText); }
     if (sets.length === 0) return existing;
     values.push(id);
     this.db.prepare(`UPDATE todo_runs SET ${sets.join(', ')} WHERE id = ?`).run(...values);
@@ -3568,9 +3603,44 @@ export class SqliteStore {
 
   listStaleRunningTodoRuns(cutoffIso: string): TodoRun[] {
     const rows = this.db.prepare(
-      "SELECT * FROM todo_runs WHERE status = 'running' AND started_at < ?",
+      "SELECT * FROM todo_runs WHERE status = 'running' AND started_at <= ?",
     ).all(cutoffIso) as RawTodoRunRow[];
     return rows.map(parseTodoRunRow);
+  }
+
+  hasRunningTodoRun(todoId: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM todo_runs WHERE todo_id = ? AND status = 'running' LIMIT 1").get(todoId);
+  }
+
+  enqueueTodoWecomMessages(runId: string, messages: string[]): void {
+    const insert = this.db.prepare('INSERT INTO todo_wecom_outbox (run_id, message) VALUES (?, ?)');
+    this.runInTransaction(() => {
+      for (const message of messages) insert.run(runId, message);
+    });
+  }
+
+  dueTodoWecomRuns(now: number): string[] {
+    const rows = this.db.prepare(`
+      SELECT run_id FROM todo_wecom_outbox
+      WHERE id IN (SELECT MIN(id) FROM todo_wecom_outbox GROUP BY run_id) AND retry_at <= ?
+      ORDER BY id
+    `).all(now) as Array<{ run_id: string }>;
+    return rows.map(row => row.run_id);
+  }
+
+  nextTodoWecomMessage(runId: string): {
+    id: number; message: string; attempts: number; retryAt: number; todoId: string;
+  } | undefined {
+    return this.db.prepare(`
+      SELECT m.id, m.message, m.attempts, m.retry_at AS retryAt, r.todo_id AS todoId
+      FROM todo_wecom_outbox m JOIN todo_runs r ON r.id = m.run_id
+      WHERE m.run_id = ? ORDER BY m.id LIMIT 1
+    `).get(runId) as ReturnType<SqliteStore['nextTodoWecomMessage']>;
+  }
+
+  settleTodoWecomMessage(id: number, retryAt?: number): void {
+    if (retryAt === undefined) this.db.prepare('DELETE FROM todo_wecom_outbox WHERE id = ?').run(id);
+    else this.db.prepare('UPDATE todo_wecom_outbox SET attempts = attempts + 1, retry_at = ? WHERE id = ?').run(retryAt, id);
   }
 
   latestRunsPerTodo(): TodoRun[] {
@@ -5659,6 +5729,7 @@ interface RawTodoRow {
   notify_in_app: number;
   notify_wecom: number;
   wecom_recipient: string | null;
+  wecom_bot_id: string | null;
   confirmed_snapshot: string | null;
   deleted_at: string | null;
   legacy_scheduled_task_id: string | null;
@@ -5681,6 +5752,7 @@ function parseTodoRow(row: RawTodoRow): Todo {
     notifyInApp: row.notify_in_app !== 0,
     notifyWecom: row.notify_wecom === 1,
     wecomRecipient: row.wecom_recipient ?? null,
+    wecomBotId: row.wecom_bot_id ?? null,
     confirmedSnapshot: row.confirmed_snapshot ? JSON.parse(row.confirmed_snapshot) : null,
     deletedAt: row.deleted_at ?? null,
     sessionId: row.session_id ?? null,
@@ -6332,6 +6404,7 @@ interface RawTodoRunRow {
   started_at: string | null;
   ended_at: string | null;
   reason: string | null;
+  result_text: string | null;
   instruction_snapshot: string;
   created_at: string;
 }
@@ -6346,6 +6419,7 @@ function parseTodoRunRow(row: RawTodoRunRow): TodoRun {
     startedAt: row.started_at ?? null,
     endedAt: row.ended_at ?? null,
     reason: row.reason ?? null,
+    resultText: row.result_text ?? null,
     instructionSnapshot: row.instruction_snapshot,
     createdAt: row.created_at,
   };

@@ -19,6 +19,8 @@ export interface ScheduledTasksMcpDeps {
   workspaceId: string;
   /** Session source from the sessions table; 'scheduled' runs get no tools. */
   source: string | undefined;
+  /** Resolved server-side from the session, never accepted as tool arguments. */
+  wecomOwner?: { botId: string; channelUserId: string };
 }
 
 /**
@@ -30,7 +32,11 @@ export async function resolveScheduledTasksMcpDeps(sessionId: string): Promise<S
   const session = store.getLocalSession(sessionId);
   if (!session) return null;
   if (session.source === 'scheduled') return null;
-  return { workspaceId: session.workspaceId, source: session.source };
+  const owner = session.source === 'wecom' ? store.getWecomSessionOwner(sessionId) : null;
+  return {
+    workspaceId: session.workspaceId, source: session.source,
+    ...(owner ? { wecomOwner: { botId: owner.botId, channelUserId: owner.channelUserId } } : {}),
+  };
 }
 
 const scheduleInput = {
@@ -75,6 +81,9 @@ interface ToolDef {
  * Tasks are active at creation — every surface uses the same unified path.
  */
 export function buildScheduledTaskToolDefinitions(deps: ScheduledTasksMcpDeps): ToolDef[] {
+  const wecom = deps.source === 'wecom';
+  const owner = wecom ? deps.wecomOwner : undefined;
+  const missingOwner = '无法确认当前企业微信会话的发起人，请通过原机器人重新发起。';
   // Write-class (U9): creates a persistent scheduled task — the bot gate
   // routes it through approval for regular members.
   const createTool: ToolDef = {
@@ -82,7 +91,8 @@ export function buildScheduledTaskToolDefinitions(deps: ScheduledTasksMcpDeps): 
     annotations: { readOnlyHint: false },
     description:
       '创建一个定时任务（创建后立即生效并进入调度）。' +
-      'instruction 必须是自包含提示词：不要写"这个/如上/刚才"等依赖当前聊天上下文的指代，写清工作区相对路径与完成标准——执行时是一个全新会话，看不到本次对话。',
+      'instruction 必须是自包含提示词：不要写"这个/如上/刚才"等依赖当前聊天上下文的指代，写清工作区相对路径与完成标准——执行时是一个全新会话，看不到本次对话。' +
+      (wecom ? '系统自动将开始通知、执行结果或失败原因发回当前用户，指令中无需安排重复发送。' : ''),
     inputSchema: {
       name: z.string().min(1).describe('任务名称'),
       instruction: z.string().min(1).describe('自包含执行指令'),
@@ -96,6 +106,7 @@ export function buildScheduledTaskToolDefinitions(deps: ScheduledTasksMcpDeps): 
       cronExpr?: string;
     }) => {
       try {
+        if (wecom && !owner) return textResult(missingOwner, true);
         // Validate the schedule BEFORE writing: a malformed cron must surface
         // as error text without leaving an orphaned Todo row behind.
         const nextFireAt = todoSchedulerService.recomputeNextFire({
@@ -103,11 +114,17 @@ export function buildScheduledTaskToolDefinitions(deps: ScheduledTasksMcpDeps): 
           scheduleTime: args.scheduleTime ?? null,
           cronExpr: args.cronExpr ?? null,
         });
+        if (!nextFireAt) return textResult('创建任务失败：请提供未来的一次性时间或有效的周期规则。', true);
         const task = store.createTodo(deps.workspaceId, {
           text: args.name, instruction: args.instruction, executionType: args.scheduleType,
-          scheduleTime: args.scheduleTime ?? null, cronExpr: args.cronExpr ?? null,
+          scheduleTime: args.scheduleTime ?? null, cronExpr: args.cronExpr ?? null, nextFireAt,
+          ...(owner ? { notifyWecom: true, wecomRecipient: owner.channelUserId, wecomBotId: owner.botId } : {}),
         });
-        store.updateTodo(task.id, { nextFireAt });
+        todoSchedulerService.wakeFor(nextFireAt);
+        if (owner) {
+          const localTime = new Date(nextFireAt).toLocaleString('zh-CN', { hour12: false, timeZoneName: 'short' });
+          return textResult(`定时任务「${task.text}」已创建并生效（id: ${task.id}）。下次执行：${localTime}。开始、结果或失败原因将通过企业微信通知你。请保持 Comate 运行。`);
+        }
         return textResult(`Todo 已创建并生效（id: ${task.id}），将按调度执行。可在 Comate 的 Todo 面板中查看和管理。`);
       } catch (err) {
         return textResult(`创建任务失败：${err instanceof Error ? err.message : String(err)}`, true);
@@ -118,10 +135,12 @@ export function buildScheduledTaskToolDefinitions(deps: ScheduledTasksMcpDeps): 
   const listTool: ToolDef = {
     name: 'list_scheduled_tasks',
     annotations: { readOnlyHint: true },
-    description: '列出当前工作区的定时任务（含状态、下次触发时间、最近一次执行状态）。',
+    description: wecom ? '列出你通过当前机器人创建的定时任务和执行状态。' : '列出当前工作区的定时任务（含状态、下次触发时间、最近一次执行状态）。',
     inputSchema: {},
     handler: (async () => {
+      if (wecom && !owner) return textResult(missingOwner, true);
       const tasks = store.getAllTodos({ workspaceId: deps.workspaceId })
+        .filter((todo) => !owner || (todo.wecomBotId === owner.botId && todo.wecomRecipient === owner.channelUserId))
         .filter((todo) => todo.executionType === 'once' || todo.executionType === 'recurring')
         .map(
           (t) =>
@@ -163,7 +182,10 @@ export function buildScheduledTaskToolDefinitions(deps: ScheduledTasksMcpDeps): 
       try {
         const task = store.getTodoById(args.taskId);
         if (!task || task.workspaceId !== deps.workspaceId) throw new Error('Todo 不存在');
-        store.updateTodo(task.id, { executionStatus: 'active', nextFireAt: todoSchedulerService.recomputeNextFire(task) });
+        const nextFireAt = todoSchedulerService.recomputeNextFire(task);
+        if (!nextFireAt) return textResult('恢复失败：该任务没有未来的触发时间。', true);
+        store.updateTodo(task.id, { executionStatus: 'active', nextFireAt });
+        todoSchedulerService.wakeFor(nextFireAt);
         return textResult('任务已恢复，将按调度继续触发。');
       } catch (err) {
         return textResult(`恢复失败：${err instanceof Error ? err.message : String(err)}`, true);

@@ -35,6 +35,8 @@ export interface Todo {
   notifyInApp: boolean;
   notifyWecom: boolean;
   wecomRecipient: string | null;
+  /** Only WeCom-created tasks pin the originating bot and channel user. */
+  wecomBotId: string | null;
   /** Opaque workspace/capability snapshot captured for automated execution. */
   confirmedSnapshot: unknown | null;
   /** Retained only for the legacy scheduled-task compatibility window. */
@@ -73,6 +75,7 @@ export interface CreateTodoInput {
   notifyInApp?: boolean;
   notifyWecom?: boolean;
   wecomRecipient?: string | null;
+  wecomBotId?: string;
   confirmedSnapshot?: unknown | null;
 }
 

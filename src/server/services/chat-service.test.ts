@@ -3119,6 +3119,7 @@ describe('chat-service bot sandbox permission model (U3)', { concurrency: false 
     deferApprovals?: boolean;
     /** Channel binding for the session (default wecom). */
     source?: 'wecom' | 'feishu';
+    scheduled?: boolean;
     /** U9: annotations the session's MCP servers advertise (full tool name → hints). */
     mcpAnnotations?: Record<string, { readOnly?: boolean; destructive?: boolean }>;
     /** U9: per-server classification overrides stored in the bot policy. */
@@ -3178,7 +3179,7 @@ describe('chat-service bot sandbox permission model (U3)', { concurrency: false 
       'Bot Sandbox Session',
       undefined,
       provider.id,
-      source,
+      config.scheduled ? 'scheduled' : source,
       undefined,
       bot.id,
     );
@@ -3212,7 +3213,7 @@ describe('chat-service bot sandbox permission model (U3)', { concurrency: false 
       } as unknown as SessionRuntime;
     };
 
-    await service.getOrCreateRuntime(session.id, workspace.id, true, undefined, channelUserId);
+    await service.getOrCreateRuntime(session.id, workspace.id, !config.scheduled, undefined, channelUserId);
     const options = openCalls[openCalls.length - 1];
     assert.ok(options?.canUseTool, 'canUseTool must be set for bot sessions');
     return {
@@ -3270,6 +3271,16 @@ describe('chat-service bot sandbox permission model (U3)', { concurrency: false 
   });
 
   // ------------------------------------------------------------------ wiring
+
+  it('retains the WeCom sandbox on scheduled runs even when reopened from the desktop', async () => {
+    const { options, folderPath } = await setupBotSession({ scheduled: true });
+    assert.equal(options.sandbox?.enabled, true);
+    assert.ok(options.sandbox?.filesystem?.allowWrite?.includes(path.join(folderPath, 'data', 'user-1')));
+    assert.ok(options.hooks?.Stop?.length);
+    assert.equal(options.mcpServers?.['comate-scheduled-tasks'], undefined);
+    assert.equal(options.mcpServers?.['comate-browser'], undefined);
+    assert.deepEqual(options.settingSources, []);
+  });
 
   it('wires the derived sandbox, inline permission rules, isolation pin, and plugins', async () => {
     const { options, folderPath } = await setupBotSession();

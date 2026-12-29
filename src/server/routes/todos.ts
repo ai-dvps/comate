@@ -144,6 +144,7 @@ router.post('/', async (req, res) => {
     const todo = created.executionType === 'once' || created.executionType === 'recurring'
       ? store.updateTodo(created.id, { nextFireAt: todoSchedulerService.recomputeNextFire(created) })!
       : created;
+    if (todo.executionStatus === 'active') todoSchedulerService.wakeFor(todo.nextFireAt);
     res.status(201).json({ todo });
   } catch (error) {
     diagLog('[todos] Failed to create todo: ' + (error instanceof Error ? error.message : String(error)));
@@ -178,12 +179,21 @@ router.put('/:todoId', async (req, res) => {
 
     const changesAutomation = input.executionType !== undefined
       || input.executionStatus !== undefined
-      || input.workspaceId !== undefined;
+      || input.workspaceId !== undefined
+      || input.wecomRecipient !== undefined
+      || input.notifyWecom !== undefined;
     if (changesAutomation) {
       const existing = store.getTodoById(todoId);
       if (!existing) {
         res.status(404).json({ error: 'Todo not found' });
         return;
+      }
+      if (existing.wecomBotId && (
+        (input.workspaceId !== undefined && input.workspaceId !== existing.workspaceId)
+        || (input.wecomRecipient !== undefined && input.wecomRecipient !== existing.wecomRecipient)
+        || input.notifyWecom === false
+      )) {
+        return res.status(400).json({ error: 'WeCom tasks are bound to their original workspace and requester' });
       }
       const automationWorkspaceErr = validateAutomationWorkspace(
         input.executionType ?? existing.executionType,
@@ -204,6 +214,7 @@ router.put('/:todoId', async (req, res) => {
     if (todo.executionType === 'once' || todo.executionType === 'recurring') {
       const scheduleChanged = input.executionType !== undefined || input.scheduleTime !== undefined || input.cronExpr !== undefined || input.executionStatus === 'active';
       if (scheduleChanged) todo = store.updateTodo(todoId, { nextFireAt: todoSchedulerService.recomputeNextFire(todo) })!;
+      if (todo.executionStatus === 'active') todoSchedulerService.wakeFor(todo.nextFireAt);
     }
     res.json({ todo: withLatestRun(todo) });
   } catch (error) {

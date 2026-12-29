@@ -84,6 +84,18 @@ describe('global todo routes (U2)', () => {
     chatService.createSession = originalCreateSession;
   });
 
+  it('does not let a Todo edit redirect an originating WeCom task', async () => {
+    const todo = store.createTodo(workspaceId, {
+      text: 'check', executionType: 'recurring', cronExpr: '0 9 * * *',
+      wecomBotId: 'bot', notifyWecom: true, wecomRecipient: 'sender',
+    });
+    for (const body of [{ wecomRecipient: 'other' }, { notifyWecom: false }, { workspaceId: 'other' }]) {
+      const res = await call('put', '/:todoId', { params: { todoId: todo.id }, body });
+      assert.equal(res.statusCode, 400);
+    }
+    assert.deepEqual(store.getTodoById(todo.id), todo);
+  });
+
   it('GET / returns every todo globally when no workspace id is present', async () => {
     store.createTodo(workspaceId, { text: 'in ws' });
     store.createTodo(null, { text: 'global' });

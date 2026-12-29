@@ -696,7 +696,7 @@ export class ChatService {
     const botSessions = workspaceStore.listBotSessionsForWorkspace(workspaceId);
     for (const session of allSessions) {
       const botSession = botSessions.find((m) => m.sessionId === session.id);
-      if (botSession) {
+      if (botSession && session.source !== 'scheduled') {
         session.source = botSession.channelKey;
       }
     }
@@ -1801,6 +1801,9 @@ export class ChatService {
     botUserId?: string,
   ): Promise<SessionRuntime> {
     const local = workspaceStore.getLocalSession(sessionId);
+    // Reopening a scheduled bot run from the desktop must use the same
+    // permissions as the original unattended turn.
+    if (local?.source === 'scheduled' && local.botId) isBotSession = true;
     if (local?.backend === 'deepseek' && local.workspaceId !== workspaceId) {
       throw new ChatError('Session not found', 'SESSION_NOT_FOUND', 404);
     }
@@ -2907,7 +2910,7 @@ export class ChatService {
     // .claude directory — invisible to the Comate panel, unconfirmable, and
     // outside the unified execution path. Disable it for every Comate session
     // so natural-language scheduling always flows through the scheduled-task
-    // MCP tools (draft -> UI confirm -> unified scheduler). Official switch:
+    // MCP tools and the unified Todo scheduler. Official switch:
     // https://code.claude.com/docs/en/scheduled-tasks#disable-scheduled-tasks
     env.CLAUDE_CODE_DISABLE_CRON = '1';
 
@@ -3085,10 +3088,8 @@ export class ChatService {
       env.CLAUDE_CODE_STREAM_CLOSE_TIMEOUT = BROWSER_STREAM_CLOSE_TIMEOUT_MS;
     }
 
-    // Scheduled-task MCP tools (U7, KTD-5 分级): local GUI sessions get the
-    // full tool set (draft/list/pause/resume/run-now); bot sessions get the
-    // draft tool only (their drafts always need UI confirmation); scheduled
-    // run sessions get none — confirm/edit/delete are never exposed as tools.
+    // Bot chats get create/list under the bot permission policy. Scheduled
+    // runs, including those attributed to bot users, cannot schedule more runs.
     if (session.source !== 'scheduled') {
       mcpServers[SCHEDULED_TASKS_MCP_KEY] = {
         type: 'http',
@@ -3164,10 +3165,16 @@ export class ChatService {
       options.env = env;
 
       // Resolve the canonical channel identity for this session.
-      const channel = session.source === 'wecom' || session.source === 'feishu' ? session.source : undefined;
+      const scheduledOwner = session.source === 'scheduled' && session.botId
+        ? workspaceStore.getWecomSessionOwner(session.id) : null;
+      if (session.source === 'scheduled' && session.botId && !scheduledOwner) {
+        throw new ChatError('企微定时任务的发起人或机器人绑定已失效', 'BOT_USER_UNAVAILABLE', 403);
+      }
+      const channel = scheduledOwner ? 'wecom'
+        : session.source === 'wecom' || session.source === 'feishu' ? session.source : undefined;
       let channelUserId: string | undefined;
       if (channel === 'wecom') {
-        const wecomBotUser = this.getWecomBotUserForSession(session.id);
+        const wecomBotUser = scheduledOwner ?? this.getWecomBotUserForSession(session.id);
         channelUserId = wecomBotUser?.plaintextUserId ?? wecomBotUser?.channelUserId;
       } else if (channel === 'feishu') {
         channelUserId = botUserId;
