@@ -341,10 +341,6 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
     (view: DrawerView) => setDrawerStack([view]),
     [],
   )
-  const handlePushDrawer = useCallback(
-    (view: DrawerView) => setDrawerStack((s) => [...s, view]),
-    [],
-  )
   const handlePopDrawer = useCallback(
     () => setDrawerStack((s) => (s.length > 1 ? s.slice(0, -1) : s)),
     [],
@@ -353,7 +349,7 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
 
   return (
     <div className="flex flex-col h-full bg-work">
-      {/* Main content row: chat area + optional subagent panel */}
+      {/* Main content row: chat area + optional detail panel */}
       <div className="flex flex-1 overflow-hidden">
         {/* Messages */}
         <div className="flex-1 overflow-hidden flex flex-col relative">
@@ -388,7 +384,6 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
                 <MessageList
                   sessionId={sessionId}
                   workspaceId={workspaceId}
-                  onOpenDrawer={(toolUseId: string) => handleOpenDrawerView({ kind: 'subagent', parentToolUseId: toolUseId })}
                   onOpenWorkflow={(runId: string) => handleOpenDrawerView({ kind: 'workflow', runId })}
                   onOpenProcessRegion={(messageId: string, regionIndex: number) => handleOpenDrawerView({ kind: 'process', messageId, regionIndex })}
                   isVisible={sessionId === activeSessionId}
@@ -473,7 +468,6 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
             onWidthChange={setDrawerWidth}
             onPop={handlePopDrawer}
             onClose={handleCloseDrawerPanel}
-            onPush={handlePushDrawer}
           />
         )}
       </div>

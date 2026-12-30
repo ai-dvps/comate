@@ -19,16 +19,10 @@ import { CompactableContainer } from './ai-elements/compactable-container'
 import { StructuredReport } from './ai-elements/structured-report'
 import HighlightText from './HighlightText'
 import AssistantLink from './AssistantLink'
-import {
-  Tool,
-  ToolContent,
-  ToolHeader,
-  ToolInput,
-  ToolOutput,
-} from './ai-elements/tool'
+import { Tool, ToolContent, ToolHeader } from './ai-elements/tool'
 import CompactBoundary from './CompactBoundary'
 import SubagentBriefStatus from './SubagentBriefStatus'
-import StreamingToolInputPreview from './StreamingToolInputPreview'
+import ToolInvocationBody from './ToolInvocationBody'
 import WorkflowToolCard from './WorkflowToolCard'
 import HistoricalImageRail from './HistoricalImageRail'
 import { cn } from './ui/utils'
@@ -43,7 +37,7 @@ import {
 export type { RenderableMessage, RenderablePart } from './chat-message-adapter'
 
 import { groupMessageParts } from './message-grouping'
-import ProcessRegionGhost from './ProcessRegionGhost'
+import ProcessTimeline from './ProcessTimeline'
 import type { DisplayMode } from '../hooks/use-app-settings'
 import type { ResultFocusRegion } from '../lib/result-focus-view'
 import TokenSettlement from './TokenSettlement'
@@ -84,14 +78,15 @@ function userPromptRenderKey(ranges: readonly SearchHighlightRange[]) {
 export interface ChatMessageRendererProps {
   message: RenderableMessage
   resultMap: Map<string, Extract<RenderablePart, { type: 'tool_result' }>>
-  onOpenDrawer: (parentToolUseId: string) => void
   onOpenWorkflow?: (runId: string) => void
   sessionId: string
   autoApprovedTools?: Record<string, 'auto' | 'readonly'>
   searchMatches?: MessageSearchMatch[]
   currentMatch?: MessageSearchMatch | null
-  /** 'result' collapses thinking + tool-use runs into a ghost; 'linear' (default) renders parts inline. */
+  /** 'result' groups consecutive process parts into an inline timeline. */
   displayMode?: DisplayMode
+  executing?: boolean
+  pendingToolUseId?: string
   /** Open the per-region drawer (U4). Keyed by message id + region index. */
   onOpenProcessRegion?: (messageId: string, regionIndex: number) => void
   resultRegions?: ResultFocusRegion[]
@@ -103,7 +98,8 @@ export interface ChatMessageRendererProps {
   lightweightToolHeaders?: boolean
 }
 
-interface ResultProcessRegionProps {
+interface ResultProcessRegionProps extends Pick<ChatMessageRendererProps,
+  'sessionId' | 'resultMap' | 'executing' | 'pendingToolUseId' | 'autoApprovedTools' | 'currentMatch'> {
   region: Extract<ResultFocusRegion, { type: 'process' }>
   regionIndex: number
   messageIdRef: React.MutableRefObject<string>
@@ -115,11 +111,12 @@ const ResultProcessRegion = memo(function ResultProcessRegion({
   regionIndex,
   messageIdRef,
   onOpenProcessRegion,
+  ...timelineProps
 }: ResultProcessRegionProps) {
   const onOpen = useCallback(() => {
     onOpenProcessRegion?.(messageIdRef.current, regionIndex)
   }, [messageIdRef, onOpenProcessRegion, regionIndex])
-  return <ProcessRegionGhost region={region} hasError={region.hasError === true} onOpen={onOpen} />
+  return <ProcessTimeline region={region} onOpenAllSteps={onOpenProcessRegion ? onOpen : undefined} {...timelineProps} />
 })
 
 interface ResultTextRegionProps {
@@ -239,13 +236,14 @@ function extractWorkflowRunId(
 function ChatMessageRenderer({
   message,
   resultMap,
-  onOpenDrawer,
   onOpenWorkflow,
   sessionId,
   autoApprovedTools,
   searchMatches = [],
   currentMatch = null,
   displayMode = 'linear',
+  executing,
+  pendingToolUseId,
   onOpenProcessRegion,
   resultRegions,
   fullWidth = false,
@@ -258,21 +256,8 @@ function ChatMessageRenderer({
   const hasAnyMatch = searchMatches.some((m) => m.messageId === message.id)
   const isResultMode = displayMode === 'result' && message.role === 'assistant'
   const regions = useMemo(
-    () => {
-      if (!isResultMode) return []
-      if (resultRegions) return resultRegions
-      return groupMessageParts(message.parts).map((region): ResultFocusRegion =>
-        region.type === 'process'
-          ? {
-              ...region,
-              hasError: region.parts.some(
-                (part) => part.type === 'tool_use' && resultMap.get(part.toolUseId)?.isError === true,
-              ),
-            }
-          : region,
-      )
-    },
-    [isResultMode, message.parts, resultMap, resultRegions],
+    () => isResultMode ? resultRegions ?? groupMessageParts(message.parts) : [],
+    [isResultMode, message.parts, resultRegions],
   )
 
   if (message.role === 'system') {
@@ -374,7 +359,7 @@ function ChatMessageRenderer({
       <Message from={message.role} className={fullWidth ? 'max-w-none' : undefined}>
         <MessageContent
           className={cn(
-            fullWidth && 'w-full',
+            (fullWidth || isResultMode) && 'w-full',
             hasAnyMatch && message.role === 'assistant' &&
               'ring-1 ring-accent/30 rounded-lg',
           )}
@@ -391,9 +376,15 @@ function ChatMessageRenderer({
                   />
                 ) : (
                   <ResultProcessRegion
-                    key={region.key}
+                    key={sessionId + ':' + region.key}
+                    sessionId={sessionId}
                     regionIndex={regionIndex}
                     region={region}
+                    resultMap={resultMap}
+                    executing={regionIndex === regions.length - 1 ? executing : false}
+                    pendingToolUseId={pendingToolUseId}
+                    autoApprovedTools={autoApprovedTools}
+                    currentMatch={currentMatch}
                     messageIdRef={messageIdRef}
                     onOpenProcessRegion={onOpenProcessRegion}
                   />
@@ -474,7 +465,6 @@ function ChatMessageRenderer({
                     key={partKey}
                     parentToolUseId={part.toolUseId}
                     sessionId={sessionId}
-                    onOpenDrawer={onOpenDrawer}
                     input={part.input}
                     result={agentResult}
                   />
@@ -505,8 +495,6 @@ function ChatMessageRenderer({
               }
               const result = resultMap.get(part.toolUseId)
               const state = toToolState(part, result)
-              const isStreaming = state === 'input-streaming'
-              const streamingJson = part.inputJsonStream ?? ''
               const summary = summarizeToolInput(part.input)
               const autoApproved = autoApprovedTools?.[part.toolUseId]
               return (
@@ -534,24 +522,7 @@ function ChatMessageRenderer({
                       ? 'animate-process-item'
                       : undefined}
                   >
-                    {isStreaming && streamingJson.length > 0 ? (
-                      <StreamingToolInputPreview partialJson={streamingJson} />
-                    ) : (
-                      <ToolInput
-                        input={part.input}
-                        toolName={part.toolName}
-                        searchMatches={ranges}
-                      />
-                    )}
-                    {result && (
-                      <div className="pt-2">
-                        <ToolOutput
-                          errorText={result.isError ? result.output : undefined}
-                          output={result.isError ? undefined : result.output}
-                          searchMatches={ranges}
-                        />
-                      </div>
-                    )}
+                    <ToolInvocationBody part={part} result={result} ranges={ranges} />
                   </ToolContent>
                 </Tool>
               )
@@ -610,14 +581,23 @@ function searchPropsAffectMessage(
   return false
 }
 
+function hasProcessMatch({ displayMode, currentMatch, message, resultMap }: ChatMessageRendererProps) {
+  if (displayMode !== 'result' || !currentMatch) return false
+  return message.parts.some(part =>
+    part.sourceMessageId === currentMatch.messageId ||
+    (part.type === 'tool_use' && resultMap.get(part.toolUseId)?.sourceMessageId === currentMatch.messageId),
+  )
+}
+
 function areEqual(
   prevProps: ChatMessageRendererProps,
   nextProps: ChatMessageRendererProps,
 ): boolean {
   if (prevProps.message !== nextProps.message) return false
   if (prevProps.displayMode !== nextProps.displayMode) return false
+  if (prevProps.executing !== nextProps.executing) return false
+  if (prevProps.pendingToolUseId !== nextProps.pendingToolUseId) return false
   if (prevProps.sessionId !== nextProps.sessionId) return false
-  if (prevProps.onOpenDrawer !== nextProps.onOpenDrawer) return false
   if (prevProps.onOpenWorkflow !== nextProps.onOpenWorkflow) return false
   if (prevProps.onOpenProcessRegion !== nextProps.onOpenProcessRegion) return false
   if (prevProps.autoApprovedTools !== nextProps.autoApprovedTools) return false
@@ -625,6 +605,8 @@ function areEqual(
   if (prevProps.fullWidth !== nextProps.fullWidth) return false
   if (prevProps.animateCollapsibleItems !== nextProps.animateCollapsibleItems) return false
   if (prevProps.lightweightToolHeaders !== nextProps.lightweightToolHeaders) return false
+  if (prevProps.currentMatch !== nextProps.currentMatch &&
+    (hasProcessMatch(prevProps) || hasProcessMatch(nextProps))) return false
 
   if (
     searchPropsAffectMessage(

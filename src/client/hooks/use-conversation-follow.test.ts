@@ -49,6 +49,15 @@ describe('useConversationFollow', () => {
     expect(result.current.isFollowing).toBe(true)
   })
 
+  it('keeps following when collapsed content reduces the physical bottom', () => {
+    const { result } = renderHook(() => useConversationFollow())
+    act(() => result.current.onScrollPosition(1_000, true))
+    act(() => result.current.onScrollPosition(720, true))
+    expect(result.current.isFollowing).toBe(true)
+    act(() => result.current.onScrollPosition(680, false))
+    expect(result.current.isFollowing).toBe(false)
+  })
+
   it('does not restore follow when search closes', () => {
     const { result } = renderHook(() => useConversationFollow())
 

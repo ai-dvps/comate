@@ -68,10 +68,9 @@ const defaultProps = {
   onWidthChange: () => {},
   onPop: () => {},
   onClose: () => {},
-  onPush: () => {},
 }
 
-const sub = (id: string): DrawerView => ({ kind: 'subagent', parentToolUseId: id })
+const workflow = (runId: string): DrawerView => ({ kind: 'workflow', runId })
 const processView = (messageId: string, regionIndex = 0): DrawerView => ({
   kind: 'process',
   messageId,
@@ -140,66 +139,63 @@ describe('DetailDrawer', () => {
   it('keeps non-process drawer content on the UI font size', () => {
     appSettingsMock.chatFontSize = 18
 
-    renderWithI18n(<DetailDrawer stack={[sub('missing')]} {...defaultProps} />)
+    renderWithI18n(<DetailDrawer stack={[workflow('missing')]} {...defaultProps} />)
 
     const drawerBody = screen.getByRole('dialog').querySelector('.overflow-y-auto.p-3')
     expect(drawerBody).not.toHaveAttribute('style')
     expect(drawerBody).not.toHaveAttribute('data-testid')
   })
 
-  it('applies process-region presentation to the subagent message list', () => {
-    const sessionId = 's1'
-    const parentToolUseId = 'agent-1'
-    appSettingsMock.chatFontSize = 18
-    chatStoreMock.getState().subagents[sessionId] = [
+  it.each([false, true])('shows the stored Agent output when a child transcript is missing (error=%s)', isError => {
+    chatStoreMock.setMessages('s1', [
       {
-        parentToolUseId,
-        description: 'Inspect implementation',
-        state: 'completed',
-        startTime: 1,
-        endTime: 2,
-        toolCount: 1,
-        progressHint: '',
-        messages: [
-          {
-            id: 'sub-message-1',
-            role: 'assistant',
-            parts: [
-              { type: 'thinking', text: 'Reviewing the code' },
-              { type: 'tool_use', toolUseId: 'sub-tool-1', toolName: 'Bash', input: { command: 'npm test' } },
-            ],
-          },
-        ],
+        id: 'call', role: 'assistant', timestamp: 1,
+        parts: [toolUsePart('Agent', 'a', { description: 'Inspect changes', prompt: 'Check the patch' })],
       },
-    ]
+      { id: 'result', role: 'user', timestamp: 2, parts: [toolResultPart('a', 'Stored result', isError)] },
+    ])
+    renderWithI18n(<DetailDrawer stack={[processView('call')]} {...defaultProps} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Inspect changes/ }))
+    expect(screen.getByText('Stored result')).toBeVisible()
+    expect(screen.queryByText('Check the patch')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Prompt' }))
+    expect(screen.getByText('Check the patch')).toBeVisible()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /back/i })).not.toBeInTheDocument()
+  })
 
-    renderWithI18n(
-      <DetailDrawer stack={[sub(parentToolUseId)]} {...defaultProps} sessionId={sessionId} />,
-    )
-
-    expect(screen.getByTestId('subagent-message-list')).toHaveStyle({ fontSize: '18px' })
-
-    const toolToggle = screen.getByRole('button', { name: /Expand tool details/i })
-    const toolHeader = toolToggle.parentElement
-    expect(toolHeader?.parentElement).toHaveClass('bg-transparent', 'border-0', 'shadow-none')
-    expect(toolHeader).toHaveClass('p-0', 'text-text-tertiary')
-    fireEvent.click(toolToggle)
-    expect(document.querySelector('[data-tool-content]')).toHaveClass('animate-process-item')
-
-    const reasoningToggle = screen.getByRole('button', { name: /Expand thoughts/i })
-    fireEvent.click(reasoningToggle)
-    expect(document.querySelector('[data-reasoning-content]')).toHaveClass('animate-process-item')
+  it('expands a workflow task in place using its stored child transcript', () => {
+    chatStoreMock.getState().workflows.s1 = [{
+      runId: 'w1', phases: [], progress: [], status: 'completed',
+      subagents: [{
+        parentToolUseId: 'agent-1', description: 'Inspect implementation',
+        state: 'completed', startTime: 1, endTime: 2, toolCount: 1, progressHint: '',
+        messages: [{
+          id: 'sub-message-1', role: 'assistant',
+          parts: [
+            { type: 'thinking', text: 'Reviewing the code' },
+            { type: 'tool_use', toolUseId: 'sub-tool-1', toolName: 'Bash', input: { command: 'npm test' } },
+          ],
+        }],
+      }],
+    }]
+    renderWithI18n(<DetailDrawer stack={[workflow('w1')]} {...defaultProps} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Inspect implementation/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Run npm test/ }))
+    expect(screen.getByText('Parameters')).toBeVisible()
+    expect(screen.getByRole('button', { name: /Reviewing the code/ })).toBeVisible()
+    expect(screen.queryByRole('button', { name: /back/i })).not.toBeInTheDocument()
   })
 
   it('shows no back button at depth 1 (R3)', () => {
-    renderWithI18n(<DetailDrawer stack={[sub('a1')]} {...defaultProps} />)
+    renderWithI18n(<DetailDrawer stack={[workflow('a1')]} {...defaultProps} />)
     expect(screen.queryByRole('button', { name: /back/i })).toBeNull()
   })
 
   it('shows a back button at depth > 1 and calls onPop when clicked (R3, AE1)', () => {
     const onPop = vi.fn()
     renderWithI18n(
-      <DetailDrawer stack={[sub('a1'), sub('a2')]} {...defaultProps} onPop={onPop} />,
+      <DetailDrawer stack={[workflow('a1'), workflow('a2')]} {...defaultProps} onPop={onPop} />,
     )
     const back = screen.getByRole('button', { name: /back/i })
     fireEvent.click(back)
@@ -207,7 +203,7 @@ describe('DetailDrawer', () => {
   })
 
   it('animates in when opened', () => {
-    renderWithI18n(<DetailDrawer stack={[sub('a1')]} {...defaultProps} />)
+    renderWithI18n(<DetailDrawer stack={[workflow('a1')]} {...defaultProps} />)
 
     expect(screen.getByRole('dialog')).toHaveAttribute('data-state', 'open')
     expect(screen.getByRole('dialog')).toHaveClass('animate-detail-drawer-enter')
@@ -217,7 +213,7 @@ describe('DetailDrawer', () => {
     vi.useFakeTimers()
     const onClose = vi.fn()
     renderWithI18n(
-      <DetailDrawer stack={[sub('a1')]} {...defaultProps} onClose={onClose} />,
+      <DetailDrawer stack={[workflow('a1')]} {...defaultProps} onClose={onClose} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /close/i }))
 
@@ -233,7 +229,7 @@ describe('DetailDrawer', () => {
     vi.useFakeTimers()
     const onClose = vi.fn()
     renderWithI18n(
-      <DetailDrawer stack={[sub('a1')]} {...defaultProps} onClose={onClose} />,
+      <DetailDrawer stack={[workflow('a1')]} {...defaultProps} onClose={onClose} />,
     )
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
     expect(onClose).not.toHaveBeenCalled()
@@ -245,7 +241,7 @@ describe('DetailDrawer', () => {
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
     const onClose = vi.fn()
     renderWithI18n(
-      <DetailDrawer stack={[sub('a1')]} {...defaultProps} onClose={onClose} />,
+      <DetailDrawer stack={[workflow('a1')]} {...defaultProps} onClose={onClose} />,
     )
 
     fireEvent.click(screen.getByRole('button', { name: /close/i }))
@@ -261,7 +257,7 @@ describe('DetailDrawer', () => {
     opener.focus()
     const onClose = vi.fn()
     renderWithI18n(
-      <DetailDrawer stack={[sub('a1')]} {...defaultProps} onClose={onClose} />,
+      <DetailDrawer stack={[workflow('a1')]} {...defaultProps} onClose={onClose} />,
     )
     expect(screen.getByRole('dialog')).toHaveFocus()
 
@@ -278,7 +274,7 @@ describe('DetailDrawer', () => {
     const onWidthChange = vi.fn()
     renderWithI18n(
       <DetailDrawer
-        stack={[sub('a1')]}
+        stack={[workflow('a1')]}
         {...defaultProps}
         onWidthChange={onWidthChange}
       />,
@@ -298,7 +294,7 @@ describe('DetailDrawer', () => {
   })
 
   it('renders a dialog with an accessible label', () => {
-    renderWithI18n(<DetailDrawer stack={[sub('a1')]} {...defaultProps} />)
+    renderWithI18n(<DetailDrawer stack={[workflow('a1')]} {...defaultProps} />)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })

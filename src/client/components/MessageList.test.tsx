@@ -82,7 +82,6 @@ vi.mock('streamdown', () => ({
   },
 }))
 
-const noop = () => {}
 
 describe('MessageList search integration', () => {
   beforeEach(() => {
@@ -106,7 +105,6 @@ describe('MessageList search integration', () => {
       <MessageList
         sessionId="s1"
         workspaceId="ws1"
-        onOpenDrawer={noop}
         searchMatches={matches}
         currentMatch={matches[0]}
       />,
@@ -138,7 +136,7 @@ describe('MessageList search integration', () => {
       },
     ]
 
-    renderWithI18n(<MessageList sessionId="s1" workspaceId="ws1" onOpenDrawer={noop} />)
+    renderWithI18n(<MessageList sessionId="s1" workspaceId="ws1" />)
 
     const timestamp = screen.getByText('2026-07-08 14:32')
     expect(timestamp).toBeInTheDocument()
@@ -163,7 +161,7 @@ describe('MessageList search integration', () => {
       },
     ]
 
-    renderWithI18n(<MessageList sessionId="s1" workspaceId="ws1" onOpenDrawer={noop} />)
+    renderWithI18n(<MessageList sessionId="s1" workspaceId="ws1" />)
 
     const timestamp = screen.getByText('2026-07-08 14:32')
     expect(timestamp).toBeInTheDocument()
@@ -188,7 +186,7 @@ describe('MessageList search integration', () => {
       },
     ]
 
-    renderWithI18n(<MessageList sessionId="s1" workspaceId="ws1" onOpenDrawer={noop} />)
+    renderWithI18n(<MessageList sessionId="s1" workspaceId="ws1" />)
 
     expect(screen.queryByText('2026-07-08 14:32')).not.toBeInTheDocument()
   })
@@ -222,7 +220,7 @@ describe('MessageList search integration', () => {
       },
     ]
 
-    renderWithI18n(<MessageList sessionId="s1" workspaceId="ws1" onOpenDrawer={noop} />)
+    renderWithI18n(<MessageList sessionId="s1" workspaceId="ws1" />)
 
     const timestamp = screen.getByText('2026-07-08 14:32')
     expect(timestamp).toBeInTheDocument()

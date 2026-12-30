@@ -15,12 +15,13 @@ export interface ConversationRenderRow {
   key: string
   item: ViewItem
   resultRegions?: ResultFocusRegion[]
+  executing?: boolean
+  pendingToolUseId?: string
   resultMap: Map<string, Extract<RenderablePart, { type: 'tool_result' }>>
 }
 
 interface ConversationRowProps {
   row: ConversationRenderRow
-  onOpenDrawer: (parentToolUseId: string) => void
   onOpenWorkflow?: (runId: string) => void
   onOpenProcessRegion?: (messageId: string, regionIndex: number) => void
   sessionId: string
@@ -43,7 +44,6 @@ function sameViewItem(left: ViewItem, right: ViewItem): boolean {
 
 function ConversationRow({
   row,
-  onOpenDrawer,
   onOpenWorkflow,
   onOpenProcessRegion,
   sessionId,
@@ -75,7 +75,6 @@ function ConversationRow({
     <ChatMessageRenderer
       message={adapted}
       resultMap={messageResultMap}
-      onOpenDrawer={onOpenDrawer}
       onOpenWorkflow={onOpenWorkflow}
       sessionId={sessionId}
       autoApprovedTools={autoApprovedTools}
@@ -84,6 +83,8 @@ function ConversationRow({
       displayMode={displayMode}
       onOpenProcessRegion={onOpenProcessRegion}
       resultRegions={row.resultRegions}
+      executing={row.executing}
+      pendingToolUseId={row.pendingToolUseId}
     />
   )
 }
@@ -92,8 +93,9 @@ export default memo(ConversationRow, (previous, next) => (
   previous.row.key === next.row.key &&
   sameViewItem(previous.row.item, next.row.item) &&
   previous.row.resultRegions === next.row.resultRegions &&
+  previous.row.executing === next.row.executing &&
+  previous.row.pendingToolUseId === next.row.pendingToolUseId &&
   previous.row.resultMap === next.row.resultMap &&
-  previous.onOpenDrawer === next.onOpenDrawer &&
   previous.onOpenWorkflow === next.onOpenWorkflow &&
   previous.onOpenProcessRegion === next.onOpenProcessRegion &&
   previous.sessionId === next.sessionId &&

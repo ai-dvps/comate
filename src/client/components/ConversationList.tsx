@@ -18,7 +18,6 @@ interface ConversationListProps {
   projection: ConversationProjection
   displayMode: DisplayMode
   chatFontSize: number
-  onOpenDrawer: (parentToolUseId: string) => void
   onOpenWorkflow?: (runId: string) => void
   onOpenProcessRegion?: (messageId: string, regionIndex: number) => void
   isVisible: boolean
@@ -33,7 +32,6 @@ export default function ConversationList({
   projection,
   displayMode,
   chatFontSize,
-  onOpenDrawer,
   onOpenWorkflow,
   onOpenProcessRegion,
   isVisible,
@@ -130,7 +128,8 @@ export default function ConversationList({
     if (handledSearchMatchRef.current === matchKey) return
     const rowKey = projection.sourceMessageToRowKey.get(currentMatch.messageId)
     const index = rows.findIndex((row) => row.key === rowKey)
-    if (index < 0) return
+    // A tool result belongs to its invocation's timeline, not a separate row.
+    if (index < 0 && !scrollerRef.current?.querySelector('[data-search-active="true"]')) return
     handledSearchMatchRef.current = matchKey
     follow.onSearchJump()
     const token = follow.beginProgrammaticScroll()
@@ -187,7 +186,6 @@ export default function ConversationList({
             >
               <ConversationRow
                 row={row}
-                onOpenDrawer={onOpenDrawer}
                 onOpenWorkflow={onOpenWorkflow}
                 onOpenProcessRegion={onOpenProcessRegion}
                 sessionId={sessionId}

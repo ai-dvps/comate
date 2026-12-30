@@ -3,6 +3,14 @@ import type { MessagePart } from '../types/message'
 
 type ToolResultPart = Extract<MessagePart, { type: 'tool_result' }>
 
+export function getSubagentInput(input: unknown) {
+  const fields = input as Record<string, unknown> | undefined
+  const description = typeof fields?.description === 'string' ? fields.description.trim() : undefined
+  const agentType = typeof fields?.subagent_type === 'string' ? fields.subagent_type || undefined : undefined
+  const prompt = typeof fields?.prompt === 'string' ? fields.prompt || undefined : undefined
+  return { description, agentType, prompt }
+}
+
 export type SubagentDisplayState =
   | 'async_launched'
   | 'running_in_background'

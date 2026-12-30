@@ -66,8 +66,10 @@ export function useConversationFollow(): ConversationFollowController {
       if (!isAtPhysicalBottom) upwardIntentPendingRef.current = false
       return
     }
+    // Collapsing a timeline clamps scrollTop to a smaller maximum. A reader
+    // still at the physical bottom has not scrolled away from the answer.
     if (previous !== null && scrollTop < previous) {
-      exitFollow()
+      if (!isAtPhysicalBottom) exitFollow()
       return
     }
     if (isAtPhysicalBottom) setFollowing(true)

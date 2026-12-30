@@ -53,7 +53,6 @@ describe('ChatMessageRenderer result-focused mode', () => {
       <ChatMessageRenderer
         message={msg}
         resultMap={new Map()}
-        onOpenDrawer={() => {}}
         sessionId="s1"
         displayMode="result"
       />,
@@ -76,7 +75,6 @@ describe('ChatMessageRenderer result-focused mode', () => {
       <ChatMessageRenderer
         message={msg}
         resultMap={new Map()}
-        onOpenDrawer={() => {}}
         sessionId="s1"
         displayMode="result"
       />,
@@ -97,7 +95,6 @@ describe('ChatMessageRenderer result-focused mode', () => {
       <ChatMessageRenderer
         message={msg}
         resultMap={new Map()}
-        onOpenDrawer={() => {}}
         sessionId="s1"
         displayMode="result"
       />,
@@ -108,20 +105,22 @@ describe('ChatMessageRenderer result-focused mode', () => {
     expect(ghost.textContent).toMatch(/Bash/)
   })
 
-  it('activating a ghost opens the per-region drawer (R11)', () => {
+  it('expands in place before opening the original per-region drawer from All steps', () => {
     const msg = assistantMessage([think(), tool('Bash'), text('done')])
     const onOpen = vi.fn()
     renderWithI18n(
       <ChatMessageRenderer
         message={msg}
         resultMap={new Map()}
-        onOpenDrawer={() => {}}
         sessionId="s1"
         displayMode="result"
         onOpenProcessRegion={onOpen}
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: GHOST_NAME }))
+    expect(onOpen).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: GHOST_NAME })).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'All steps' }))
     expect(onOpen).toHaveBeenCalledWith('m1', 0)
   })
 
@@ -134,12 +133,14 @@ describe('ChatMessageRenderer result-focused mode', () => {
       <ChatMessageRenderer
         message={msg}
         resultMap={resultMap}
-        onOpenDrawer={() => {}}
         sessionId="s1"
         displayMode="result"
       />,
     )
     expect(screen.getByTestId('process-region-ghost')).toHaveAttribute('data-error', 'true')
+    expect(screen.getByRole('button', { name: GHOST_NAME })).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(screen.getByRole('button', { name: /Show error output/ }))
+    expect(screen.getByText('Error')).toBeInTheDocument()
   })
 
   it('linear mode renders tool cards collapsed by default and expands via the header icon (R1/R2)', () => {
@@ -148,7 +149,6 @@ describe('ChatMessageRenderer result-focused mode', () => {
       <ChatMessageRenderer
         message={msg}
         resultMap={new Map()}
-        onOpenDrawer={() => {}}
         sessionId="s1"
         displayMode="linear"
       />,
@@ -174,7 +174,6 @@ describe('ChatMessageRenderer result-focused mode', () => {
       <ChatMessageRenderer
         message={msg}
         resultMap={new Map()}
-        onOpenDrawer={() => {}}
         sessionId="s1"
         displayMode="linear"
       />,
@@ -193,7 +192,6 @@ describe('ChatMessageRenderer result-focused mode', () => {
       <ChatMessageRenderer
         message={msg}
         resultMap={new Map()}
-        onOpenDrawer={() => {}}
         sessionId="s1"
         displayMode="result"
       />,

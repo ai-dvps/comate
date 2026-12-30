@@ -64,11 +64,9 @@ function makeTextMessage(text: string, role: 'user' | 'assistant' | 'system' = '
   }
 }
 
-const noop = () => {}
 
 const baseProps = {
   resultMap: new Map(),
-  onOpenDrawer: noop,
   sessionId: 'session-1',
 }
 
@@ -673,8 +671,6 @@ describe('ChatMessageRenderer JSON text parts', () => {
   })
 
   it('renders StructuredReport for an assistant JSON reply on the shared render path (AE6)', () => {
-    // SubagentConversation renders ChatMessageRenderer for adapted subagent
-    // messages, so an assistant-role JSON reply reaches this same branch.
     const message = makeTextMessage('{"ok":true}', 'assistant')
     render(<ChatMessageRenderer {...baseProps} message={message} />)
 

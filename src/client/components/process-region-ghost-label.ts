@@ -1,4 +1,5 @@
 import { hasMeaningfulSummary, summarizeToolInput } from '../lib/summarize-tool-input'
+import { getSubagentInput } from '../lib/subagent-display'
 import type { RenderablePart } from './chat-message-adapter'
 
 /**
@@ -35,6 +36,10 @@ export function ghostLatestLabel(part: RenderablePart): GhostLatestLabel {
   }
 
   const name = part.meta?.displayName ?? part.toolName
+  if (part.toolName === 'Agent') {
+    const { description, agentType } = getSubagentInput(part.input)
+    return { kind: 'tool', name, value: description || agentType, truncate: 'keep-head' }
+  }
   // `hasMeaningfulSummary` mirrors summarizeToolInput's recognized branches, so
   // unrecognized/empty inputs fall back to the tool name only (R2) instead of
   // leaking the helper's `firstKey: value` / `{}` fallback into the ghost.

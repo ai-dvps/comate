@@ -108,7 +108,6 @@ describe('MessageList result mode render stability', () => {
       <MessageList
         sessionId={sessionId}
         workspaceId={workspaceId}
-        onOpenDrawer={() => {}}
         isVisible={true}
       />,
     )
@@ -140,7 +139,7 @@ describe('MessageList result mode render stability', () => {
     }
     chatStoreMock.setMessages('s1', [prompt, stable, separator, active])
 
-    renderWithI18n(<MessageList sessionId="s1" workspaceId="ws1" onOpenDrawer={() => {}} />)
+    renderWithI18n(<MessageList sessionId="s1" workspaceId="ws1" />)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(renderCounter.get('a1')).toBe(1)
     expect(renderCounter.get('a2')).toBe(1)

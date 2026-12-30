@@ -26,7 +26,6 @@ function renderUserPrompt(text: string, searchMatches: MessageSearchMatch[] = []
       <ChatMessageRenderer
         message={message}
         resultMap={new Map()}
-        onOpenDrawer={() => {}}
         sessionId="session-1"
         searchMatches={matches}
         currentMatch={matches[0] ?? null}
@@ -141,7 +140,6 @@ describe('user prompt Markdown', () => {
         <ChatMessageRenderer
           message={{ id: 'user-markdown', role: 'user', parts: [{ type: 'text', text: '## Review' }] }}
           resultMap={new Map()}
-          onOpenDrawer={() => {}}
           sessionId="session-1"
           searchMatches={[{ messageId: 'user-markdown', partIndex: 0, start: 3, end: 9 }]}
           currentMatch={{ messageId: 'user-markdown', partIndex: 0, start: 3, end: 9 }}

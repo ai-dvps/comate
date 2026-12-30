@@ -5,7 +5,7 @@ import type { MessageSearchMatch } from '../hooks/useMessageSearch'
 import { detectCliMeta, isWrapperShape, pairCliMeta, type ViewItem } from '../lib/cli-meta'
 import { createConversationProjector, type ConversationRow as ProjectedRow } from '../lib/conversation-view'
 import { useChatStore } from '../stores/chat-store'
-import { buildResultMap } from './chat-message-adapter'
+import { adaptChatMessage, buildResultMap } from './chat-message-adapter'
 import ConversationList from './ConversationList'
 import type { ConversationRenderRow } from './ConversationRow'
 import type { RenderablePart } from './ChatMessageRenderer'
@@ -17,7 +17,6 @@ const warnedShapes = new Set<string>()
 interface MessageListProps {
   sessionId: string
   workspaceId: string
-  onOpenDrawer: (parentToolUseId: string) => void
   onOpenWorkflow?: (runId: string) => void
   onOpenProcessRegion?: (messageId: string, regionIndex: number) => void
   isVisible?: boolean
@@ -48,7 +47,6 @@ function sameResultMap(
 
 export default function MessageList({
   sessionId,
-  onOpenDrawer,
   onOpenWorkflow,
   onOpenProcessRegion,
   isVisible = true,
@@ -58,6 +56,11 @@ export default function MessageList({
   const { chatFontSize, displayMode = 'linear' } = useAppSettings()
   const messages = useChatStore((state) => state.messages[sessionId] ?? EMPTY_MESSAGES)
   const autoApprovedTools = useChatStore((state) => state.autoApprovedTools[sessionId])
+  const executing = useChatStore((state) => state.isStreaming?.[sessionId])
+  const pendingToolUseId = useChatStore((state) => {
+    const item = state.approvalQueue?.[sessionId]?.[0]
+    return item && 'toolUseId' in item ? item.toolUseId : undefined
+  })
   const projectorRef = useRef<ReturnType<typeof createConversationProjector>>()
   const projectorModeRef = useRef(displayMode)
   if (!projectorRef.current || projectorModeRef.current !== displayMode) {
@@ -65,7 +68,8 @@ export default function MessageList({
     projectorModeRef.current = displayMode
   }
   const projection = projectorRef.current.project(messages)
-  const resultMap = useMemo(() => buildResultMap(messages), [messages])
+  // Adapted results carry their completion timestamp and original search anchor.
+  const resultMap = useMemo(() => buildResultMap(messages.map(adaptChatMessage)), [messages])
   const rowResultMapsRef = useRef(new Map<string, Map<string, Extract<RenderablePart, { type: 'tool_result' }>>>())
   const rows = useMemo(() => {
     const projectedByKey = new Map(projection.rows.map((row) => [row.key, row]))
@@ -86,14 +90,17 @@ export default function MessageList({
         ? previousResultMap
         : nextResultMap
       rowResultMapsRef.current.set(key, stableResultMap)
+      const tail = projected?.kind === 'result' && projected === projection.rows.at(-1)
       return {
         key,
         item,
         resultRegions: projected?.kind === 'result' ? projected.turn.regions : undefined,
         resultMap: stableResultMap,
+        executing: tail ? executing ?? message?.isStreaming : false,
+        pendingToolUseId: tail ? pendingToolUseId : undefined,
       }
     })
-  }, [projection.rows, resultMap])
+  }, [projection.rows, resultMap, executing, pendingToolUseId])
 
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -113,7 +120,6 @@ export default function MessageList({
       projection={projection}
       displayMode={displayMode}
       chatFontSize={chatFontSize}
-      onOpenDrawer={onOpenDrawer}
       onOpenWorkflow={onOpenWorkflow}
       onOpenProcessRegion={onOpenProcessRegion}
       isVisible={isVisible}

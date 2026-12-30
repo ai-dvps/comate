@@ -7,7 +7,6 @@
 
 export type DrawerView =
   | { kind: 'process'; messageId: string; regionIndex: number }
-  | { kind: 'subagent'; parentToolUseId: string }
   | { kind: 'workflow'; runId: string }
 
 /** Open from the main chat: reset the stack to a single view. */

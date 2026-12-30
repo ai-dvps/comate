@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import '../index.css'
 
@@ -7,6 +7,7 @@ import ChatMessageRenderer, { type RenderableMessage } from './ChatMessageRender
 import i18n from '../i18n'
 
 vi.mock('streamdown', () => ({
+  defaultRehypePlugins: {},
   Streamdown: ({ children }: { children: string }) => <div>{children}</div>,
 }))
 
@@ -42,6 +43,66 @@ const imageMessage: RenderableMessage = {
 describe('ChatMessageRenderer browser layout', () => {
   afterEach(cleanup)
 
+  it('keeps parallel agents and long activity labels within a narrow timeline', async () => {
+    const agents: RenderableMessage = {
+      id: 'parallel', role: 'assistant',
+      parts: ['a', 'b'].map(id => ({
+        type: 'tool_use', toolUseId: id, toolName: 'Agent', isStreaming: false,
+        input: { description: id + 'VeryLongTask'.repeat(30), subagent_type: 'Explore'.repeat(30) },
+      })),
+    }
+    render(
+      <I18nextProvider i18n={i18n}>
+        <div style={{ width: 300 }} data-testid="narrow">
+          <ChatMessageRenderer
+            displayMode="result" sessionId="session-1" onOpenProcessRegion={vi.fn()}
+            message={agents} resultMap={new Map()} executing
+          />
+        </div>
+      </I18nextProvider>,
+    )
+    const group = screen.getByRole('button', { name: /Subagent tasks/ })
+    const task = screen.getByRole('button', { name: /^bVeryLongTask/ })
+    await waitFor(() => expect(task).toBeVisible())
+    expect(task.scrollWidth).toBe(task.clientWidth)
+    expect(group.scrollWidth).toBe(group.clientWidth)
+    fireEvent.click(task)
+    expect(task).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => expect(screen.getByTestId('subagent-message-list')).toBeVisible())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByTestId('narrow').scrollWidth).toBe(300)
+    fireEvent.click(group)
+    expect(group).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(task).not.toBeInTheDocument())
+  })
+
+  it('fits a long running command in a narrow timeline and keeps its details after completion', async () => {
+    const command = 'npm run test:browser -- ' + 'LongSuite'.repeat(30)
+    const part = { ...message.parts[0], input: { command } }
+    const props = {
+      displayMode: 'result' as const, sessionId: 'session-1', onOpenProcessRegion: vi.fn(),
+      message: { ...message, parts: [part] }, resultMap: new Map(),
+    }
+    const ui = (executing: boolean) => (
+      <I18nextProvider i18n={i18n}>
+        <div style={{ width: 300 }} data-testid="narrow">
+          <ChatMessageRenderer {...props} executing={executing} />
+        </div>
+      </I18nextProvider>
+    )
+    const { rerender } = render(ui(true))
+    const container = screen.getByTestId('narrow')
+    const header = screen.getByTestId('process-region-ghost')
+    const step = screen.getByRole('button', { name: /^Run npm/ })
+    expect(container.scrollWidth).toBe(container.clientWidth)
+    fireEvent.click(step)
+    rerender(ui(false))
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    expect(step).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => expect(screen.getByText('Parameters')).toBeVisible())
+    expect(container.scrollWidth).toBe(container.clientWidth)
+  })
+
   it('keeps historical thumbnails on one horizontally scrollable rail', () => {
     render(
       <I18nextProvider i18n={i18n}>
@@ -49,7 +110,6 @@ describe('ChatMessageRenderer browser layout', () => {
           <ChatMessageRenderer
             message={imageMessage}
             resultMap={new Map()}
-            onOpenDrawer={() => {}}
             sessionId="session-1"
           />
         </div>
@@ -68,7 +128,6 @@ describe('ChatMessageRenderer browser layout', () => {
           <ChatMessageRenderer
             message={message}
             resultMap={new Map()}
-            onOpenDrawer={() => {}}
             sessionId="session-1"
             fullWidth
           />
@@ -93,7 +152,6 @@ describe('ChatMessageRenderer browser layout', () => {
         <ChatMessageRenderer
           message={message}
           resultMap={new Map()}
-          onOpenDrawer={() => {}}
           sessionId="session-1"
           animateCollapsibleItems
           lightweightToolHeaders
@@ -117,7 +175,6 @@ describe('ChatMessageRenderer browser layout', () => {
         <ChatMessageRenderer
           message={message}
           resultMap={new Map()}
-          onOpenDrawer={() => {}}
           sessionId="session-1"
         />
       </I18nextProvider>,
@@ -138,7 +195,6 @@ describe('ChatMessageRenderer browser layout', () => {
         <ChatMessageRenderer
           message={thinkingMessage}
           resultMap={new Map()}
-          onOpenDrawer={() => {}}
           sessionId="session-1"
           animateCollapsibleItems
         />

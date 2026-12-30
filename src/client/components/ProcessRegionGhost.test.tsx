@@ -255,17 +255,18 @@ describe('ProcessRegionGhost', () => {
     expect(aria).toContain(deep)
   })
 
-  it('opens only from the trailing chevron, not the row body', () => {
+  it('toggles from the summary and leaves selected text alone', () => {
     const region = makeRegion([toolWith('Bash', { command: 'npm test' })])
     const onOpen = vi.fn()
     renderWithI18n(<ProcessRegionGhost region={region} hasError={false} onOpen={onOpen} />)
 
-    // The row body (steps/duration/label text) is not actionable.
-    fireEvent.click(screen.getByText('npm test'))
+    const text = screen.getByText('npm test')
+    const selection = window.getSelection()!
+    selection.selectAllChildren(text)
+    fireEvent.click(text)
     expect(onOpen).not.toHaveBeenCalled()
-
-    // Only the trailing chevron button activates the drawer.
-    fireEvent.click(screen.getByRole('button'))
+    selection.removeAllRanges()
+    fireEvent.click(text)
     expect(onOpen).toHaveBeenCalledTimes(1)
   })
 })

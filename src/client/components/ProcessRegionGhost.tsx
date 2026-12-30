@@ -1,17 +1,23 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, ChevronDown, Clock } from 'lucide-react'
+import { AlertCircle, ChevronRight, CircleCheck, History, LoaderCircle, ShieldQuestion } from 'lucide-react'
 
 import { useElapsed } from '../hooks/use-elapsed'
 import { truncateStart } from './tool-renderers/path-utils'
 import { ghostLatestLabel } from './process-region-ghost-label'
 import type { ProcessRegion } from './message-grouping'
 import type { RenderablePart } from './chat-message-adapter'
+import { cn } from './ui/utils'
 
 interface ProcessRegionGhostProps {
   region: ProcessRegion
   hasError: boolean
   onOpen: () => void
+  expanded?: boolean
+  running?: boolean
+  waiting?: boolean
+  summary?: string
+  endTime?: number
 }
 
 function findFirstTimestamp(timestamps: (number | undefined)[]): number | undefined {
@@ -38,24 +44,20 @@ function latestKey(part: RenderablePart): string {
 // Mirror FilePath's default cap so a long path left-truncates to its filename.
 const PATH_DISPLAY_MAX = 40
 
-/**
- * The collapsed representation of a process region in result-focused mode: a
- * low-weight one-line button showing the step count, elapsed duration, and the
- * latest step — including that step's key parameter (e.g. `Bash ▸ npm test`) so
- * a user can see what the agent is doing without opening the drawer (U4). It
- * expands into a side drawer on activation. Stays collapsed by design.
- */
-function ProcessRegionGhost({ region, hasError, onOpen }: ProcessRegionGhostProps) {
+/** The compact timeline header owns the clock so ticks never re-render open tool details. */
+function ProcessRegionGhost({
+  region, hasError, onOpen, expanded, running, waiting, summary, endTime: resultEnd,
+}: ProcessRegionGhostProps) {
   const { t } = useTranslation('chat')
   const latest = region.latest
-  const isStreaming = (latest as { isStreaming?: boolean }).isStreaming === true
+  const isStreaming = running ?? ('isStreaming' in latest && latest.isStreaming)
 
   const info = ghostLatestLabel(latest)
   const toolName = info.kind === 'tool' ? info.name : undefined
   const thinkingLabel = t('displayMode.thinking')
   // While the latest tool streams, its input is incomplete ({}) — show the name
   // only and reveal the parameter once the input lands (KTD4).
-  const value = info.kind === 'tool' && !isStreaming ? info.value : undefined
+  const value = info.kind === 'tool' && latest.type === 'tool_use' && !latest.isStreaming ? info.value : undefined
   const displayValue =
     value !== undefined && info.kind === 'tool' && info.truncate === 'keep-tail'
       ? truncateStart(value, PATH_DISPLAY_MAX)
@@ -67,7 +69,7 @@ function ProcessRegionGhost({ region, hasError, onOpen }: ProcessRegionGhostProp
   const stepCount = region.parts.length
 
   const startTime = findFirstTimestamp(region.timestamps)
-  const endTime = isStreaming ? undefined : findLastTimestamp(region.timestamps)
+  const endTime = isStreaming ? undefined : resultEnd ?? findLastTimestamp(region.timestamps)
   const duration = useElapsed(startTime, endTime, isStreaming)
   const durationPlaceholder = t('displayMode.durationPlaceholder')
   const lessThanOneSecond = t('displayMode.durationLessThanOneSecond')
@@ -94,27 +96,47 @@ function ProcessRegionGhost({ region, hasError, onOpen }: ProcessRegionGhostProp
   const displayAnnounced =
     announcedDuration === '0s' ? lessThanOneSecond : announcedDuration
 
-  // Only the trailing chevron is an actionable control; the rest of the row is
-  // selectable text so users can copy a tool name or command without opening
-  // the drawer. Keeping one focusable button preserves single-tab keyboard UX.
-  const ariaLabel = t('displayMode.ghostLabel', { count: stepCount, latest: label })
+  const ariaLabel = t('displayMode.ghostLabel', { count: stepCount, latest: summary ?? label })
+  const Icon = waiting ? ShieldQuestion : isStreaming ? LoaderCircle : hasError ? AlertCircle : summary ? CircleCheck : History
   return (
-    <div
+    <button
+      type="button"
+      aria-expanded={expanded}
+      aria-label={ariaLabel}
+      title={ariaLabel}
+      onClick={event => {
+        const selection = window.getSelection()
+        if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return
+        onOpen()
+      }}
       data-testid="process-region-ghost"
       data-error={hasError ? 'true' : undefined}
-      className="group/ghost my-0.5 inline-flex max-w-full items-center gap-1.5 rounded-md py-0.5 pl-0 text-xs text-text-tertiary"
+      className="inline-flex min-h-7 min-w-0 max-w-full select-text items-center gap-1.5 rounded-md py-1 pr-1 text-left text-text-tertiary transition-colors hover:bg-surface-hover/60 hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent/40"
     >
-      <span aria-hidden="true" className="text-text-tertiary/60">
-        {t('displayMode.processWord')}
+      <Icon
+        aria-hidden="true"
+        className={cn(
+          'size-4 shrink-0',
+          waiting ? 'text-attention' : isStreaming ? 'text-accent motion-safe:animate-spin' :
+            hasError ? 'text-destructive' : summary && 'text-success',
+        )}
+      />
+      {summary ? (
+        <span className={cn('truncate font-medium', waiting ? 'text-attention' : isStreaming ? 'text-text-primary' : hasError && 'text-destructive')}>
+          {summary}
+        </span>
+      ) : (
+        <span className="shrink-0 whitespace-nowrap tabular-nums">{t('displayMode.steps', { count: stepCount })}</span>
+      )}
+      <span aria-hidden="true">·</span>
+      <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-text-tertiary" data-testid="duration-visible">
+        {displayDuration ?? durationPlaceholder}
       </span>
-      <span className="tabular-nums min-w-fit shrink-0 whitespace-nowrap">{t('displayMode.steps', { count: stepCount })}</span>
-      <span aria-hidden="true">·</span>
-      <span className="tabular-nums min-w-fit shrink-0 whitespace-nowrap" data-testid="duration-visible">{displayDuration ?? durationPlaceholder}</span>
-      <span aria-hidden="true">·</span>
       <span aria-live="polite" aria-atomic="true" className="sr-only" data-testid="duration-live">
         {displayAnnounced ?? durationPlaceholder}
       </span>
-      <span className="inline-flex min-w-0 items-center gap-1">
+      {!summary && <span className="inline-flex min-w-0 items-center gap-1">
+        <span aria-hidden="true">·</span>
         {/* Keyed by the latest step so each new step replays the slide-in. */}
         <span
           key={latestKey(latest)}
@@ -130,22 +152,9 @@ function ProcessRegionGhost({ region, hasError, onOpen }: ProcessRegionGhostProp
             <span>{nameLabel}</span>
           )}
         </span>
-        {isStreaming && <Clock className="size-3 animate-pulse text-warning" aria-hidden="true" />}
-      </span>
-      {hasError && <AlertCircle className="size-3 text-destructive" aria-hidden="true" />}
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={ariaLabel}
-        title={ariaLabel}
-        className="-mr-1 inline-flex size-5 shrink-0 items-center justify-center rounded text-text-tertiary transition-colors motion-reduce:transition-none hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-      >
-        <ChevronDown
-          className="size-3 opacity-60 transition-opacity group-hover/ghost:opacity-100"
-          aria-hidden="true"
-        />
-      </button>
-    </div>
+      </span>}
+      <ChevronRight className={cn('size-3.5 shrink-0 motion-safe:transition-transform', expanded && 'rotate-90')} aria-hidden="true" />
+    </button>
   )
 }
 

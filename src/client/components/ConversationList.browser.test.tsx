@@ -72,6 +72,7 @@ vi.mock('../hooks/use-app-settings', () => ({
 }))
 
 vi.mock('streamdown', () => ({
+  defaultRehypePlugins: {},
   Streamdown: ({ children }: { children: string }) => <div style={{ whiteSpace: 'pre-wrap' }}>{children}</div>,
 }))
 
@@ -147,6 +148,37 @@ describe('ConversationList result mode streaming scroll', () => {
     appSettingsMock.displayMode = 'result'
   })
 
+  it('continues following the answer after the timeline automatically collapses', async () => {
+    const history = makeMessages(31)
+    const process: ChatMessage = {
+      id: 'process', role: 'assistant', timestamp: Date.now(), isStreaming: true,
+      parts: Array.from({ length: 10 }, (_, index) => ({
+        type: 'tool_use', toolName: 'Bash', toolUseId: String(index), state: 'complete', input: { command: 'pwd' },
+      })),
+    }
+    chatStoreMock.setMessages('live', [...history, process])
+    const view = renderWithI18n(
+      <div style={{ height: 350, width: 600, display: 'flex', flexDirection: 'column' }}>
+        <MessageList sessionId="live" workspaceId="ws" />
+      </div>,
+    )
+    const scroll = view.getByTestId('conversation-list-scroll')
+    const header = view.getByTestId('process-region-ghost')
+    const settle = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    await act(settle)
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    const before = scroll.scrollTop
+    const respond = (text: string) => chatStoreMock.setMessages('live', [
+      ...history, process, { id: 'answer', role: 'assistant', timestamp: Date.now(), parts: [textPart(text)] },
+    ])
+    await act(() => respond('Answer'))
+    await act(settle)
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(scroll.scrollTop).toBeLessThan(before)
+    await act(() => respond('Answer\n'.repeat(50)))
+    await waitFor(() => expect(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop).toBeLessThan(5))
+  })
+
   it('keeps the panel scrolled to bottom when streaming grows the last merged turn', async () => {
     const sessionId = 'session-1'
     const workspaceId = 'ws-1'
@@ -160,7 +192,6 @@ describe('ConversationList result mode streaming scroll', () => {
           <MessageList
             sessionId={sessionId}
             workspaceId={workspaceId}
-            onOpenDrawer={() => {}}
             isVisible={true}
           />
         </div>
@@ -222,7 +253,6 @@ describe('ConversationList result mode streaming scroll', () => {
           <MessageList
             sessionId={sessionId}
             workspaceId="ws-1"
-            onOpenDrawer={() => {}}
             isVisible={true}
           />
         </div>
@@ -318,7 +348,6 @@ describe('ConversationList result mode streaming scroll', () => {
           <MessageList
             sessionId={sessionId}
             workspaceId={workspaceId}
-            onOpenDrawer={() => {}}
             isVisible={true}
           />
         </div>
@@ -381,7 +410,7 @@ describe('ConversationList result mode streaming scroll', () => {
 
     renderWithI18n(
       <div style={{ height: '600px', width: '900px', display: 'flex', flexDirection: 'column' }}>
-        <MessageList sessionId={sessionId} workspaceId="ws-1" onOpenDrawer={() => {}} />
+        <MessageList sessionId={sessionId} workspaceId="ws-1" />
       </div>,
     )
 
@@ -412,7 +441,7 @@ describe('ConversationList result mode streaming scroll', () => {
 
     renderWithI18n(
       <div style={{ height: '400px', width: '600px', display: 'flex', flexDirection: 'column' }}>
-        <MessageList sessionId={sessionId} workspaceId="ws-1" onOpenDrawer={() => {}} />
+        <MessageList sessionId={sessionId} workspaceId="ws-1" />
       </div>,
     )
 

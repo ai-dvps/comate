@@ -48,7 +48,6 @@ describe('SubagentBriefStatus', () => {
       <SubagentBriefStatus
         parentToolUseId="tu-1"
         sessionId="session-1"
-        onOpenDrawer={() => {}}
       />,
     )
 
@@ -57,7 +56,7 @@ describe('SubagentBriefStatus', () => {
     expect(screen.queryByText('Show details')).not.toBeInTheDocument()
   })
 
-  it('shows description in body without a duplicate elapsed/tools row', () => {
+  it('shows the description in a task row without duplicating time or tool count', () => {
     mockStore.subagents['session-1'] = [
       makeSubagent({
         startTime: Date.now(),
@@ -70,14 +69,13 @@ describe('SubagentBriefStatus', () => {
       <SubagentBriefStatus
         parentToolUseId="tu-1"
         sessionId="session-1"
-        onOpenDrawer={() => {}}
       />,
     )
 
     expect(screen.getByText('0s')).toBeInTheDocument()
     expect(screen.getByText('2 tools')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByText('Show details'))
+    fireEvent.click(screen.getByRole('button', { name: /^Researching best practices/ }))
 
     expect(screen.getByText('Researching best practices')).toBeInTheDocument()
     expect(screen.getAllByText('0s')).toHaveLength(1)
@@ -98,7 +96,6 @@ describe('SubagentBriefStatus', () => {
       <SubagentBriefStatus
         parentToolUseId="tu-1"
         sessionId="session-1"
-        onOpenDrawer={() => {}}
       />,
     )
 
@@ -125,7 +122,6 @@ describe('SubagentBriefStatus', () => {
         <SubagentBriefStatus
           parentToolUseId="tu-1"
           sessionId="session-1"
-          onOpenDrawer={() => {}}
         />,
       )
 
@@ -157,7 +153,6 @@ describe('SubagentBriefStatus', () => {
         <SubagentBriefStatus
           parentToolUseId="tu-1"
           sessionId="session-1"
-          onOpenDrawer={() => {}}
         />,
       )
 
@@ -179,7 +174,6 @@ describe('SubagentBriefStatus', () => {
         <SubagentBriefStatus
           parentToolUseId="tu-1"
           sessionId="session-1"
-          onOpenDrawer={() => {}}
           result={{
             type: 'tool_result',
             toolUseId: 'tu-1',
@@ -214,7 +208,6 @@ describe('SubagentBriefStatus', () => {
         <SubagentBriefStatus
           parentToolUseId="tu-1"
           sessionId="session-1"
-          onOpenDrawer={() => {}}
           result={{
             type: 'tool_result',
             toolUseId: 'tu-1',
@@ -240,7 +233,6 @@ describe('SubagentBriefStatus', () => {
         <SubagentBriefStatus
           parentToolUseId="tu-1"
           sessionId="session-1"
-          onOpenDrawer={() => {}}
           result={{
             type: 'tool_result',
             toolUseId: 'tu-1',
@@ -267,7 +259,6 @@ describe('SubagentBriefStatus', () => {
         <SubagentBriefStatus
           parentToolUseId="tu-1"
           sessionId="session-1"
-          onOpenDrawer={() => {}}
           result={{
             type: 'tool_result',
             toolUseId: 'tu-1',
@@ -288,7 +279,6 @@ describe('SubagentBriefStatus', () => {
         <SubagentBriefStatus
           parentToolUseId="tu-1"
           sessionId="session-1"
-          onOpenDrawer={() => {}}
           result={{
             type: 'tool_result',
             toolUseId: 'tu-1',
@@ -302,14 +292,13 @@ describe('SubagentBriefStatus', () => {
       expect(screen.getByText('Async', { selector: '[aria-live="polite"]' })).toBeInTheDocument()
     })
 
-    it('gives the Open panel button an accessible name', () => {
+    it('offers an accessible inline toggle instead of a panel button', () => {
       mockStore.subagents['session-1'] = []
 
       renderWithI18n(
         <SubagentBriefStatus
           parentToolUseId="tu-1"
           sessionId="session-1"
-          onOpenDrawer={() => {}}
           result={{
             type: 'tool_result',
             toolUseId: 'tu-1',
@@ -320,9 +309,13 @@ describe('SubagentBriefStatus', () => {
         />,
       )
 
-      expect(
-        screen.getByRole('button', { name: 'Open panel' }),
-      ).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('button', { name: 'Open panel' })).toBeNull()
+      const row = screen.getByRole('button', { name: /Subagent/ })
+      expect(row).toHaveAttribute('aria-expanded', 'false')
+      fireEvent.click(row)
+      expect(row).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByText('Dispatched')).toBeVisible()
+      expect(screen.queryByText('Async agent launched successfully')).toBeNull()
     })
   })
 })

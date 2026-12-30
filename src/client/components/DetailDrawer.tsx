@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, ChevronLeft, Layers, Workflow as WorkflowIcon, X } from 'lucide-react'
+import { ChevronLeft, Layers, Workflow as WorkflowIcon, X } from 'lucide-react'
 
 import { useAppSettings } from '../hooks/use-app-settings'
 import { useChatStore } from '../stores/chat-store'
-import { formatDuration } from '../lib/time'
 import { getWorkflowPhaseIndex, getCurrentPhaseTitle } from '../lib/workflow-utils'
 import { cn } from './ui/utils'
 import ChatMessageRenderer from './ChatMessageRenderer'
-import SubagentConversation from './SubagentConversation'
 import SubagentBriefStatus from './SubagentBriefStatus'
 import { adaptChatMessage, buildResultMap, type RenderablePart, type RenderableMessage } from './chat-message-adapter'
 import { groupMessageParts } from './message-grouping'
@@ -32,7 +30,6 @@ interface DetailDrawerProps {
   onWidthChange: (width: number) => void
   onPop: () => void
   onClose: () => void
-  onPush: (view: DrawerView) => void
 }
 
 export default function DetailDrawer({
@@ -42,7 +39,6 @@ export default function DetailDrawer({
   onWidthChange,
   onPop,
   onClose,
-  onPush,
 }: DetailDrawerProps) {
   const { t } = useTranslation('chat')
   const { chatFontSize } = useAppSettings()
@@ -52,10 +48,6 @@ export default function DetailDrawer({
   const [isClosing, setIsClosing] = useState(false)
   const view = topView(stack)
   const showBack = canGoBack(stack)
-  const drillSubagent = useCallback(
-    (parentToolUseId: string) => onPush({ kind: 'subagent', parentToolUseId }),
-    [onPush],
-  )
 
   const handleClose = useCallback(() => {
     if (isClosing) return
@@ -202,21 +194,12 @@ export default function DetailDrawer({
             messageId={view.messageId}
             regionIndex={view.regionIndex}
             sessionId={sessionId}
-            onOpenDrawer={drillSubagent}
-          />
-        )}
-        {view.kind === 'subagent' && (
-          <SubagentBody
-            parentToolUseId={view.parentToolUseId}
-            sessionId={sessionId}
-            onOpenDrawer={drillSubagent}
           />
         )}
         {view.kind === 'workflow' && (
           <WorkflowBody
             runId={view.runId}
             sessionId={sessionId}
-            onOpenDrawer={drillSubagent}
           />
         )}
       </div>
@@ -230,13 +213,11 @@ export default function DetailDrawer({
 
 function viewTitle(view: DrawerView, t: ReturnType<typeof useTranslation>['t']): string {
   if (view.kind === 'process') return t('displayMode.processRegion')
-  if (view.kind === 'subagent') return t('agent')
   return t('workflow')
 }
 
 function ViewIcon({ view }: { view: DrawerView }) {
   if (view.kind === 'process') return <Layers className="size-4 shrink-0 text-text-tertiary" />
-  if (view.kind === 'subagent') return <Bot className="size-4 shrink-0 text-text-tertiary" />
   return <WorkflowIcon className="size-4 shrink-0 text-text-tertiary" />
 }
 
@@ -267,12 +248,10 @@ function ProcessBody({
   messageId,
   regionIndex,
   sessionId,
-  onOpenDrawer,
 }: {
   messageId: string
   regionIndex: number
   sessionId: string
-  onOpenDrawer: (parentToolUseId: string) => void
 }) {
   const messages = useChatStore((s) => s.messages[sessionId] ?? [])
   const resultMap = useMemo(() => buildResultMap(messages), [messages])
@@ -300,7 +279,6 @@ function ProcessBody({
     <ChatMessageRenderer
       message={detailMessage}
       resultMap={resultMap}
-      onOpenDrawer={onOpenDrawer}
       sessionId={sessionId}
       displayMode="linear"
       fullWidth
@@ -311,69 +289,15 @@ function ProcessBody({
 }
 
 /* ------------------------------------------------------------------ */
-/*  Subagent body                                                      */
-/* ------------------------------------------------------------------ */
-
-function SubagentBody({
-  parentToolUseId,
-  sessionId,
-  onOpenDrawer,
-}: {
-  parentToolUseId: string
-  sessionId: string
-  onOpenDrawer: (parentToolUseId: string) => void
-}) {
-  const { t } = useTranslation('chat')
-  const subagent = useChatStore((s) =>
-    (s.subagents[sessionId] || []).find((sa) => sa.parentToolUseId === parentToolUseId),
-  )
-
-  return (
-    <div className="flex h-full flex-col">
-      {subagent ? (
-        <>
-          <div className="flex flex-shrink-0 items-center gap-2 border-b border-border/50 px-4 py-2">
-            <Bot className="size-4 shrink-0 text-text-tertiary" />
-            <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">
-              {subagent.description || t('agent')}
-            </span>
-            <span className="flex-shrink-0 text-xs text-text-tertiary">
-              {formatDuration((subagent.endTime || Date.now()) - subagent.startTime)}
-            </span>
-            <span className="flex-shrink-0 text-xs text-text-tertiary">
-              {t('toolCount', { count: subagent.toolCount })}
-            </span>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <SubagentConversation
-              messages={subagent.messages}
-              isRunning={subagent.state === 'running'}
-              sessionId={sessionId}
-              onOpenDrawer={onOpenDrawer}
-            />
-          </div>
-        </>
-      ) : (
-        <div className="flex h-full items-center justify-center p-4 text-sm text-text-secondary">
-          {t('subagentHint.asyncLaunched')}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ------------------------------------------------------------------ */
 /*  Workflow body                                                      */
 /* ------------------------------------------------------------------ */
 
 function WorkflowBody({
   runId,
   sessionId,
-  onOpenDrawer,
 }: {
   runId: string
   sessionId: string
-  onOpenDrawer: (parentToolUseId: string) => void
 }) {
   const { t } = useTranslation('chat')
   const workflow = useChatStore((s) =>
@@ -448,7 +372,7 @@ function WorkflowBody({
                 key={subagent.parentToolUseId}
                 parentToolUseId={subagent.parentToolUseId}
                 sessionId={sessionId}
-                onOpenDrawer={onOpenDrawer}
+                fallback={subagent}
               />
             ))}
           </div>
