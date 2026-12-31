@@ -1088,7 +1088,10 @@ export default function AgentCommandCenter({
 
       <div
         data-testid="command-center-resize-handle"
-        className="absolute bottom-0 right-0 top-0 z-10 w-1 cursor-col-resize hover:bg-accent/50"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('shell.resizeSidebar')}
+        className="absolute bottom-0 right-0 top-0 z-10 w-2 cursor-col-resize border-r-2 border-transparent hover:border-accent/50"
         onMouseDown={handleResizeStart}
       />
     </aside>

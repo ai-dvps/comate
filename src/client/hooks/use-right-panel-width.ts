@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react'
 import { useResizableWidth } from './use-resizable-width'
+import { MIN_TOOL_WIDTH } from './use-responsive-shell'
 
 const COLLAPSED_WIDTH = 0
-const MIN_WIDTH = 360
 const DEFAULT_WIDTH = 640
 const MAX_VIEWPORT_RATIO = 2 / 3
 const WIDTH_KEY = 'right-panel-width'
@@ -59,7 +59,7 @@ export function useRightPanelWidth() {
   const { width: expandedWidth, setWidth: setExpandedWidth } = useResizableWidth({
     storageKey: WIDTH_KEY,
     defaultWidth: DEFAULT_WIDTH,
-    minWidth: MIN_WIDTH,
+    minWidth: MIN_TOOL_WIDTH,
     maxWidth,
   })
   const constrainedExpandedWidth = Math.min(maxWidth, expandedWidth)
@@ -71,7 +71,7 @@ export function useRightPanelWidth() {
 
   const setWidth = useCallback(
     (value: number) => {
-      const clamped = Math.min(maxWidth, Math.max(MIN_WIDTH, value))
+      const clamped = Math.min(maxWidth, Math.max(MIN_TOOL_WIDTH, value))
       setExpandedWidth(clamped)
       if (isCollapsed) {
         setPreviousWidth(clamped)

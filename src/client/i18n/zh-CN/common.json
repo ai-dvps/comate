@@ -49,6 +49,7 @@
     "selectChange": "选择要审查的变更文件",
     "expandNavigator": "展开内部导航",
     "collapseNavigator": "收起内部导航",
+    "resizeSidebar": "调整侧栏宽度",
     "resizeNavigator": "调整内部导航宽度",
     "resizeContext": "调整工具面板宽度",
     "changedFiles": "变更文件",

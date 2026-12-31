@@ -49,6 +49,7 @@
     "selectChange": "Select a changed file to review",
     "expandNavigator": "Expand internal navigator",
     "collapseNavigator": "Collapse internal navigator",
+    "resizeSidebar": "Resize sidebar",
     "resizeNavigator": "Resize internal navigator",
     "resizeContext": "Resize tools panel",
     "changedFiles": "Changed files",

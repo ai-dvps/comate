@@ -1,5 +1,37 @@
 import { describe, expect, it } from 'vitest'
-import { deriveResponsiveShell } from './use-responsive-shell'
+import { deriveResponsiveShell, deriveWorkbenchLayout } from './use-responsive-shell'
+
+describe('deriveWorkbenchLayout', () => {
+  const preferences = {
+    viewportWidth: 1440,
+    leftWidth: 750,
+    rightWidth: 640,
+    leftPreferredExpanded: true,
+    rightPreferredExpanded: true,
+  }
+
+  it('lets the sidebar use the available width without hiding the conversation or files', () => {
+    expect(deriveWorkbenchLayout(preferences, 'left')).toMatchObject({
+      leftExpanded: true, rightExpanded: true, sidebarWidth: 645, panelWidth: 360,
+    })
+    expect(deriveWorkbenchLayout({ ...preferences, rightPreferredExpanded: false }, 'left'))
+      .toMatchObject({ sidebarWidth: 750, maxSidebarWidth: 1005 })
+    expect(deriveWorkbenchLayout({ ...preferences, viewportWidth: 1920 }, 'left'))
+      .toMatchObject({ sidebarWidth: 750, panelWidth: 640 })
+  })
+
+  it('gives the right divider room to resize after widening the sidebar', () => {
+    expect(deriveWorkbenchLayout(preferences, 'right'))
+      .toMatchObject({ sidebarWidth: 365, panelWidth: 640 })
+  })
+
+  it('does not hide the sidebar when a saved width exceeds the available space', () => {
+    expect(deriveWorkbenchLayout({ ...preferences, viewportWidth: 1024 }, 'left'))
+      .toMatchObject({ sidebarWidth: 589, rightExpanded: false })
+    expect(deriveWorkbenchLayout({ ...preferences, viewportWidth: 820 }, 'left'))
+      .toMatchObject({ sidebarWidth: 385, stacked: true, rightExpanded: true })
+  })
+})
 
 const base = {
   leftWidth: 288,

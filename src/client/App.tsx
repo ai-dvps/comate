@@ -14,7 +14,7 @@ import CreateTodo from './components/todos/CreateTodo'
 import { AlertCircle, Folder, PanelRight, Settings, File, GitBranch, GitCompare, Globe2, X } from 'lucide-react'
 import { useSidebarWidth } from './hooks/use-sidebar-width'
 import { useRightPanelWidth } from './hooks/use-right-panel-width'
-import { deriveResponsiveShell, useViewportWidth } from './hooks/use-responsive-shell'
+import { deriveWorkbenchLayout, useViewportWidth } from './hooks/use-responsive-shell'
 import { useSidebarKeyboardShortcut } from './hooks/use-sidebar-keyboard-shortcut'
 import ChatPanel from './components/ChatPanel'
 import ManagementWorkspace, { type ManagementDestination } from './components/ManagementWorkspace'
@@ -270,22 +270,19 @@ function App() {
 
   const viewportWidth = useViewportWidth()
   const [forcedExpandedSide, setForcedExpandedSide] = useState<'left' | 'right' | null>(null)
-  const stacked = viewportWidth < 880
-  const sidebarSize = !isRightPanelCollapsed && !activePanel ? Math.min(sidebarExpandedWidth, 266) : sidebarExpandedWidth
-  const responsiveShell = deriveResponsiveShell({
+  const [resizePriority, setResizePriority] = useState<'left' | 'right'>('left')
+  const toolsAvailable = !!fileWorkspaceId && !activePanel
+  const responsiveShell = deriveWorkbenchLayout({
     viewportWidth,
-    leftWidth: sidebarSize,
-    rightWidth: stacked || activePanel ? 0 : rightPanelExpandedWidth,
-    minConversationWidth: 435,
+    leftWidth: sidebarExpandedWidth,
+    rightWidth: rightPanelExpandedWidth,
     leftPreferredExpanded: !isSidebarCollapsed,
-    rightPreferredExpanded: !isRightPanelCollapsed && !activePanel,
-    forcedExpandedSide: activePanel && forcedExpandedSide === 'right' ? null : forcedExpandedSide,
-  })
+    rightPreferredExpanded: !isRightPanelCollapsed && toolsAvailable,
+    forcedExpandedSide: !toolsAvailable && forcedExpandedSide === 'right' ? null : forcedExpandedSide,
+  }, resizePriority)
   const isLeftEffectivelyCollapsed = !responsiveShell.leftExpanded
   const isRightEffectivelyCollapsed = !responsiveShell.rightExpanded
-  const effectiveSidebarWidth = responsiveShell.leftExpanded ? Math.min(sidebarSize, Math.max(215, viewportWidth - 345)) : 0
-  const panelWidth = stacked ? viewportWidth - effectiveSidebarWidth - 16
-    : Math.min(rightPanelExpandedWidth, viewportWidth - effectiveSidebarWidth - 425)
+  const { stacked, sidebarWidth: effectiveSidebarWidth, panelWidth, maxSidebarWidth, maxToolWidth } = responsiveShell
   const effectiveRightPanelWidth = responsiveShell.rightExpanded ? panelWidth : 0
 
   const handleToggleLeft = useCallback(() => {
@@ -755,8 +752,11 @@ function App() {
           <AgentCommandCenter
             accountHost={accountHost}
             navigationHost={setNavigationHost}
-            width={effectiveSidebarWidth || sidebarSize}
-            onWidthChange={setSidebarWidth}
+            width={effectiveSidebarWidth || Math.min(sidebarExpandedWidth, maxSidebarWidth)}
+            onWidthChange={(width) => {
+              setResizePriority('left')
+              setSidebarWidth(Math.min(width, maxSidebarWidth))
+            }}
             onCreateWorkspace={() => setShowCreateModal(true)}
             onNewChat={openNewChat}
             onOpenTodos={() => openPanel('todos')}
@@ -825,7 +825,10 @@ function App() {
                 width={panelWidth}
                 stacked={stacked}
                 isCollapsed={isRightEffectivelyCollapsed || activePanel !== null}
-                onWidthChange={setRightPanelWidth}
+                onWidthChange={(width) => {
+                  setResizePriority('right')
+                  setRightPanelWidth(Math.min(width, maxToolWidth))
+                }}
                 workspaceId={fileWorkspaceId}
                 workspacePath={workspaces.find(w => w.id === fileWorkspaceId)?.folderPath}
               />

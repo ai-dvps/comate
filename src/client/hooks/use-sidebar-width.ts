@@ -1,10 +1,9 @@
 import { useCallback, useState } from 'react'
 import { useResizableWidth } from './use-resizable-width'
+import { MIN_SIDEBAR_WIDTH } from './use-responsive-shell'
 
 export const COLLAPSED_WIDTH = 0
-const MIN_WIDTH = 248
-const MAX_WIDTH = 600
-const DEFAULT_WIDTH = 312
+const DEFAULT_WIDTH = 376
 const WIDTH_KEY = 'sidebar-width'
 const COLLAPSED_KEY = 'sidebar-collapsed'
 const PREVIOUS_WIDTH_KEY = 'sidebar-previous-width'
@@ -56,8 +55,7 @@ export function useSidebarWidth() {
   const { width: expandedWidth, setWidth: setExpandedWidth } = useResizableWidth({
     storageKey: WIDTH_KEY,
     defaultWidth: DEFAULT_WIDTH,
-    minWidth: MIN_WIDTH,
-    maxWidth: MAX_WIDTH,
+    minWidth: MIN_SIDEBAR_WIDTH,
   })
 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => readCollapsed())
