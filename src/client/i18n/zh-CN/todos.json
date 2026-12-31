@@ -115,8 +115,6 @@
   "detailContext": "关联信息",
   "titlePlaceholder": "标题",
   "detailContent": "内容",
-  "edit": "编辑",
-  "preview": "预览",
   "save": "保存",
   "saving": "保存中…",
   "saveTooltip": "保存(⌘S / Ctrl+S)",
@@ -124,5 +122,6 @@
   "titleRequired": "标题不能为空",
   "titleTooLong": "标题超过 {{max}} 字符上限",
   "contentTooLong": "内容超过 {{max}} 字符上限",
-  "contentEmpty": "暂无内容。"
+  "contentEmpty": "暂无内容。",
+  "scheduled": "定时执行"
 }

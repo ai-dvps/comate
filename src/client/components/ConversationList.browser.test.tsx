@@ -3,6 +3,7 @@ import React from 'react'
 import { act, render, waitFor, cleanup } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import '../index.css'
+import '../workbench.css'
 
 import MessageList from './MessageList'
 import i18n from '../i18n'
@@ -174,7 +175,8 @@ describe('ConversationList result mode streaming scroll', () => {
     await act(() => respond('Answer'))
     await act(settle)
     expect(header).toHaveAttribute('aria-expanded', 'false')
-    expect(scroll.scrollTop).toBeLessThan(before)
+    // The measured timeline now closes over several frames.
+    await waitFor(() => expect(scroll.scrollTop).toBeLessThan(before))
     await act(() => respond('Answer\n'.repeat(50)))
     await waitFor(() => expect(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop).toBeLessThan(5))
   })

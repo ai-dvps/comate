@@ -2,9 +2,9 @@ import { useCallback, useState } from 'react'
 import { useResizableWidth } from './use-resizable-width'
 
 export const COLLAPSED_WIDTH = 0
-const MIN_WIDTH = 200
+const MIN_WIDTH = 248
 const MAX_WIDTH = 600
-const DEFAULT_WIDTH = 288
+const DEFAULT_WIDTH = 312
 const WIDTH_KEY = 'sidebar-width'
 const COLLAPSED_KEY = 'sidebar-collapsed'
 const PREVIOUS_WIDTH_KEY = 'sidebar-previous-width'

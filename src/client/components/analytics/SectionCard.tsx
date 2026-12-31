@@ -24,7 +24,7 @@ export const SectionCard: React.FC<SectionCardProps> = ({
   return (
     <div
       className={cn(
-        'relative overflow-hidden',
+        'analytics-section relative overflow-hidden',
         'rounded-lg',
         'bg-surface/80 backdrop-blur-sm',
         'border border-border/40',

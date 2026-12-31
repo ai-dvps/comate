@@ -1,3 +1,9 @@
+import { prefersReducedMotion } from '../lib/reduce-motion'
+import { Close, Portal } from '@radix-ui/react-popover'
+import type { TFunction } from 'i18next'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+import { AgentIcon } from './AgentIcon'
+import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Archive,
@@ -5,7 +11,8 @@ import {
   BarChart3,
   CheckSquare,
   ChevronRight,
-  CircleUserRound,
+  MessagesSquare,
+  SlidersHorizontal,
   Clock3,
   Copy,
   Folder,
@@ -20,7 +27,7 @@ import {
   RefreshCw,
   Search,
   Settings,
-  Sparkles,
+  Check,
   SquarePen,
   Sun,
   Trash2,
@@ -54,6 +61,8 @@ import { cn } from './ui/utils'
 import ConfirmDialog from './ConfirmDialog'
 
 interface AgentCommandCenterProps {
+  accountHost?: HTMLElement | null
+  navigationHost?: (node: HTMLDivElement | null) => void
   width: number
   onWidthChange: (width: number) => void
   onCreateWorkspace: () => void
@@ -67,15 +76,15 @@ interface AgentCommandCenterProps {
   activeDestination?: 'work' | 'new-chat' | 'todos' | 'analytics' | 'settings' | 'capabilities'
 }
 
-function relativeTime(session: ChatSession): string {
+function relativeTime(session: ChatSession, t: TFunction): string {
   const timestamp = session.lastModified ?? new Date(session.updatedAt).getTime()
   const elapsed = Math.max(0, Date.now() - Number(timestamp))
   const minutes = Math.floor(elapsed / 60_000)
-  if (minutes < 1) return 'now'
-  if (minutes < 60) return `${minutes}m`
+  if (minutes < 1) return t('shell.justNow')
+  if (minutes < 60) return t('shell.minutesAgo', { count: minutes })
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h`
-  return `${Math.floor(hours / 24)}d`
+  if (hours < 24) return t('shell.hoursAgo', { count: hours })
+  return t('shell.daysAgo', { count: Math.floor(hours / 24) })
 }
 
 /** Compact reset date for the menu usage rows: "Aug 21, 4:00 PM" — month/day
@@ -93,7 +102,7 @@ function formatResetDate(iso: string | null | undefined): string {
 }
 
 function startSessionNameScroll(row: HTMLElement) {
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  if (prefersReducedMotion()) return
   const viewport = row.querySelector<HTMLElement>('[data-session-name-viewport]')
   const content = row.querySelector<HTMLElement>('[data-session-name-content]')
   if (!viewport || !content) return
@@ -230,6 +239,8 @@ export default function AgentCommandCenter({
   onWidthChange,
   onCreateWorkspace,
   onNewChat = () => {},
+  accountHost,
+  navigationHost,
   onOpenTodos,
   onOpenAnalytics,
   onOpenSettings,
@@ -273,7 +284,7 @@ export default function AgentCommandCenter({
   const feishuStatuses = useChannelStatuses(workspaceIds, '/feishu/status')
   const { theme, toggleTheme } = useTheme()
   const [query, setQuery] = useState('')
-  const [searchOpen, setSearchOpen] = useState(false)
+  const [filter, setFilter] = useState<'all' | 'pending' | 'running'>('all')
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set(workspaces.map((workspace) => workspace.id)),
@@ -299,7 +310,6 @@ export default function AgentCommandCenter({
   const dragRef = useRef<{ move: (event: MouseEvent) => void; up: () => void } | null>(null)
   const requestedSessionsRef = useRef(new Set<string>())
   const refreshingWorkspacesRef = useRef(new Set<string>())
-  const searchButtonRef = useRef<HTMLButtonElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const userButtonRef = useRef<HTMLButtonElement>(null)
   const userMenuRef = useRef<HTMLDivElement>(null)
@@ -397,10 +407,6 @@ export default function AgentCommandCenter({
   useEffect(() => endDrag, [endDrag])
 
   useEffect(() => {
-    if (searchOpen) searchInputRef.current?.focus()
-  }, [searchOpen])
-
-  useEffect(() => {
     if (creatingWorkspaceId) newSessionInputRefs.current[creatingWorkspaceId]?.focus()
   }, [creatingWorkspaceId])
 
@@ -453,20 +459,22 @@ export default function AgentCommandCenter({
 
   const normalizedQuery = query.trim().toLowerCase()
 
+  const filtering = !!normalizedQuery || filter !== 'all'
+  const [collapsedMatches, setCollapsedMatches] = useState<Set<string>>(new Set())
   const closeSearch = () => {
-    setSearchOpen(false)
     setQuery('')
-    searchButtonRef.current?.focus()
+    searchInputRef.current?.blur()
   }
 
   const toggleWorkspace = useCallback((workspaceId: string) => {
-    setExpanded((current) => {
+    const update = filtering ? setCollapsedMatches : setExpanded
+    update((current) => {
       const next = new Set(current)
       if (next.has(workspaceId)) next.delete(workspaceId)
       else next.add(workspaceId)
       return next
     })
-  }, [])
+  }, [filtering])
 
   const activateSession = async (workspaceId: string, sessionId: string) => {
     if (onActivateWork && !onActivateWork()) return
@@ -523,118 +531,152 @@ export default function AgentCommandCenter({
 
   const navigation = [
     { id: 'new-chat' as const, label: t('newChat.title'), icon: SquarePen, action: onNewChat },
+    { id: 'work' as const, label: t('sidebar.sessions'), icon: MessagesSquare, action: onActivateWork },
     { id: 'todos' as const, label: t('header.todos'), icon: CheckSquare, action: onOpenTodos },
-    { id: 'capabilities' as const, label: t('shell.capabilities'), icon: Puzzle, action: onOpenCapabilities },
+    { id: 'capabilities' as const, label: t('shell.skills'), icon: Puzzle, action: onOpenCapabilities },
+    { id: 'analytics' as const, label: t('header.analytics'), icon: BarChart3, action: onOpenAnalytics },
+    { id: 'settings' as const, label: t('header.settings'), icon: Settings, action: onOpenSettings },
   ]
   const userDestinationActive = activeDestination === 'analytics' || activeDestination === 'settings'
 
-  return (
-    <aside
-      aria-label={t('shell.commandCenter')}
-      className={cn(
-        'relative flex h-full flex-shrink-0 flex-col overflow-hidden bg-chrome transition-[width] duration-200 ease-out motion-reduce:transition-none',
-        width > 0 && 'border-r border-border',
-      )}
-      style={{ width }}
-    >
-      <div className="flex min-h-0 flex-1 flex-col">
-        <nav className="flex flex-col gap-0.5 px-2 pb-0 pt-2" aria-label={t('shell.managementDestinations')}>
-          {navigation.map(({ id, label, icon: Icon, action }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={action}
-              aria-label={label}
-              title={label}
-              aria-current={activeDestination === id ? 'page' : undefined}
-              className={cn(
-                'flex h-8 w-full items-center justify-start gap-2 rounded-md px-2 text-text-tertiary transition-colors',
-                'hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-                activeDestination === id && 'bg-surface-active text-text-primary',
-              )}
-            >
-              <Icon className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-              <span className="truncate text-xs font-medium">{label}</span>
-            </button>
-          ))}
-        </nav>
+  const managed = activeDestination !== 'work' && activeDestination !== 'new-chat'
+  const account = <>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="flex h-8 w-8 items-center justify-center rounded-md text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          aria-label={t('shell.toggleTheme')}
+          title={t('shell.toggleTheme')}
+        >
+          {theme === 'dark'
+            ? <Sun className="h-4 w-4" aria-hidden="true" />
+            : <Moon className="h-4 w-4" aria-hidden="true" />}
+        </button>
+        <button
+          ref={userButtonRef}
+          type="button"
+          onClick={() => setUserMenuOpen((open) => !open)}
+          className={cn(
+            'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-xs text-text-secondary',
+            'hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            userDestinationActive && 'bg-surface-active text-text-primary',
+          )}
+          aria-label={t('shell.userAccount')}
+          title={t('shell.userAccount')}
+          aria-haspopup="menu"
+          aria-expanded={userMenuOpen}
+        >
+          <span className="grid h-7 w-7 place-items-center rounded-full bg-[#294e47] text-xs font-medium text-white">D</span>
+        </button>
+      </div>
 
-        <div className="flex items-center gap-2 px-3 pb-2 pt-3">
-          <span className="flex-1 text-[11px] font-semibold uppercase tracking-wide text-text-tertiary">{t('shell.workspaces')}</span>
+      {userMenuOpen ? (
+        <div
+          ref={userMenuRef}
+          role="menu"
+          aria-label={t('shell.userAccount')}
+          className="fixed top-12 right-4 z-50 max-h-[80vh] w-64 overflow-y-auto rounded-md border border-border bg-surface py-1 shadow-xl"
+        >
+          <UserMenuUsageSection active={userMenuOpen} />
           <button
-            ref={searchButtonRef}
             type="button"
+            role="menuitem"
+            aria-current={activeDestination === 'analytics' ? 'page' : undefined}
             onClick={() => {
-              if (searchOpen) closeSearch()
-              else setSearchOpen(true)
+              setUserMenuOpen(false)
+              onOpenAnalytics()
             }}
             className={cn(
-              'flex h-6 w-6 items-center justify-center rounded text-text-tertiary transition-colors',
-              'hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-              searchOpen && 'bg-surface-active text-text-primary',
+              'flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-text-secondary',
+              'hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:bg-surface-hover',
+              activeDestination === 'analytics' && 'bg-surface-active text-text-primary',
             )}
-            aria-label={t('shell.search')}
-            title={t('shell.search')}
-            aria-expanded={searchOpen}
-            aria-controls="command-center-search"
           >
-            <Search className="h-3.5 w-3.5" aria-hidden="true" />
+            <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('header.analytics')}
           </button>
           <button
             type="button"
-            onClick={onCreateWorkspace}
-            className="flex h-6 w-6 items-center justify-center rounded text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            aria-label={t('shell.newWorkspace')}
-            title={t('shell.newWorkspace')}
+            role="menuitem"
+            aria-current={activeDestination === 'settings' ? 'page' : undefined}
+            onClick={() => {
+              setUserMenuOpen(false)
+              onOpenSettings()
+            }}
+            className={cn(
+              'flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-text-secondary',
+              'hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:bg-surface-hover',
+              activeDestination === 'settings' && 'bg-surface-active text-text-primary',
+            )}
           >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('header.settings')}
           </button>
         </div>
+      ) : null}
 
-        <div
-          id="command-center-search"
-          aria-hidden={!searchOpen}
-          className={cn(
-            'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
-            searchOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
-          )}
-        >
-          <div className="min-h-0 overflow-hidden">
-            <div className="px-2 pb-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-tertiary" aria-hidden="true" />
-                <input
-                  ref={searchInputRef}
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') closeSearch()
-                  }}
-                  aria-label={t('shell.search')}
-                  placeholder={t('shell.search')}
-                  disabled={!searchOpen}
-                  className="h-8 w-full rounded-md border border-border bg-bg pl-8 pr-8 text-xs text-text-primary outline-none placeholder:text-text-tertiary focus:border-accent focus:ring-1 focus:ring-accent"
-                />
-                <button
-                  type="button"
-                  onClick={closeSearch}
-                  disabled={!searchOpen}
-                  aria-label={t('shell.closeSearch')}
-                  title={t('shell.closeSearch')}
-                  className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          </div>
+  </>
+  const allSessions = Object.values(sessions).flat()
+  const pendingCount = allSessions.filter(session => sessionStatus[session.id]?.pendingCount).length
+  const runningCount = allSessions.filter(session => isStreaming[session.id] || sessionActivity[session.id]?.active).length
+
+  return (
+    <aside aria-label={t('shell.commandCenter')} className="desk-rail" style={{ width }}>
+      <nav className="rail-nav" aria-label={t('shell.managementDestinations')}>
+        {navigation.map(({ id, label, icon: Icon, action }) => (
+          <button key={id} type="button" onClick={action} aria-label={label} title={label}
+            aria-current={activeDestination === id ? 'page' : undefined}>
+            <i><Icon aria-hidden="true" /></i>
+            <span className="max-w-full truncate">{label}</span>
+          </button>
+        ))}
+      </nav>
+      <div ref={navigationHost} className={managed ? 'flex min-w-0 flex-1 flex-col' : 'hidden'} />
+      <div className={managed ? 'hidden' : 'page-enter flex min-w-0 flex-1 flex-col'}>
+        <div className="flex items-center justify-between gap-1 px-4 pb-3 pt-4">
+          <span className="rail-heading truncate">{t('shell.workspaces')}</span>
+          <button type="button" onClick={onCreateWorkspace} className="desk-btn !border-transparent !bg-surface-hover hover:!bg-surface-active"
+            aria-label={t('shell.newWorkspace')} title={t('shell.newWorkspace')}>
+            <Plus aria-hidden="true" /> {t('shell.create')}
+          </button>
         </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+        <div id="command-center-search" className="relative mx-3 mb-3">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-text-tertiary" aria-hidden="true" />
+          <input ref={searchInputRef} type="search" value={query} onChange={event => { setQuery(event.target.value); setCollapsedMatches(new Set()) }}
+            onKeyDown={event => { if (event.key === 'Escape') closeSearch() }}
+            aria-label={t('shell.search')} placeholder={t('shell.search')}
+            className="h-[34px] w-full rounded-lg border border-border bg-work pl-8 pr-8 text-xs outline-none placeholder:text-text-tertiary focus:border-accent" />
+          <Popover>
+            <PopoverTrigger aria-label={t('shell.filter')} title={t('shell.filter')}
+              className={cn('desk-icon absolute right-0.5 top-0.5', filter !== 'all' && '!text-accent')}>
+              <SlidersHorizontal aria-hidden="true" />
+            </PopoverTrigger>
+            <Portal>
+              <PopoverContent align="end" sideOffset={6} className="float-panel w-44" aria-label={t('shell.filter')}>
+                {(['all', 'pending', 'running'] as const).map(value => (
+                  <Close key={value} asChild>
+                    <button className="menu-row" aria-pressed={filter === value} onClick={() => { setCollapsedMatches(new Set()); setFilter(value) }}>
+                      <Check className={cn('size-4', filter !== value && 'invisible')} />
+                      {t(`shell.${value}`)}
+                      <span className="ml-auto tabular-nums text-text-tertiary">{value === 'all' ? allSessions.length : value === 'pending' ? pendingCount : runningCount}</span>
+                    </button>
+                  </Close>
+                ))}
+              </PopoverContent>
+            </Portal>
+          </Popover>
+        </div>
+        {filter !== 'all' && <button className="desk-btn mx-3 mb-2" onClick={() => setFilter('all')}>
+          {t(`shell.${filter}`)} <X aria-hidden="true" />
+        </button>}
+        <div className="rail-list">
           {sortedWorkspaces.map((workspace) => {
             const workspaceSessions = sessions[workspace.id] ?? []
             const matchingSessions = workspaceSessions
+              .filter(session => filter === 'all' || (filter === 'pending'
+                ? sessionStatus[session.id]?.pendingCount
+                : isStreaming[session.id] || sessionActivity[session.id]?.active))
               .filter((session) => !normalizedQuery
                 || getSessionDisplayName(session).toLowerCase().includes(normalizedQuery)
                 || workspace.name.toLowerCase().includes(normalizedQuery))
@@ -642,7 +684,7 @@ export default function AgentCommandCenter({
             const visibleCount = visibleSessionCounts[workspace.id] ?? 5
             const visibleSessions = matchingSessions.slice(0, visibleCount)
             const hasMoreSessions = visibleSessions.length < matchingSessions.length
-            const isExpanded = expanded.has(workspace.id)
+            const isExpanded = filtering ? !collapsedMatches.has(workspace.id) : expanded.has(workspace.id)
             const isCreatingSession = creatingWorkspaceId === workspace.id
             const isWorkspaceActive = activeWorkspaceId === workspace.id
               && !activeSessionIds[workspace.id]
@@ -703,13 +745,13 @@ export default function AgentCommandCenter({
                   </button>
                   {wecomStatus ? <BotConnectionStatus channel="WeCom" status={wecomStatus} /> : null}
                   {feishuStatus ? <BotConnectionStatus channel="Feishu" status={feishuStatus} /> : null}
-                  {needsUser > 0 ? <span className="rounded bg-attention/15 px-1 text-[9px] font-medium text-attention" title="Needs user">{needsUser}</span> : null}
-                  {running > 0 ? <span className="text-[9px] tabular-nums text-agent" title="Running">{running}</span> : null}
+                  {needsUser > 0 ? <span className="rounded bg-attention/15 px-1 text-[9px] font-medium text-attention" title={t('shell.pending')}>{!isExpanded && needsUser === 1 ? t(workspaceSessions.some(s => sessionStatus[s.id]?.pendingKind === 'question') ? 'shell.question' : 'shell.approval') : needsUser}</span> : null}
+                  {running > 0 ? <span className="text-[9px] tabular-nums text-agent" title={t('shell.running')}>{running}</span> : null}
                   {unread > 0 ? <span className="text-[9px] tabular-nums text-text-secondary" title="Completed unread">{unread}</span> : null}
                   <button
                     type="button"
                     onClick={() => void refreshWorkspaceSessions(workspace.id)}
-                    className="flex h-6 w-6 items-center justify-center rounded text-text-tertiary opacity-0 hover:bg-surface-hover hover:text-text-primary group-hover:opacity-100 focus:opacity-100 focus-visible:ring-2 focus-visible:ring-accent"
+                    className="rail-action flex h-6 w-6 items-center justify-center rounded text-text-tertiary opacity-0 hover:bg-surface-hover hover:text-text-primary group-hover:opacity-100 focus:opacity-100 focus-visible:ring-2 focus-visible:ring-accent"
                     aria-label={`${tc('workspaceMenu.reloadSessions')} in ${workspace.name}`}
                     title={`${tc('workspaceMenu.reloadSessions')} in ${workspace.name}`}
                   >
@@ -725,7 +767,7 @@ export default function AgentCommandCenter({
                       setCreatingWorkspaceId(workspace.id)
                       setNewSessionName('')
                     }}
-                    className="flex h-6 w-6 items-center justify-center rounded text-text-tertiary opacity-0 hover:bg-surface-hover hover:text-text-primary group-hover:opacity-100 focus:opacity-100 focus-visible:ring-2 focus-visible:ring-accent"
+                    className="rail-action flex h-6 w-6 items-center justify-center rounded text-text-tertiary opacity-0 hover:bg-surface-hover hover:text-text-primary group-hover:opacity-100 focus:opacity-100 focus-visible:ring-2 focus-visible:ring-accent"
                     aria-label={`New session in ${workspace.name}`}
                     title={`New session in ${workspace.name}`}
                   >
@@ -736,7 +778,7 @@ export default function AgentCommandCenter({
                 <div
                   data-testid={`workspace-sessions-${workspace.id}`}
                   className={cn(
-                    'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+                    'workspace-sessions grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
                     isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
                   )}
                   aria-hidden={!isExpanded}
@@ -798,7 +840,7 @@ export default function AgentCommandCenter({
                     {visibleSessions.map((session) => {
                       const status = sessionStatus[session.id]
                       const activityCount = sessionActivity[session.id]?.backgroundTasks.length ?? 0
-                      const isActive = activeWorkspaceId === workspace.id
+                      const isActive = activeDestination === 'work' && activeWorkspaceId === workspace.id
                         && activeSessionIds[workspace.id] === session.id
                       return (
                         <div
@@ -840,7 +882,7 @@ export default function AgentCommandCenter({
                                       className="h-3.5 w-3.5 object-contain"
                                     />
                                   )
-                                : <Sparkles className="h-3.5 w-3.5 text-text-tertiary" aria-hidden="true" />}
+                                : <AgentIcon className="size-3.5" backendId={session.backend === 'codex' || session.backend === 'opencode' || session.backend === 'deepseek' ? session.backend : 'claude'} />}
                             {(isStreaming[session.id] || sessionActivity[session.id]?.active) ? (
                               <span className="absolute bottom-0 right-0 h-1.5 w-1.5 rounded-full bg-agent ring-1 ring-chrome" title="Running" />
                             ) : null}
@@ -866,14 +908,14 @@ export default function AgentCommandCenter({
                                 </span>
                               </span>
                               {status?.pendingKind ? (
-                                <span className="flex-shrink-0 whitespace-nowrap rounded bg-attention/15 px-1 font-medium text-attention">
+                                <span className="attention-chip">
                                   {status.pendingKind === 'approval' ? t('shell.approval') : t('shell.question')}
                                 </span>
                               ) : null}
                               {session.isDraft ? <span className="flex-shrink-0 whitespace-nowrap rounded bg-surface-active px-1">{tc('draft')}</span> : null}
                               {session.isWip ? <span className="flex-shrink-0 whitespace-nowrap rounded bg-purple-500/15 px-1 text-purple-400">WIP</span> : null}
                               {activityCount > 0 ? <span className="flex-shrink-0 whitespace-nowrap">{activityCount} active</span> : null}
-                              <span className="flex-shrink-0 whitespace-nowrap tabular-nums">{relativeTime(session)}</span>
+                              {!status?.pendingKind && <span className="flex-shrink-0 whitespace-nowrap tabular-nums">{relativeTime(session, t)}</span>}
                             </span>
                           </button>
                           {editingSessionId === session.id ? (
@@ -899,7 +941,7 @@ export default function AgentCommandCenter({
                               onClick={() => startRename(session)}
                               aria-label={tc('renameSession')}
                               title={`${tc('renameSession')}: ${getSessionDisplayName(session)}`}
-                              className="mr-1 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-text-tertiary opacity-0 hover:bg-surface-hover hover:text-text-primary group-hover/session:opacity-100 focus:opacity-100 focus-visible:ring-2 focus-visible:ring-accent"
+                              className="rail-action mr-1 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-text-tertiary opacity-0 hover:bg-surface-hover hover:text-text-primary group-hover/session:opacity-100 focus:opacity-100 focus-visible:ring-2 focus-visible:ring-accent"
                             >
                               <Pencil className="h-3 w-3" aria-hidden="true" />
                             </button>
@@ -921,7 +963,7 @@ export default function AgentCommandCenter({
                         {t('shell.showMore')}
                       </button>
                     ) : null}
-                    {visibleSessions.length === 0 ? (
+                    {filtering && visibleSessions.length === 0 ? (
                       <div className="px-2 py-2 text-[10px] text-text-tertiary">{t('shell.noMatchingSessions')}</div>
                     ) : null}
                     </div>
@@ -931,84 +973,17 @@ export default function AgentCommandCenter({
             )
           })}
         </div>
-      </div>
-
-      <footer className="flex items-center gap-1 border-t border-border/70 p-2">
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="flex h-8 w-8 items-center justify-center rounded-md text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          aria-label={t('shell.toggleTheme')}
-          title={t('shell.toggleTheme')}
-        >
-          {theme === 'dark'
-            ? <Sun className="h-4 w-4" aria-hidden="true" />
-            : <Moon className="h-4 w-4" aria-hidden="true" />}
-        </button>
-        <button
-          ref={userButtonRef}
-          type="button"
-          onClick={() => setUserMenuOpen((open) => !open)}
-          className={cn(
-            'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-xs text-text-secondary',
-            'hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-            userDestinationActive && 'bg-surface-active text-text-primary',
-          )}
-          aria-label={t('shell.userAccount')}
-          title={t('shell.userAccount')}
-          aria-haspopup="menu"
-          aria-expanded={userMenuOpen}
-        >
-          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-surface-active text-[9px] font-semibold text-text-secondary">D</span>
-          <span className="truncate">{t('shell.developer')}</span>
-          <CircleUserRound className="ml-auto h-3.5 w-3.5 text-text-tertiary" aria-hidden="true" />
-        </button>
-      </footer>
-
-      {userMenuOpen ? (
-        <div
-          ref={userMenuRef}
-          role="menu"
-          aria-label={t('shell.userAccount')}
-          className="absolute bottom-12 left-2 right-2 z-30 overflow-hidden rounded-md border border-border bg-surface py-1 shadow-xl"
-        >
-          <UserMenuUsageSection active={userMenuOpen} />
-          <button
-            type="button"
-            role="menuitem"
-            aria-current={activeDestination === 'analytics' ? 'page' : undefined}
-            onClick={() => {
-              setUserMenuOpen(false)
-              onOpenAnalytics()
-            }}
-            className={cn(
-              'flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-text-secondary',
-              'hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:bg-surface-hover',
-              activeDestination === 'analytics' && 'bg-surface-active text-text-primary',
-            )}
-          >
-            <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-            {t('header.analytics')}
+        <div className="mx-3 flex h-12 shrink-0 items-center justify-evenly border-t border-border text-xs text-text-secondary">
+          <button onClick={() => setFilter(filter === 'pending' ? 'all' : 'pending')} className="flex items-center gap-1.5 hover:text-text-primary">
+            <span className="size-2 rounded-full border border-attention" />{pendingCount} {t('shell.pending')}
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            aria-current={activeDestination === 'settings' ? 'page' : undefined}
-            onClick={() => {
-              setUserMenuOpen(false)
-              onOpenSettings()
-            }}
-            className={cn(
-              'flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-text-secondary',
-              'hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:bg-surface-hover',
-              activeDestination === 'settings' && 'bg-surface-active text-text-primary',
-            )}
-          >
-            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-            {t('header.settings')}
+          <button onClick={() => setFilter(filter === 'running' ? 'all' : 'running')} className="flex items-center gap-1.5 hover:text-text-primary">
+            <span className="size-2 rounded-full border border-agent" />{runningCount} {t('shell.running')}
           </button>
         </div>
-      ) : null}
+      </div>
+
+      {accountHost ? createPortal(account, accountHost) : accountHost === undefined && account}
 
       {contextMenu ? (() => {
         if (contextMenu.type === 'workspace') {

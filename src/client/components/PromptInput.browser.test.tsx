@@ -1,3 +1,4 @@
+import { insertInPrompt } from '../lib/prompt-insertion'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import React from 'react'
 import { act, fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react'
@@ -758,6 +759,23 @@ describe('PromptInput browser', () => {
       editableElement().querySelector('[data-prompt-reference-chip]'),
     ).toHaveTextContent('/commit')
     expect(screen.getByText('<message>')).toBeInTheDocument()
+  })
+
+  it('inserts workspace-relative paths with spaces and a quote at the saved caret, without losing a draft', async () => {
+    renderWithI18n(<PromptInput {...DEFAULT_PROPS} />)
+    await editableLocator().fill('检查再继续')
+    const editor = editableElement()
+    act(() => { setCaretOffset(editor, 2); editor.blur() })
+    expect(insertInPrompt('unrelated', { path: 'note.md' })).toBe(false)
+    act(() => { insertInPrompt('ws-1', { path: 'docs/周 报.md' }) })
+    await waitFor(() => expect(extractPlainText(editor)).toBe('检查 @docs/周 报.md 再继续'))
+    expect(editor.querySelector('[data-prompt-reference-chip]')?.textContent).toBe('@docs/周 报.md')
+    // A viewer selection can move the DOM range while the composer still has focus.
+    window.getSelection()?.selectAllChildren(screen.getByTestId('prompt-input-toolbar'))
+    expect(editor).toHaveFocus()
+    act(() => { insertInPrompt('ws-1', { path: 'src/code.ts', excerpt: 'line 1\nline 2' }) })
+    await waitFor(() => expect(extractPlainText(editor)).toBe('检查 @docs/周 报.md @src/code.ts \n> line 1\n> line 2\n再继续'))
+    expect(editor).toHaveFocus()
   })
 
   it('opens file picker and inserts a file path', async () => {

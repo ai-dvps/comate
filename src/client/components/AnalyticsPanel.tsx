@@ -1,3 +1,5 @@
+import ManagementNavigation from './ManagementNavigation'
+import { Folder, PieChart } from 'lucide-react'
 /**
  * AnalyticsPanel — modal shell hosting the Global and Workspace dashboards.
  *
@@ -104,12 +106,12 @@ export default function AnalyticsPanel({ isOpen, onClose, presentation }: Analyt
   return (
     <ModalPanel open={isOpen} onClose={onClose} presentation={presentation}>
       {/* Card */}
-      <div className="relative w-full h-full flex flex-col overflow-hidden">
+      <div className="analytics-page relative w-full h-full flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 h-14 flex-shrink-0 border-b border-border/50 bg-surface">
+        <div className="page-head">
             <div className="flex items-center gap-2 min-w-0">
               <BarChart3 className="w-4 h-4 text-text-tertiary shrink-0" />
-              <h2 className="text-sm font-medium text-text-primary truncate">{t('title')}</h2>
+              <h2 className="text-sm font-medium text-text-primary truncate">{activeTab === 'global' ? t('titleGlobal') : workspaces.find(item => item.id === activeWorkspaceId)?.name ?? t('titleWorkspace')}</h2>
             </div>
             <div className="flex items-center gap-1">
               <button
@@ -130,10 +132,10 @@ export default function AnalyticsPanel({ isOpen, onClose, presentation }: Analyt
           </div>
 
           {/* Tabs */}
-          <div className="flex border-b border-border/50 flex-shrink-0 px-6 bg-surface">
+          <ManagementNavigation title={t('title')}>
             {tabs.map((tab) => (
               <button
-                key={tab.id}
+                key={tab.id} aria-pressed={activeTab === tab.id && (tab.id === 'global' || !activeWorkspaceId)}
                 onClick={() => setActiveTab(tab.id)}
                 className={`py-3 px-4 text-[11px] font-medium transition-all ${
                   activeTab === tab.id
@@ -141,13 +143,19 @@ export default function AnalyticsPanel({ isOpen, onClose, presentation }: Analyt
                     : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
-                {tab.label}
+                {tab.id === 'global' ? <PieChart size={16} /> : <Folder size={16} />}{tab.label}
               </button>
             ))}
-          </div>
+            {workspaces.map(w => (
+              <button key={w.id} aria-pressed={activeTab === 'workspace' && activeWorkspaceId === w.id}
+                onClick={() => { setActiveWorkspace(w.id); setActiveTab('workspace') }}>
+                <Folder size={16} /><span className="truncate">{w.name}</span>
+              </button>
+            ))}
+          </ManagementNavigation>
 
           {/* Content */}
-          <div className="flex-1 overflow-y-auto min-h-0 flex flex-col bg-bg">
+          <div key={activeTab} className="analytics-content page-enter flex-1 overflow-y-auto min-h-0 flex flex-col bg-bg">
             {activeTab === 'global' && (
               <GlobalTabContent
                 summary={globalSummary}

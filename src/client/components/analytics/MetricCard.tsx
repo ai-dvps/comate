@@ -23,6 +23,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   return (
     <div
       className={cn(
+        'metric-card',
         'group relative overflow-hidden',
         'rounded-lg',
         'bg-surface/80 backdrop-blur-sm',

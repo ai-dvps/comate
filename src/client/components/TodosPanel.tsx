@@ -1,3 +1,8 @@
+import ManagementNavigation from './ManagementNavigation'
+import { useWorkspaceStore } from '../stores/workspace-store'
+import { Calendar, Clock, Inbox, Folder, ListChecks, ChevronRight } from 'lucide-react'
+import CreateTodo from './todos/CreateTodo'
+import { Collapsible, CollapsibleTrigger, CollapsibleContent } from './ui/collapsible'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, X, Plus, Loader2, Github, RefreshCw } from 'lucide-react'
@@ -10,8 +15,8 @@ import GitHubConnect from './todos/GitHubConnect'
 import ModalPanel, { type PanelPresentation } from './ModalPanel'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 
-export type SmartView = 'inbox' | 'today' | 'upcoming' | 'all'
-export type GroupBy = 'none' | 'workspace' | 'repo' | 'origin'
+export type SmartView = 'inbox' | 'today' | 'upcoming' | 'all' | 'scheduled'
+export type GroupBy = 'none' | 'status' | 'workspace' | 'repo' | 'origin'
 
 interface TodosPanelProps {
   isOpen: boolean
@@ -24,11 +29,14 @@ const VIEWS: { id: SmartView; labelKey: string }[] = [
   { id: 'today', labelKey: 'viewToday' },
   { id: 'upcoming', labelKey: 'viewUpcoming' },
   { id: 'all', labelKey: 'viewAll' },
+  { id: 'scheduled', labelKey: 'scheduled' },
 ]
 
 function filterByView(todos: Todo[], view: SmartView): Todo[] {
   const todayStr = new Date().toISOString().slice(0, 10)
   switch (view) {
+    case 'scheduled':
+      return todos.filter(todo => todo.executionType && todo.executionType !== 'manual')
     case 'inbox':
       return todos.filter((t) => !t.dueDate)
     case 'today':
@@ -68,7 +76,13 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
   const fetchGithubStatus = useGithubStore((s) => s.fetchStatus)
   const [draft, setDraft] = useState('')
   const [view, setView] = useState<SmartView>('inbox')
-  const [groupBy, setGroupBy] = useState<GroupBy>('none')
+  const embedded = presentation === 'embedded'
+  const [groupBy, setGroupBy] = useState<GroupBy>(embedded ? 'status' : 'none')
+  const workspaces = useWorkspaceStore(state => state.workspaces)
+  const workspaceNames = useMemo(() => new Map(workspaces.map(w => [w.id, w.name])), [workspaces])
+  const [workspaceId, setWorkspaceId] = useState('')
+  const [detailOpen, setDetailOpen] = useState(!embedded)
+  const viewTitle = workspaceId ? workspaces.find(w => w.id === workspaceId)?.name : t(VIEWS.find(v => v.id === view)!.labelKey)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [showConnect, setShowConnect] = useState(false)
   const [detailWidth, setDetailWidth] = useState(384)
@@ -116,10 +130,10 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
   const query = searchQuery.trim().toLowerCase()
 
   const visibleTodos = useMemo(() => {
-    const byView = filterByView(todos, view)
+    const byView = workspaceId ? todos.filter(todo => todo.workspaceId === workspaceId) : filterByView(todos, view)
     if (!query) return byView
     return byView.filter((todo) => todo.text.toLowerCase().includes(query))
-  }, [todos, view, query])
+  }, [todos, workspaceId, view, query])
 
   // Start every panel visit with the first item in the active view selected.
   // If a filter or view removes the current selection, keep the detail pane in
@@ -137,7 +151,7 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
   }, [isOpen, visibleTodos])
 
   const viewCounts = useMemo(() => {
-    const counts: Record<SmartView, number> = { inbox: 0, today: 0, upcoming: 0, all: 0 }
+    const counts: Record<SmartView, number> = { inbox: 0, today: 0, upcoming: 0, all: 0, scheduled: 0 }
     for (const v of VIEWS) {
       counts[v.id] = filterByView(todos, v.id).length
     }
@@ -146,11 +160,17 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
 
   const grouped = useMemo(() => {
     if (groupBy === 'none') return [{ key: '', items: visibleTodos }]
+    if (groupBy === 'status') {
+      const labels = { pending: 'statusPending', 'did-but-need-verify': 'statusVerify', done: 'statusDone', discard: 'statusDiscard' }
+      return Object.entries(labels).map(([status, label]) => ({
+        key: t(label), items: visibleTodos.filter(todo => todo.status === status),
+      }))
+    }
     const map = new Map<string, Todo[]>()
     for (const todo of visibleTodos) {
       let key: string
       if (groupBy === 'workspace') {
-        key = todo.workspaceId ? `${t('groupWorkspace')} · ${todo.workspaceId.slice(0, 8)}` : t('noWorkspace')
+        key = todo.workspaceId ? `${t('groupWorkspace')} · ${workspaces.find(w => w.id === todo.workspaceId)?.name ?? todo.workspaceId.slice(0, 8)}` : t('noWorkspace')
       } else if (groupBy === 'repo') {
         key = todo.repoFullName ?? t('noRepo')
       } else {
@@ -161,7 +181,7 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
       else map.set(key, [todo])
     }
     return [...map.entries()].map(([key, items]) => ({ key, items }))
-  }, [visibleTodos, groupBy, t])
+  }, [visibleTodos, groupBy, t, workspaces])
 
   const handleAdd = async () => {
     const text = draft.trim()
@@ -194,53 +214,13 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
   return (
     <ModalPanel open={isOpen} onClose={onClose} presentation={presentation}>
       {/* Card */}
-      <div className="relative w-full h-full flex flex-col overflow-hidden">
+      <div className="todos-page relative w-full h-full flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex-shrink-0 border-b border-border/50 bg-surface">
-            <div className="flex flex-wrap items-center gap-3 px-4 sm:px-6 h-auto min-h-[3.5rem] py-2">
-              {/* Segmented view control */}
-              <div
-                role="tablist"
-                aria-label={t('viewControl')}
-                className="flex items-center gap-1 p-1 rounded-lg bg-surface-hover/50 border border-border/50"
-              >
-                {VIEWS.map((v) => {
-                  const active = view === v.id
-                  const count = viewCounts[v.id]
-                  return (
-                    <button
-                      key={v.id}
-                      role="tab"
-                      aria-selected={active}
-                      tabIndex={active ? 0 : -1}
-                      onClick={() => setView(v.id)}
-                      className={cn(
-                        'flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
-                        active
-                          ? 'bg-surface text-text-primary shadow-sm'
-                          : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover',
-                      )}
-                      aria-label={t('viewCountLabel', { view: t(v.labelKey), count })}
-                      title={t('viewCountLabel', { view: t(v.labelKey), count })}
-                    >
-                      <span>{t(v.labelKey)}</span>
-                      <span
-                        className={cn(
-                          'text-[10px] px-1 py-0 rounded-full min-w-[1rem] text-center',
-                          active ? 'bg-accent/10 text-accent' : 'bg-surface-hover text-text-tertiary',
-                        )}
-                      >
-                        {count}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-
-              <div className="flex-1" />
-
+        <div className="shrink-0">
+            <div className="page-head">
+              <ManagementNavigation title={t('title')}>
               {/* Search */}
-              <div className="relative w-full sm:w-56 lg:w-64 order-last sm:order-none">
+              <div className="relative min-w-32 shrink-0">
                 <div className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
                   <Search className="w-3.5 h-3.5 text-text-tertiary" />
                 </div>
@@ -267,12 +247,61 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
                 )}
               </div>
 
+              <div
+                role="tablist"
+                aria-label={t('viewControl')}
+                className="flex items-center gap-1 p-1 rounded-lg bg-surface-hover/50 border border-border/50"
+              >
+                {VIEWS.map((v) => {
+                  const active = !workspaceId && view === v.id
+                  const Icon = { inbox: Inbox, today: Calendar, upcoming: Calendar, all: ListChecks, scheduled: Clock }[v.id]
+                  const count = viewCounts[v.id]
+                  return (
+                    <button
+                      key={v.id}
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => { setView(v.id); setWorkspaceId(''); setDetailOpen(!embedded) }}
+                      className={cn(
+                        'flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
+                        active
+                          ? 'bg-surface text-text-primary shadow-sm'
+                          : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover',
+                      )}
+                      aria-label={t('viewCountLabel', { view: t(v.labelKey), count })}
+                      title={t('viewCountLabel', { view: t(v.labelKey), count })}
+                    >
+                      <Icon size={15} /><span>{t(v.labelKey)}</span>
+                      <span
+                        className={cn(
+                          'text-[10px] px-1 py-0 rounded-full min-w-[1rem] text-center',
+                          active ? 'bg-accent/10 text-accent' : 'bg-surface-hover text-text-tertiary',
+                        )}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              {workspaces.map(workspace => <button key={workspace.id} aria-pressed={workspaceId === workspace.id}
+                onClick={() => { setWorkspaceId(workspace.id); setDetailOpen(!embedded) }}>
+                <Folder size={16} /><span className="truncate">{workspace.name}</span>
+              </button>)}
+              </ManagementNavigation>
+              <div className="mr-auto min-w-0">
+                <div className="page-label">{t('title')}</div>
+                <h2 className="truncate">{viewTitle}</h2>
+              </div>
+              <CreateTodo workspaceId={workspaceId} onCreated={() => { setSearchQuery(''); setView('all'); setWorkspaceId('') }} />
               {/* Group by */}
               <Select value={groupBy} onValueChange={(v) => setGroupBy(v as GroupBy)}>
                 <SelectTrigger className="w-28 sm:w-32 h-[34px] text-xs px-2.5" aria-label={t('groupBy')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="status">{t('detailStatus')}</SelectItem>
                   <SelectItem value="none">{t('groupNone')}</SelectItem>
                   <SelectItem value="workspace">{t('groupWorkspace')}</SelectItem>
                   <SelectItem value="repo">{t('groupRepo')}</SelectItem>
@@ -338,11 +367,11 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
           )}
 
           {/* Body */}
-          <div className="flex flex-1 overflow-hidden bg-bg">
+          <div className="todo-body flex flex-1 overflow-hidden bg-bg">
             {/* List */}
             <div className="flex min-w-0 flex-1 flex-col">
               {/* Quick add stays fixed while the Todo list scrolls. */}
-              <div className="flex-shrink-0 border-b border-border/50 px-4 py-3 sm:px-6">
+              <div className="quick-add flex-shrink-0 px-4 py-3 sm:px-6">
                 <div className="flex items-center gap-2">
                   <button
                     onClick={handleAdd}
@@ -402,22 +431,24 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
                     )}
                   </div>
                 ) : (
-                  <div className="flex flex-col gap-3">
+                  <div className="todo-list page-enter flex flex-col gap-3" key={view + workspaceId + groupBy}>
                     {grouped.map((group) =>
                       group.items.length === 0 ? null : (
-                        <section key={group.key || 'default'}>
+                        <Collapsible key={group.key || 'default'} defaultOpen>
                           {group.key && (
-                            <h3 className="px-2 mb-1.5 text-[11px] font-medium uppercase tracking-wide text-text-tertiary">
-                              {group.key}
-                            </h3>
+                            <h3 aria-label={group.key}><CollapsibleTrigger className="todo-group">
+                              <ChevronRight size={14} />{group.key} <span>{group.items.length}</span>
+                            </CollapsibleTrigger></h3>
                           )}
+                          <CollapsibleContent className="animate-process-item">
                           <ul className="flex flex-col">
                             {group.items.map((todo) => (
                               <TodoRow
                                 key={todo.id}
                                 todo={todo}
-                                selected={todo.id === selectedId}
-                                onSelect={() => setSelectedId(todo.id)}
+                                workspaceName={embedded && todo.workspaceId ? workspaceNames.get(todo.workspaceId) : undefined}
+                                selected={detailOpen && todo.id === selectedId}
+                                onSelect={() => { setSelectedId(todo.id); setDetailOpen(true) }}
                                 onToggle={() => changeStatus(todo.id, todo.status === 'done' ? 'pending' : 'done')}
                                 onDelete={() => deleteTodo(todo.id)}
                                 onRename={(text) => {
@@ -426,7 +457,8 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
                               />
                             ))}
                           </ul>
-                        </section>
+                          </CollapsibleContent>
+                        </Collapsible>
                       ),
                     )}
                   </div>
@@ -435,7 +467,12 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
             </div>
 
             {/* Detail pane */}
+            <div className="todo-detail" aria-hidden={!detailOpen} {...(!detailOpen ? { inert: '' } : {})}
+              style={{ width: detailOpen ? detailWidth : 0 }}>
+              {embedded && <button type="button" className="desk-icon absolute right-2 top-2 z-10" title={t('close')} aria-label={t('close')}
+                onClick={() => setDetailOpen(false)}><X /></button>}
             <TodoDetail
+              visible={detailOpen}
               todo={selected}
               width={detailWidth}
               onWidthChange={setDetailWidth}
@@ -444,6 +481,7 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
               onUpdateTodo={updateTodo}
               onChangeStatus={changeStatus}
             />
+            </div>
           </div>
 
           {showConnect && <GitHubConnect onClose={() => setShowConnect(false)} />}

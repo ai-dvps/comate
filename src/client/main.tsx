@@ -4,6 +4,7 @@ import App from './App'
 import DetachedBrowserWindowApp from './components/browser/DetachedBrowserWindowApp'
 import { isDetachedBrowserWindow } from './components/browser/renderer-mode'
 import './index.css'
+import './workbench.css'
 import './i18n'
 import { initDesktopApi } from './lib/desktop-api'
 

@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, type ComponentProps } from 'react'
+import { memo, useMemo, type ComponentProps } from 'react'
 import { AlertCircle } from 'lucide-react'
 import type { PluggableList } from 'unified'
 import { defaultRehypePlugins } from 'streamdown'
@@ -17,6 +17,8 @@ import {
 import CompactableText from './ai-elements/compactable-text'
 import { CompactableContainer } from './ai-elements/compactable-container'
 import { StructuredReport } from './ai-elements/structured-report'
+import { AgentIcon } from './AgentIcon'
+import type { BackendId } from '../stores/backend-store'
 import HighlightText from './HighlightText'
 import AssistantLink from './AssistantLink'
 import { Tool, ToolContent, ToolHeader } from './ai-elements/tool'
@@ -76,6 +78,7 @@ function userPromptRenderKey(ranges: readonly SearchHighlightRange[]) {
 /* ------------------------------------------------------------------ */
 
 export interface ChatMessageRendererProps {
+  backend?: BackendId
   message: RenderableMessage
   resultMap: Map<string, Extract<RenderablePart, { type: 'tool_result' }>>
   onOpenWorkflow?: (runId: string) => void
@@ -87,8 +90,6 @@ export interface ChatMessageRendererProps {
   displayMode?: DisplayMode
   executing?: boolean
   pendingToolUseId?: string
-  /** Open the per-region drawer (U4). Keyed by message id + region index. */
-  onOpenProcessRegion?: (messageId: string, regionIndex: number) => void
   resultRegions?: ResultFocusRegion[]
   /** Allow embedded renderers, such as the detail drawer, to use all available width. */
   fullWidth?: boolean
@@ -97,27 +98,6 @@ export interface ChatMessageRendererProps {
   /** Render tool rows without the card-like background used in the main conversation. */
   lightweightToolHeaders?: boolean
 }
-
-interface ResultProcessRegionProps extends Pick<ChatMessageRendererProps,
-  'sessionId' | 'resultMap' | 'executing' | 'pendingToolUseId' | 'autoApprovedTools' | 'currentMatch'> {
-  region: Extract<ResultFocusRegion, { type: 'process' }>
-  regionIndex: number
-  messageIdRef: React.MutableRefObject<string>
-  onOpenProcessRegion?: (messageId: string, regionIndex: number) => void
-}
-
-const ResultProcessRegion = memo(function ResultProcessRegion({
-  region,
-  regionIndex,
-  messageIdRef,
-  onOpenProcessRegion,
-  ...timelineProps
-}: ResultProcessRegionProps) {
-  const onOpen = useCallback(() => {
-    onOpenProcessRegion?.(messageIdRef.current, regionIndex)
-  }, [messageIdRef, onOpenProcessRegion, regionIndex])
-  return <ProcessTimeline region={region} onOpenAllSteps={onOpenProcessRegion ? onOpen : undefined} {...timelineProps} />
-})
 
 interface ResultTextRegionProps {
   region: Extract<ResultFocusRegion, { type: 'text' }>
@@ -239,20 +219,18 @@ function ChatMessageRenderer({
   onOpenWorkflow,
   sessionId,
   autoApprovedTools,
+  backend = 'claude',
   searchMatches = [],
   currentMatch = null,
   displayMode = 'linear',
   executing,
   pendingToolUseId,
-  onOpenProcessRegion,
   resultRegions,
   fullWidth = false,
   animateCollapsibleItems = false,
   lightweightToolHeaders = false,
 }: ChatMessageRendererProps) {
   const { t } = useTranslation('chat')
-  const messageIdRef = useRef(message.id)
-  messageIdRef.current = message.id
   const hasAnyMatch = searchMatches.some((m) => m.messageId === message.id)
   const isResultMode = displayMode === 'result' && message.role === 'assistant'
   const regions = useMemo(
@@ -352,10 +330,16 @@ function ChatMessageRenderer({
     <div
       className={cn(
         'group flex w-full flex-col',
-        fullWidth ? 'max-w-none' : 'max-w-[95%]',
-        message.role === 'user' ? 'ml-auto items-end' : 'items-start',
+        fullWidth ? 'max-w-none' : 'turn',
       )}
     >
+      {!fullWidth && (
+        <div className="turn-meta">
+          {message.role === 'user' ? <span className="turn-user">D</span> : <AgentIcon backendId={backend} className="turn-agent" />}
+          <strong>{message.role === 'user' ? t('common:shell.you') : t(`backend.${backend}`)}</strong>
+          {showTimestamp && <MessageTimestamp timestamp={message.timestamp} align="right" />}
+        </div>
+      )}
       <Message from={message.role} className={fullWidth ? 'max-w-none' : undefined}>
         <MessageContent
           className={cn(
@@ -375,18 +359,15 @@ function ChatMessageRenderer({
                     currentMatch={currentMatch}
                   />
                 ) : (
-                  <ResultProcessRegion
+                  <ProcessTimeline
                     key={sessionId + ':' + region.key}
                     sessionId={sessionId}
-                    regionIndex={regionIndex}
                     region={region}
                     resultMap={resultMap}
                     executing={regionIndex === regions.length - 1 ? executing : false}
                     pendingToolUseId={pendingToolUseId}
                     autoApprovedTools={autoApprovedTools}
                     currentMatch={currentMatch}
-                    messageIdRef={messageIdRef}
-                    onOpenProcessRegion={onOpenProcessRegion}
                   />
                 ),
               )
@@ -534,12 +515,7 @@ function ChatMessageRenderer({
       {message.role === 'assistant' && message.tokenUsage && (
         <TokenSettlement usage={message.tokenUsage} />
       )}
-      {showTimestamp && (
-        <MessageTimestamp
-          timestamp={message.timestamp}
-          align={message.role === 'user' ? 'right' : 'left'}
-        />
-      )}
+
     </div>
   )
 }
@@ -597,9 +573,8 @@ function areEqual(
   if (prevProps.displayMode !== nextProps.displayMode) return false
   if (prevProps.executing !== nextProps.executing) return false
   if (prevProps.pendingToolUseId !== nextProps.pendingToolUseId) return false
-  if (prevProps.sessionId !== nextProps.sessionId) return false
+  if (prevProps.backend !== nextProps.backend || prevProps.sessionId !== nextProps.sessionId) return false
   if (prevProps.onOpenWorkflow !== nextProps.onOpenWorkflow) return false
-  if (prevProps.onOpenProcessRegion !== nextProps.onOpenProcessRegion) return false
   if (prevProps.autoApprovedTools !== nextProps.autoApprovedTools) return false
   if (prevProps.resultRegions !== nextProps.resultRegions) return false
   if (prevProps.fullWidth !== nextProps.fullWidth) return false

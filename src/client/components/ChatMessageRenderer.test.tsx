@@ -76,7 +76,7 @@ describe('ChatMessageRenderer width', () => {
       <ChatMessageRenderer {...baseProps} message={makeTextMessage('hello')} />,
     )
 
-    expect(container.firstElementChild).toHaveClass('w-full', 'max-w-[95%]')
+    expect(container.firstElementChild).toHaveClass('w-full', 'turn')
     expect(container.firstElementChild).not.toHaveClass('max-w-none')
   })
 })

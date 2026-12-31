@@ -1,3 +1,4 @@
+import type { BackendId } from '../stores/backend-store'
 import { memo } from 'react'
 
 import type { DisplayMode } from '../hooks/use-app-settings'
@@ -21,9 +22,9 @@ export interface ConversationRenderRow {
 }
 
 interface ConversationRowProps {
+  backend?: BackendId
   row: ConversationRenderRow
   onOpenWorkflow?: (runId: string) => void
-  onOpenProcessRegion?: (messageId: string, regionIndex: number) => void
   sessionId: string
   autoApprovedTools?: Record<string, 'auto' | 'readonly'>
   searchMatches?: MessageSearchMatch[]
@@ -44,8 +45,8 @@ function sameViewItem(left: ViewItem, right: ViewItem): boolean {
 
 function ConversationRow({
   row,
+  backend,
   onOpenWorkflow,
-  onOpenProcessRegion,
   sessionId,
   autoApprovedTools,
   searchMatches,
@@ -73,6 +74,7 @@ function ConversationRow({
 
   return (
     <ChatMessageRenderer
+      backend={backend}
       message={adapted}
       resultMap={messageResultMap}
       onOpenWorkflow={onOpenWorkflow}
@@ -81,7 +83,6 @@ function ConversationRow({
       searchMatches={searchMatches}
       currentMatch={currentMatch}
       displayMode={displayMode}
-      onOpenProcessRegion={onOpenProcessRegion}
       resultRegions={row.resultRegions}
       executing={row.executing}
       pendingToolUseId={row.pendingToolUseId}
@@ -97,7 +98,7 @@ export default memo(ConversationRow, (previous, next) => (
   previous.row.pendingToolUseId === next.row.pendingToolUseId &&
   previous.row.resultMap === next.row.resultMap &&
   previous.onOpenWorkflow === next.onOpenWorkflow &&
-  previous.onOpenProcessRegion === next.onOpenProcessRegion &&
+  previous.backend === next.backend &&
   previous.sessionId === next.sessionId &&
   previous.autoApprovedTools === next.autoApprovedTools &&
   previous.searchMatches === next.searchMatches &&

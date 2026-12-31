@@ -41,13 +41,11 @@ function result(toolUseId: string, toolUseResult?: unknown): MessagePart {
 }
 
 const header = () => screen.getByTestId('process-region-ghost')
-const drawer = vi.fn()
 function chat(visible = true, currentMatch?: MessageSearchMatch) {
   return (
     <I18nextProvider i18n={i18n}>
       <MessageList
         sessionId="session" workspaceId="workspace" isVisible={visible}
-        onOpenProcessRegion={drawer}
         currentMatch={currentMatch}
       />
     </I18nextProvider>
@@ -59,7 +57,6 @@ describe('inline process timeline', () => {
     state.messages.session = []
     state.isStreaming.session = true
     state.approvalQueue.session = []
-    drawer.mockClear()
   })
 
   it('keeps the live tail open between tool results, merges adjacent reads, and collapses when text starts', () => {
@@ -110,7 +107,8 @@ describe('inline process timeline', () => {
     rerender(chat())
     expect(header()).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'All steps' }))
-    expect(drawer).toHaveBeenCalledWith('a|b|c', 0)
+    expect(screen.queryByRole('button', { name: /2 searches/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Collapse all steps' })).toBeVisible()
     fireEvent.click(header())
     expect(header()).toHaveAttribute('aria-expanded', 'false')
   })

@@ -9,6 +9,7 @@ export type PromptReferenceChipStatus = 'valid' | 'invalid'
 
 export interface PromptReferenceChip {
   id: string
+  source?: string
   kind: PromptReferenceChipKind
   text: string
   start: number
@@ -71,7 +72,7 @@ function createChipElement(
       : 'prompt-reference-chip--file'
   element.className = `prompt-reference-chip ${kindClass}`
   element.textContent =
-    chip.kind === 'file' ? fileChipDisplayLabel(chip.text) : chip.text
+    chip.kind === 'file' && chip.source !== 'explorer' ? fileChipDisplayLabel(chip.text) : chip.text
   // The full reference feeds both screen readers and the hover tooltip.
   // Invalid chips override this below with their resolution-failure label.
   element.setAttribute('aria-label', chip.text)

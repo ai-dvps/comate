@@ -62,6 +62,7 @@ export interface Todo {
 }
 
 export interface CreateTodoOptions {
+  content?: string | null;
   workspaceId?: string | null;
   dueDate?: string | null;
   executionType?: TodoExecutionType;
@@ -161,7 +162,7 @@ export const useTodoStore = create<TodoState>((set, get) => ({
       id: `temp-${Date.now()}`,
       workspaceId: options?.workspaceId ?? null,
       text: trimmedText,
-      content: null,
+      content: options?.content ?? null,
       status: 'pending',
       executionType: options?.executionType ?? 'manual',
       instruction: options?.instruction ?? null,
@@ -198,6 +199,7 @@ export const useTodoStore = create<TodoState>((set, get) => ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: trimmedText,
+          content: options?.content,
           workspaceId: options?.workspaceId ?? null,
           dueDate: options?.dueDate ?? null,
           executionType: options?.executionType ?? 'manual',

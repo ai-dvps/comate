@@ -41,7 +41,7 @@ describe('CustomTitlebar', () => {
     expect(screen.getByRole('tab', { name: /app\.ts/ })).toHaveAttribute('aria-selected', 'false')
   })
 
-  it('renders every titlebar icon with a softer color and thinner stroke', () => {
+  it('identifies focus mode with an active segment and compact controls', () => {
     renderTitlebar(
       <CustomTitlebar
         leftWidth={0}
@@ -69,12 +69,9 @@ describe('CustomTitlebar', () => {
       />,
     )
 
-    const icons = screen.getByTestId('custom-titlebar').querySelectorAll('svg')
-    expect(icons.length).toBeGreaterThan(0)
-    icons.forEach((icon) => {
-      expect(icon).toHaveAttribute('stroke-width', '1.5')
-      expect(icon).toHaveClass('text-text-tertiary/70')
-    })
+    const segment = screen.getByTestId('titlebar-command-center')
+    expect(segment.querySelectorAll('svg').length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'Focus' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('aligns conversation identity and typed tabs with interactive no-drag controls', () => {
@@ -110,22 +107,17 @@ describe('CustomTitlebar', () => {
     )
 
     expect(screen.getByTestId('custom-titlebar')).not.toHaveClass('border-b')
-    expect(screen.getByTestId('titlebar-command-center')).toHaveStyle({ width: '288px' })
-    expect(screen.getByTestId('titlebar-command-center')).toHaveClass('border-r')
-    expect(screen.getByTestId('titlebar-command-center')).toHaveClass('border-b')
-    expect(screen.getByTestId('titlebar-conversation')).toHaveClass('border-b')
-    expect(screen.getByTestId('titlebar-context')).toHaveClass('border-b')
-    expect(screen.getByTestId('titlebar-context')).toHaveAttribute('data-electron-drag-region')
-    expect(screen.getByTestId('titlebar-context')).toHaveStyle({ width: '520px' })
-    expect(screen.getByText('Comate')).toBeInTheDocument()
+    expect(screen.getByTestId('custom-titlebar')).toHaveAttribute('data-electron-drag-region')
+    expect(screen.getByTestId('titlebar-conversation')).toHaveTextContent('Comate')
+    expect(screen.getByTestId('titlebar-command-center')).toContainElement(screen.getByRole('button', { name: 'Workspace' }))
     expect(screen.getByText('Agent shell')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /App\.tsx/ })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: /App\.tsx/ })).toHaveAttribute('data-testid', 'titlebar-interactive')
     expect(screen.getByRole('tablist')).not.toHaveAttribute('data-testid', 'titlebar-interactive')
     expect(screen.getAllByTestId('titlebar-interactive').length).toBeGreaterThan(1)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse command center' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse context panel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Focus' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse tools panel' }))
     expect(onToggleLeft).toHaveBeenCalledOnce()
     expect(onToggleRight).toHaveBeenCalledOnce()
   })
@@ -229,7 +221,7 @@ describe('CustomTitlebar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
 
     expect(onNewChat).toHaveBeenCalledOnce()
-    expect(screen.getByTestId('titlebar-command-center')).toHaveStyle({ width: '88px' })
+    expect(screen.getByTestId('titlebar-command-center')).toContainElement(screen.getByRole('button', { name: 'New chat' }))
   })
 
   it('hides the new chat shortcut while the left panel is expanded', () => {
@@ -274,10 +266,7 @@ describe('CustomTitlebar', () => {
       />,
     )
 
-    expect(screen.getByTestId('titlebar-command-center')).toHaveStyle({ width: '152px' })
-    expect(screen.getByTestId('titlebar-command-center')).toHaveClass('border-b')
-    expect(screen.getByTestId('titlebar-command-center')).not.toHaveClass('border-r')
-    expect(screen.getByTestId('titlebar-macos-traffic-lights')).toHaveClass('flex-shrink-0')
+    expect(screen.getByTestId('titlebar-macos-traffic-lights')).toHaveClass('shrink-0', 'w-[64px]')
   })
 
   it('removes the right divider while the context panel is collapsed', () => {
@@ -299,7 +288,7 @@ describe('CustomTitlebar', () => {
       />,
     )
 
-    expect(screen.getByTestId('titlebar-context')).not.toHaveClass('border-l')
+    expect(screen.queryByTestId('titlebar-context')).not.toBeInTheDocument()
   })
 
   it('moves focus to the visible expand control when a region collapses', () => {
@@ -328,7 +317,7 @@ describe('CustomTitlebar', () => {
     const { rerender } = renderTitlebar(<CustomTitlebar {...props} />)
     rerender(<I18nextProvider i18n={i18n}><CustomTitlebar {...props} leftCollapsed /></I18nextProvider>)
 
-    expect(screen.getByRole('button', { name: 'Expand command center' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Workspace' })).toHaveFocus()
     leftRegion.remove()
   })
 
@@ -352,10 +341,10 @@ describe('CustomTitlebar', () => {
       />,
     )
 
-    expect(screen.getByTestId('titlebar-context')).toHaveStyle({ width: '0px' })
-    expect(screen.queryByRole('button', { name: 'Collapse context panel' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Expand context panel' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add context tab' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('titlebar-context')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Collapse tools panel' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Expand tools panel' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add tool tab' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
     expect(onToggleRight).not.toHaveBeenCalled()
   })
@@ -380,7 +369,7 @@ describe('CustomTitlebar', () => {
       />,
     )
 
-    expect(screen.getByTestId('titlebar-context')).toHaveStyle({ width: '138px' })
+    expect(screen.getByTestId('custom-titlebar')).toHaveStyle({ paddingRight: '146px' })
   })
 
   it('keeps Windows window controls beside the expanded context segment', () => {
@@ -404,10 +393,10 @@ describe('CustomTitlebar', () => {
       />,
     )
 
-    expect(screen.getByTestId('titlebar-context')).toHaveStyle({ width: '458px' })
+    expect(screen.getByTestId('custom-titlebar')).toHaveStyle({ paddingRight: '146px' })
   })
 
-  it('hides the conversation identity when an expanded context leaves too little space', () => {
+  it('keeps the active session accessible at narrow widths', () => {
     renderTitlebar(
       <CustomTitlebar
         leftWidth={0}
@@ -430,11 +419,9 @@ describe('CustomTitlebar', () => {
       />,
     )
 
-    expect(screen.getByTestId('titlebar-context')).toHaveStyle({ width: '320px' })
-    expect(screen.getByTestId('titlebar-conversation')).not.toHaveClass('px-3')
-    expect(screen.queryByText('Comate')).not.toBeInTheDocument()
-    expect(screen.queryByText('Narrow session')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Collapse context panel' })).toBeVisible()
+    expect(screen.getByTestId('titlebar-context')).toBeVisible()
+    expect(screen.getByTestId('titlebar-conversation')).toHaveTextContent('Narrow session')
+    expect(screen.getByRole('button', { name: 'Collapse tools panel' })).toBeVisible()
   })
 
   it('keeps the conversation identity and spacing when enough width remains', () => {
@@ -460,8 +447,8 @@ describe('CustomTitlebar', () => {
       />,
     )
 
-    expect(screen.getByTestId('titlebar-conversation')).toHaveClass('px-3')
-    expect(screen.getByText('Comate')).toBeVisible()
+    expect(screen.getByTestId('titlebar-conversation')).toHaveClass('work-heading')
+    expect(screen.getByTestId('titlebar-conversation')).toHaveTextContent('Comate')
     expect(screen.getByText('Wide session')).toBeVisible()
   })
 })

@@ -10,9 +10,7 @@ import PromptInput from './PromptInput'
 import ApprovalSurface, { CHAT_ABOUT_THIS_MESSAGE } from './ApprovalSurface'
 import DetailDrawer from './DetailDrawer'
 import type { DrawerView } from './detail-drawer-view'
-import TaskPanel from './TaskPanel'
 import ChangedFilesPanel from './ChangedFilesPanel'
-import StatusBar from './StatusBar'
 import MessageSearchBar from './MessageSearchBar'
 import WorkflowFloatingPanel from './WorkflowFloatingPanel'
 
@@ -72,6 +70,7 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
   }>({ lastRefreshedAt: null, lastNewCount: 0, lastError: false })
   const [botUser, setBotUser] = useState<{ userId: string; lastSeenAt: string | null } | null>(null)
   const [isSearchBarOpen, setIsSearchBarOpen] = useState(false)
+  const panelRef = useRef<HTMLDivElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const historyLoadAttemptRef = useRef<string | null>(null)
 
@@ -104,7 +103,12 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
   }, [workspaceId, fetchSessions])
 
   useEffect(() => {
+    const handleMessageSearch = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === workspaceId) openSearch()
+    }
+    window.addEventListener('comate:message-search', handleMessageSearch)
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (panelRef.current?.closest('[inert], [aria-hidden=true]')) return
       const isFindShortcut =
         (event.key === 'f' || event.key === 'F') &&
         (event.metaKey || event.ctrlKey)
@@ -131,8 +135,11 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
     }
 
     window.addEventListener('keydown', handleKeyDown, true)
-    return () => window.removeEventListener('keydown', handleKeyDown, true)
-  }, [isSearchBarOpen, openSearch, closeSearch])
+    return () => {
+      window.removeEventListener('comate:message-search', handleMessageSearch)
+      window.removeEventListener('keydown', handleKeyDown, true)
+    }
+  }, [workspaceId, isSearchBarOpen, openSearch, closeSearch])
 
   useEffect(() => {
     // Close search and clear query when switching sessions
@@ -348,7 +355,7 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
   const handleCloseDrawerPanel = useCallback(() => setDrawerStack([]), [])
 
   return (
-    <div className="flex flex-col h-full bg-work">
+    <div ref={panelRef} className="flex flex-col h-full bg-work">
       {/* Main content row: chat area + optional detail panel */}
       <div className="flex flex-1 overflow-hidden">
         {/* Messages */}
@@ -385,7 +392,6 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
                   sessionId={sessionId}
                   workspaceId={workspaceId}
                   onOpenWorkflow={(runId: string) => handleOpenDrawerView({ kind: 'workflow', runId })}
-                  onOpenProcessRegion={(messageId: string, regionIndex: number) => handleOpenDrawerView({ kind: 'process', messageId, regionIndex })}
                   isVisible={sessionId === activeSessionId}
                   searchMatches={searchMatches}
                   currentMatch={currentMatch}
@@ -400,7 +406,6 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
                 sessionId={activeSessionId}
                 onOpenWorkflow={(runId: string) => handleOpenDrawerView({ kind: 'workflow', runId })}
               />
-              <TaskPanel sessionId={activeSessionId} />
               <ChangedFilesPanel sessionId={activeSessionId} />
             </div>
           )}
@@ -453,10 +458,7 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
             </div>
           )}
 
-          {/* Status Bar */}
-          {activeSessionId && (
-            <StatusBar sessionId={activeSessionId} workspaceId={workspaceId} />
-          )}
+
         </div>
 
         {/* Unified Detail Drawer */}

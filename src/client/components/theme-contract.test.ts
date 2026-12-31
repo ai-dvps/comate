@@ -16,8 +16,8 @@ describe('Comate theme contract', () => {
     expect(css.match(/--color-accent:/g)).toHaveLength(2)
     expect(css.match(/--color-agent:/g)).toHaveLength(2)
     expect(css.match(/--color-attention:/g)).toHaveLength(2)
-    expect(css).toContain('--color-accent: 221 83% 53%')
-    expect(css).toContain('--color-accent: 213 65% 62%')
+    expect(css).toContain('--color-accent: 166 76% 26%')
+    expect(css).toContain('--color-accent: 160 53% 63%')
   })
 
   it('exposes activity and attention as semantic Tailwind colors', async () => {
@@ -64,7 +64,7 @@ describe('Comate theme contract', () => {
     expect(app).not.toContain('from-orange-400 to-red-500')
   })
 
-  it('reserves blue for primary actions instead of ordinary shell controls', async () => {
+  it('uses the product mark and neutral icons on shell controls', async () => {
     const newChat = await source('src/client/components/NewChatPage.tsx')
     const backend = await source('src/client/components/BackendSelector.tsx')
     const provider = await source('src/client/components/ProviderSelector.tsx')
@@ -72,7 +72,7 @@ describe('Comate theme contract', () => {
     const commandCenter = await source('src/client/components/AgentCommandCenter.tsx')
     const titlebar = await source('src/client/components/CustomTitlebar.tsx')
 
-    expect(newChat).toContain('SquarePen className="h-5 w-5 text-text-secondary"')
+    expect(newChat).toContain('img src={logo}')
     expect(newChat).toContain('bg-accent px-4 text-sm font-medium text-accent-foreground')
     expect(backend).toContain('text-text-secondary hover:bg-surface-hover hover:text-text-primary')
     expect(provider).toContain('bg-surface-active text-text-secondary')
@@ -80,6 +80,6 @@ describe('Comate theme contract', () => {
     expect(commandCenter).toContain('WorkspaceFolderIcon')
     expect(commandCenter).toContain('flex-shrink-0 text-text-secondary')
     expect(commandCenter).toContain("icon: SquarePen, action: onNewChat")
-    expect(titlebar).toContain('SquarePen className="h-4 w-4 text-text-tertiary/70')
+    expect(titlebar).toContain('SquarePen aria-hidden="true"')
   })
 })

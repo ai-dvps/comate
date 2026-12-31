@@ -4,6 +4,7 @@ import { render, screen, waitFor, cleanup } from '@testing-library/react'
 import { page, userEvent } from '@vitest/browser/context'
 import { I18nextProvider } from 'react-i18next'
 import '../index.css'
+import '../workbench.css'
 import PromptInput from './PromptInput'
 import i18n from '../i18n'
 import type { SessionActivitySnapshot } from '../types/message'
@@ -82,6 +83,7 @@ vi.mock('../stores/chat-store', () => ({
 }))
 
 vi.mock('../stores/commands-store', () => ({
+  useCommandsStore: { getState: () => ({ clearCommandsForWorkspace: vi.fn() }) },
   useCommands: () => ({
     commands: [
       { name: 'commit', description: 'Commit changes', argumentHint: '<message>' },

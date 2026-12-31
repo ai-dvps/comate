@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { File, GitCompare, LoaderCircle, PanelRightClose, PanelRightOpen } from 'lucide-react'
+import { File, GitCompare, LoaderCircle, PanelLeftClose, PanelLeftOpen, Star } from 'lucide-react'
 import { useContextTabStore } from '../stores/context-tab-store'
 import { useWorkspaceStore } from '../stores/workspace-store'
 import { cn } from './ui/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
+import { useFileShortcuts } from '../hooks/use-file-shortcuts'
 import FileExplorer from './FileExplorer'
 import GitChangesPanel from './GitChangesPanel'
 import CodeMirrorFileViewer from './CodeMirrorFileViewer'
@@ -13,12 +14,13 @@ import BrowserPane from './browser/BrowserPane'
 import GitGraphPanel from './git-graph/GitGraphPanel'
 import { useGitRepositoryStore } from '../stores/git-repository-store'
 
-const DEFAULT_NAVIGATOR_WIDTH = 260
+const DEFAULT_NAVIGATOR_WIDTH = 244
 const MIN_NAVIGATOR_WIDTH = 180
 const MAX_NAVIGATOR_WIDTH = 420
 const PANEL_RESIZE_GUTTER = 4
 
 interface ContextWorkspaceProps {
+  stacked?: boolean
   width: number
   isCollapsed: boolean
   onWidthChange: (width: number) => void
@@ -28,6 +30,7 @@ interface ContextWorkspaceProps {
 
 export default function ContextWorkspace({
   width,
+  stacked = false,
   isCollapsed,
   onWidthChange,
   workspaceId,
@@ -37,18 +40,34 @@ export default function ContextWorkspace({
   const openTabs = useContextTabStore((state) => state.openTabs)
   const activeTabId = useContextTabStore((state) => state.activeTabId)
   const openWorkspaceIds = useWorkspaceStore((state) => state.openWorkspaceIds)
-  const activeTab = openTabs.find((tab) => tab.id === activeTabId) ?? null
+  const activeTab = openTabs.find((tab) => tab.id === activeTabId && tab.workspaceId === workspaceId) ?? null
   const gitCatalog = useGitRepositoryStore((state) => state.workspaces[workspaceId])
   const [navigatorWidth, setNavigatorWidth] = useState(DEFAULT_NAVIGATOR_WIDTH)
   const [navigatorCollapsedByTab, setNavigatorCollapsedByTab] = useState<Record<string, boolean>>({})
   const dragRef = useRef<{ move: (event: MouseEvent) => void; up: () => void } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
 
+  const filePath = activeTab?.type === 'file' ? activeTab.path : undefined
+  const shortcuts = useFileShortcuts(workspaceId, filePath)
+  const fileKey = 'files:' + workspaceId
+  const navigatorKey = activeTab?.type === 'file' ? fileKey : activeTab?.id
+  const visibleWidth = Math.min(navigatorWidth, Math.max(128, width * 0.46))
+
+  useEffect(() => {
+    const showTree = () => setNavigatorCollapsedByTab(current => ({ ...current, [fileKey]: false }))
+    window.addEventListener('comate:file-search', showTree)
+    window.addEventListener('comate:reveal-file', showTree)
+    return () => {
+      window.removeEventListener('comate:file-search', showTree)
+      window.removeEventListener('comate:reveal-file', showTree)
+    }
+  }, [fileKey])
+
   const hasNavigator = activeTab?.type === 'file' || activeTab?.type === 'changes'
-  const navigatorCollapsed = activeTab ? navigatorCollapsedByTab[activeTab.id] === true : false
+  const navigatorCollapsed = navigatorKey ? navigatorCollapsedByTab[navigatorKey] === true : false
   const showNavigator = hasNavigator && !navigatorCollapsed && !isCollapsed
   const showBrowser = activeTab?.type === 'browser'
-  const primaryWidth = Math.max(0, width - (showNavigator ? navigatorWidth : 0))
+  const primaryWidth = Math.max(0, width - (showNavigator ? visibleWidth : 0))
 
   const endDrag = useCallback(() => {
     if (!dragRef.current) return
@@ -82,10 +101,10 @@ export default function ContextWorkspace({
   const handleNavigatorResize = useCallback((event: React.MouseEvent) => {
     event.preventDefault()
     const startX = event.clientX
-    const startWidth = navigatorWidth
+    const startWidth = visibleWidth
     const move = (moveEvent: MouseEvent) => setNavigatorWidth(Math.max(
       MIN_NAVIGATOR_WIDTH,
-      Math.min(MAX_NAVIGATOR_WIDTH, startWidth + startX - moveEvent.clientX),
+      Math.min(MAX_NAVIGATOR_WIDTH, startWidth + moveEvent.clientX - startX),
     ))
     const up = () => endDrag()
     setIsDragging(true)
@@ -94,19 +113,16 @@ export default function ContextWorkspace({
     document.body.style.cursor = 'col-resize'
     document.addEventListener('mousemove', move)
     document.addEventListener('mouseup', up)
-  }, [endDrag, navigatorWidth])
+  }, [endDrag, visibleWidth])
 
   const toggleNavigator = () => {
-    if (!activeTab) return
+    if (!navigatorKey) return
     setNavigatorCollapsedByTab((current) => ({
       ...current,
-      [activeTab.id]: !current[activeTab.id],
+      [navigatorKey]: !current[navigatorKey],
     }))
   }
 
-  // The viewer header only exists when a concrete file/diff is open; without it
-  // the toggle falls back to the tree header (expanded) or a floating button (collapsed).
-  const viewerHasHeader = hasNavigator && Boolean(activeTab?.path)
   const navigatorToggle = hasNavigator ? (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -114,14 +130,17 @@ export default function ContextWorkspace({
           type="button"
           onClick={toggleNavigator}
           data-testid="navigator-toggle"
-          className="flex h-7 w-7 items-center justify-center rounded text-text-tertiary hover:bg-surface-hover hover:text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          aria-expanded={!navigatorCollapsed}
+          aria-controls="file-navigator"
+          className="desk-btn tree-toggle"
           aria-label={navigatorCollapsed ? t('shell.expandNavigator') : t('shell.collapseNavigator')}
         >
           {navigatorCollapsed ? (
-            <PanelRightOpen className="h-4 w-4" aria-hidden="true" />
+            <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
           ) : (
-            <PanelRightClose className="h-4 w-4" aria-hidden="true" />
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
           )}
+          <span>{activeTab?.type === 'file' ? t('shell.tree') : t('shell.changedFiles')}</span>
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom">
@@ -150,7 +169,14 @@ export default function ContextWorkspace({
         <CodeMirrorFileViewer
           tab={activeTab}
           workspacePath={workspacePath}
-          headerActions={navigatorToggle}
+          headerActions={
+            <button className="desk-icon" aria-pressed={shortcuts.favorites.includes(activeTab.path)}
+              title={t(shortcuts.favorites.includes(activeTab.path) ? 'shell.unstar' : 'shell.star')}
+              aria-label={t(shortcuts.favorites.includes(activeTab.path) ? 'shell.unstar' : 'shell.star')}
+              onClick={() => shortcuts.toggleFavorite(activeTab.path)}>
+              <Star className={shortcuts.favorites.includes(activeTab.path) ? 'fill-warning text-warning' : ''} />
+            </button>
+          }
         />
       ) : (
         <div className="flex h-full flex-col items-center justify-center gap-2 text-text-tertiary">
@@ -174,7 +200,6 @@ export default function ContextWorkspace({
           tab={diffTab}
           workspacePath={workspacePath}
           width={primaryWidth}
-          headerActions={navigatorToggle}
         />
       )
     }
@@ -253,16 +278,19 @@ export default function ContextWorkspace({
       id="context-workspace-region"
       data-testid="context-workspace"
       className={cn(
-        'relative flex h-full flex-shrink-0 flex-col overflow-hidden bg-work',
+        'tool-workspace relative flex h-full flex-shrink-0 flex-col overflow-hidden bg-work',
+        stacked && 'stacked-tools',
         'transition-[width] duration-200 ease-out motion-reduce:transition-none',
         !isCollapsed && 'border-l border-border',
         isDragging && 'transition-none',
       )}
-      style={{ width: isCollapsed ? 0 : width }}
+      style={stacked ? { height: isCollapsed ? 0 : '51%' } : { width: isCollapsed ? 0 : width }}
+      {...(isCollapsed ? { inert: '' } : {})}
       aria-hidden={isCollapsed}
     >
-      <div className={cn('relative flex min-h-0 flex-1', isCollapsed && 'invisible')}>
-        <div data-testid="context-primary" className="relative min-w-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 flex-1">
+        {navigatorToggle}
+        <div data-testid="context-primary" className={cn('tool-primary relative min-w-0 flex-1 overflow-hidden', hasNavigator && navigatorCollapsed && 'tree-hidden')}>
           {!showBrowser ? renderPrimary() : null}
           {openWorkspaceIds.map((openWorkspaceId) => (
             <div
@@ -283,52 +311,37 @@ export default function ContextWorkspace({
             </div>
           ))}
 
-          {hasNavigator && navigatorCollapsed && !viewerHasHeader ? (
-            <div className="absolute right-2 top-2 z-10">{navigatorToggle}</div>
-          ) : null}
         </div>
 
         <div
+          id="file-navigator"
           data-testid={showNavigator ? 'context-navigator' : undefined}
           aria-hidden={!showNavigator}
-          className={cn(
-            'relative flex h-full flex-shrink-0 flex-col overflow-hidden border-l border-border/70 bg-chrome',
-            'transition-[width,border-width,visibility] duration-200 ease-out motion-reduce:transition-none',
-            isDragging && 'transition-none',
-            !showNavigator && 'invisible pointer-events-none border-l-0',
-          )}
-          style={{ width: showNavigator ? navigatorWidth : 0 }}
+          {...(!showNavigator ? { inert: '' } : {})}
+          className={cn('file-navigator relative order-first flex h-full shrink-0 flex-col overflow-hidden bg-chrome', isDragging && 'transition-none')}
+          style={{ width: showNavigator ? visibleWidth : 0 }}
         >
-          <div className="flex h-9 flex-shrink-0 items-center border-b border-border/70 px-2">
-            <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-text-secondary">
-              {activeTab?.type === 'changes' ? t('shell.changedFiles') : t('shell.files')}
-            </span>
-            {viewerHasHeader ? null : navigatorToggle}
-          </div>
-          <div className="min-h-0 flex-1 overflow-hidden">
-            {!isCollapsed && showNavigator && activeTab?.type === 'file' ? (
-              <div className="h-full">
-                <FileExplorer selectedPath={activeTab.path} onFilePreview={previewFile} onFileClick={openFile} />
-              </div>
-            ) : null}
-            {!isCollapsed && showNavigator && activeTab?.type === 'changes' ? (
-              <div className="h-full">
-                <GitChangesPanel />
-              </div>
-            ) : null}
+          <div className="flex min-h-0 flex-1 flex-col" style={{ width: visibleWidth }}>
+            {activeTab?.type === 'file' && (
+              <FileExplorer key={workspaceId} workspaceId={workspaceId} selectedPath={activeTab.path} shortcuts={shortcuts}
+                onFilePreview={previewFile} onFileClick={openFile} />
+            )}
+            {!isCollapsed && activeTab?.type === 'changes' && (
+              <div className="h-full pt-11"><GitChangesPanel /></div>
+            )}
           </div>
           {showNavigator ? (
             <div
               role="separator"
               aria-label={t('shell.resizeNavigator')}
-              className="absolute bottom-0 left-0 top-0 z-10 w-1 cursor-col-resize hover:bg-accent/50"
+              className="absolute bottom-0 right-0 top-0 z-10 w-1 cursor-col-resize hover:bg-accent/50"
               onMouseDown={handleNavigatorResize}
             />
           ) : null}
         </div>
       </div>
 
-      {!isCollapsed ? (
+      {!isCollapsed && !stacked ? (
         <div
           data-testid="context-workspace-resize-handle"
           role="separator"

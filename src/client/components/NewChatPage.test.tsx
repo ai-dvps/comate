@@ -157,7 +157,7 @@ describe('NewChatPage', () => {
     const promptInput = screen.getByTestId('prompt-input')
     expect(screen.getByTestId('new-chat-composer')).toContainElement(workspaceSelector)
     expect(screen.getByTestId('new-chat-composer')).toContainElement(promptInput)
-    expect(screen.getByTestId('new-chat-workspace-context')).toHaveClass('mx-4')
+    expect(screen.getByTestId('new-chat-workspace-context')).toHaveClass('flex', 'justify-between')
     expect(workspaceSelector.compareDocumentPosition(promptInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -208,7 +208,7 @@ describe('NewChatPage', () => {
     const { rerender } = renderPage()
 
     expect(screen.getByTestId('new-chat-page')).toHaveClass('w-full', 'flex-col', 'items-center')
-    expect(screen.getByTestId('new-chat-composer-dock')).toHaveClass('w-full', 'max-w-3xl', 'shrink-0')
+    expect(screen.getByTestId('new-chat-composer-dock')).toHaveClass('w-full', 'shrink-0')
 
     rerender(
       <I18nextProvider i18n={i18n}>

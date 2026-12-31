@@ -5,9 +5,9 @@
 @layer base {
   :root {
     /* Chrome: App header, sidebar, status bar */
-    --color-chrome: 220 20% 96%;
-    --color-chrome-hover: 218 22% 92%;
-    --color-chrome-active: 218 20% 88%;
+    --color-chrome: 240 14% 98%;
+    --color-chrome-hover: 210 9% 95%;
+    --color-chrome-active: 200 8% 93%;
 
     /* Work: main content area, message body, right panel, prompt input */
     --color-work: 0 0% 100%;
@@ -18,22 +18,22 @@
     --color-surface-hover: var(--color-chrome-hover);
     --color-surface-active: var(--color-chrome-active);
 
-    --color-border: 218 18% 86%;
-    --color-border-hover: 217 17% 78%;
-    --color-accent: 221 83% 53%;
-    --color-accent-hover: 224 76% 48%;
+    --color-border: 210 8% 90%;
+    --color-border-hover: 210 6% 81%;
+    --color-accent: 166 76% 26%;
+    --color-accent-hover: 165 79% 21%;
     --color-accent-foreground: 0 0% 100%;
-    --color-agent: 190 85% 29%;
-    --color-attention: 24 95% 38%;
-    --color-text-primary: 222 39% 11%;
-    --color-text-secondary: 217 19% 36%;
-    --color-text-tertiary: 215 16% 42%;
-    --color-msg-user: 218 28% 94%;
+    --color-agent: 166 76% 26%;
+    --color-attention: 26 94% 36%;
+    --color-text-primary: 214 11% 13%;
+    --color-text-secondary: 218 7% 42%;
+    --color-text-tertiary: 218 7% 48%;
+    --color-msg-user: 210 7% 96%;
     --color-msg-assistant: 0 0% 100%;
     --color-overlay: 0 0% 0%;
     --color-destructive: 0 70% 45%;
     --color-destructive-foreground: 0 0% 100%;
-    --color-success: 140 60% 35%;
+    --color-success: 163 72% 29%;
     --color-warning: 35 90% 45%;
     --color-shimmer-base: 0 0% 42%;
     --color-shimmer-highlight: 0 0% 100%;
@@ -65,33 +65,33 @@
   }
 
   .dark {
-    --color-chrome: 221 24% 13%;
-    --color-chrome-hover: 219 24% 17%;
-    --color-chrome-active: 218 23% 21%;
+    --color-chrome: 220 9% 13%;
+    --color-chrome-hover: 218 8% 18%;
+    --color-chrome-active: 215 9% 22%;
 
-    --color-work: 222 35% 7%;
+    --color-work: 220 9% 11%;
 
     --color-bg: var(--color-work);
     --color-surface: var(--color-chrome);
     --color-surface-hover: var(--color-chrome-hover);
     --color-surface-active: var(--color-chrome-active);
 
-    --color-border: 217 22% 22%;
-    --color-border-hover: 215 20% 29%;
-    --color-accent: 213 65% 62%;
-    --color-accent-hover: 213 70% 69%;
+    --color-border: 220 7% 22%;
+    --color-border-hover: 220 6% 31%;
+    --color-accent: 160 53% 63%;
+    --color-accent-hover: 160 58% 72%;
     --color-accent-foreground: 222 47% 11%;
-    --color-agent: 190 82% 64%;
-    --color-attention: 25 96% 59%;
-    --color-text-primary: 210 40% 96%;
-    --color-text-secondary: 215 20% 72%;
-    --color-text-tertiary: 215 16% 60%;
-    --color-msg-user: 219 29% 15%;
-    --color-msg-assistant: 222 35% 7%;
+    --color-agent: 160 53% 63%;
+    --color-attention: 34 97% 67%;
+    --color-text-primary: 210 8% 94%;
+    --color-text-secondary: 219 8% 73%;
+    --color-text-tertiary: 218 8% 62%;
+    --color-msg-user: 220 7% 16%;
+    --color-msg-assistant: 220 9% 11%;
     --color-overlay: 0 0% 0%;
     --color-destructive: 0 70% 50%;
     --color-destructive-foreground: 0 0% 100%;
-    --color-success: 140 60% 45%;
+    --color-success: 160 54% 60%;
     --color-warning: 35 90% 50%;
     --color-shimmer-base: 0 0% 62%;
     --color-shimmer-highlight: 0 0% 7%;

@@ -1,3 +1,4 @@
+import { promptInsertion, type PromptInsertion } from '../lib/prompt-insertion'
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -583,6 +584,9 @@ export default function PromptInput(props: PromptInputProps) {
       const el = editableRef.current
       const selection = window.getSelection()
       if (!el || !selection?.anchorNode || !selection.focusNode) return
+      if (document.activeElement === el && el.contains(selection.focusNode)) {
+        caretBeforeBlurRef.current = getCaretOffset(el)
+      }
       const insideChip = (node: Node) => {
         const element =
           node.nodeType === Node.ELEMENT_NODE
@@ -955,7 +959,7 @@ export default function PromptInput(props: PromptInputProps) {
     if (!el || isComposingRef.current) return
     const value = extractPlainText(el)
     const caret = getCaretOffset(el)
-    caretBeforeBlurRef.current = caret
+    if (el.contains(window.getSelection()?.anchorNode ?? null)) caretBeforeBlurRef.current = caret
     if (value !== input) {
       handleInputChange(value, caret)
     }
@@ -1364,6 +1368,35 @@ export default function PromptInput(props: PromptInputProps) {
     el.focus()
   }
 
+  useEffect(() => { caretBeforeBlurRef.current = null }, [sessionId])
+
+  // Read the current draft, chip positions and undo stack at dispatch time.
+  useEffect(() => {
+    const el = editableRef.current
+    if (!el) return
+    const insert = (event: Event) => {
+      if (!el.isContentEditable || isComposingRef.current) return
+      // Selecting text in the viewer can move the DOM selection without blurring the editor.
+      const hasCaret = document.activeElement === el && el.contains(window.getSelection()?.focusNode ?? null)
+      const caret = hasCaret ? getCaretOffset(el) : caretBeforeBlurRef.current ?? input.length
+      const start = Math.min(caret, input.length)
+      const { text, file } = promptInsertion(input, start, (event as CustomEvent<PromptInsertion>).detail)
+      flushUndoGroup()
+      pushUndoState(input, start)
+      el.focus()
+      replaceText(el, text, start, start)
+      handleInputChange(extractPlainText(el), start + text.length, {
+        commitSource: file ? 'explorer' : 'paste',
+        immediateCandidates: file ? [file] : undefined,
+      })
+      caretBeforeBlurRef.current = start + text.length
+      setFilePickerOpen(false)
+      setFileTriggerStart(null)
+    }
+    el.addEventListener('comate:insert-prompt', insert)
+    return () => el.removeEventListener('comate:insert-prompt', insert)
+  })
+
   const handleFileSelect = (selectedPath: string) => {
     const el = editableRef.current
     if (!el) return
@@ -1550,7 +1583,7 @@ export default function PromptInput(props: PromptInputProps) {
 
   return (
     <div
-      className={`max-w-3xl mx-auto ${
+      className={`composer-wrap max-w-3xl mx-auto ${
         isBotSession ? 'px-4 py-2' : isNewChat ? 'py-0' : 'px-4 py-4'
       }`}
     >
@@ -1648,8 +1681,8 @@ export default function PromptInput(props: PromptInputProps) {
           ref={setInputCard}
           data-testid="input-card"
           className={isNewChat
-            ? 'relative bg-work'
-            : 'relative rounded-xl border border-border bg-work shadow-[0_-8px_24px_-8px_rgba(0,0,0,0.12)] transition-colors focus-within:border-border-hover'}
+            ? 'prompt-card relative rounded-2xl bg-work'
+            : 'prompt-card relative rounded-xl border border-border bg-work shadow-[0_-8px_24px_-8px_rgba(0,0,0,0.12)] transition-colors focus-within:border-border-hover'}
         >
           <>
             <input
@@ -1679,7 +1712,7 @@ export default function PromptInput(props: PromptInputProps) {
               className={`grid transition-[grid-template-rows] duration-300 ease-out ${isComposerLocked ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}
             >
               <div className="overflow-hidden min-h-0">
-                <div className="relative">
+                <div className="prompt-entry relative">
                   {placeholderVisible && (
                     <div
                       aria-hidden
@@ -1694,6 +1727,7 @@ export default function PromptInput(props: PromptInputProps) {
                     aria-multiline="true"
                     aria-placeholder={placeholder}
                     aria-disabled={!editableEnabled}
+                    data-prompt-workspace={workspaceId}
                     contentEditable={editableEnabled ? 'true' : 'false'}
                     tabIndex={editableEnabled ? 0 : -1}
                     onInput={handleInput}
@@ -1709,7 +1743,7 @@ export default function PromptInput(props: PromptInputProps) {
                     onDrop={handleDrop}
                     onBeforeInput={handleBeforeInput}
                     className={`prompt-input-editor relative z-10 w-full bg-transparent border-0 px-4 py-3 text-text-primary focus:outline-none focus:ring-0 overflow-y-auto overflow-x-hidden whitespace-pre-wrap break-words ${!editableEnabled ? 'opacity-50' : ''}`}
-                    style={{ minHeight: '44px', maxHeight: `${maxHeight}px` }}
+                    style={{ minHeight: isNewChat ? '96px' : '49px', maxHeight: `${maxHeight}px` }}
                   />
                   <PromptGhostText
                     input={input}
@@ -1737,7 +1771,7 @@ export default function PromptInput(props: PromptInputProps) {
                 </div>
               </div>
             </div>
-            <div data-testid="prompt-input-toolbar" className="flex items-center px-2 pb-2 pt-1 gap-1">
+            <div data-testid="prompt-input-toolbar" data-compact={contentWidth !== undefined && contentWidth < 585} className="prompt-toolbar flex items-center px-2 pb-2 pt-1 gap-1">
               <div className="flex min-w-0 items-center gap-1 overflow-hidden">
                 <button
                   type="button"

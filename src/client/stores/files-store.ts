@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { create } from 'zustand';
 import i18next from 'i18next';
 
@@ -20,7 +20,7 @@ interface FilesState {
   errorByWorkspace: Record<string, string | undefined>;
   truncatedByWorkspace: Record<string, boolean>;
 
-  search: (workspaceId: string, query: string, limit?: number) => void;
+  search: (workspaceId: string, query: string, limit?: number, key?: string) => void;
   clearFilesForWorkspace: (workspaceId: string) => void;
 }
 
@@ -55,17 +55,13 @@ async function runSearch(
   workspaceId: string,
   query: string,
   limit: number = DEFAULT_LIMIT,
+  key: string = workspaceId,
 ): Promise<void> {
-  const ws = getWorkspaceState(workspaceId);
+  const ws = getWorkspaceState(key);
   ws.abortController?.abort();
   const controller = new AbortController();
   ws.abortController = controller;
   ws.latestQuery = query;
-
-  set((state) => ({
-    loadingByWorkspace: { ...state.loadingByWorkspace, [workspaceId]: true },
-    errorByWorkspace: { ...state.errorByWorkspace, [workspaceId]: undefined },
-  }));
 
   try {
     const url = `${API_BASE}/workspaces/${workspaceId}/files/search?q=${encodeURIComponent(query)}&limit=${limit}`;
@@ -75,22 +71,22 @@ async function runSearch(
       throw new Error(body.error || `HTTP ${res.status}`);
     }
     const data = (await res.json()) as SearchResponse;
-    if (ws.latestQuery !== query) return;
+    if (controller.signal.aborted || ws.latestQuery !== query) return;
     const results = Array.isArray(data.results) ? data.results : [];
     set((state) => ({
-      resultsByWorkspace: { ...state.resultsByWorkspace, [workspaceId]: results },
-      truncatedByWorkspace: { ...state.truncatedByWorkspace, [workspaceId]: Boolean(data.truncated) },
-      loadingByWorkspace: { ...state.loadingByWorkspace, [workspaceId]: false },
+      resultsByWorkspace: { ...state.resultsByWorkspace, [key]: results },
+      truncatedByWorkspace: { ...state.truncatedByWorkspace, [key]: Boolean(data.truncated) },
+      loadingByWorkspace: { ...state.loadingByWorkspace, [key]: false },
     }));
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') return;
     if (err instanceof Error && err.name === 'AbortError') return;
-    if (ws.latestQuery !== query) return;
+    if (controller.signal.aborted || ws.latestQuery !== query) return;
     const message =
       err instanceof Error ? err.message : i18next.t('common:failedToSearchFiles', 'Failed to search files');
     set((state) => ({
-      errorByWorkspace: { ...state.errorByWorkspace, [workspaceId]: message },
-      loadingByWorkspace: { ...state.loadingByWorkspace, [workspaceId]: false },
+      errorByWorkspace: { ...state.errorByWorkspace, [key]: message },
+      loadingByWorkspace: { ...state.loadingByWorkspace, [key]: false },
     }));
   }
 }
@@ -101,15 +97,22 @@ export const useFilesStore = create<FilesState>((set) => ({
   errorByWorkspace: {},
   truncatedByWorkspace: {},
 
-  search: (workspaceId: string, query: string, limit?: number) => {
+  search: (workspaceId: string, query: string, limit?: number, key = workspaceId) => {
     if (!workspaceId) return;
 
-    const ws = getWorkspaceState(workspaceId);
+    const ws = getWorkspaceState(key);
     if (ws.debounceTimer) clearTimeout(ws.debounceTimer);
+    ws.abortController?.abort();
+    set(state => ({
+      loadingByWorkspace: { ...state.loadingByWorkspace, [key]: true },
+      resultsByWorkspace: { ...state.resultsByWorkspace, [key]: undefined },
+      errorByWorkspace: { ...state.errorByWorkspace, [key]: undefined },
+      truncatedByWorkspace: { ...state.truncatedByWorkspace, [key]: false },
+    }));
 
     ws.debounceTimer = setTimeout(() => {
       ws.debounceTimer = undefined;
-      void runSearch(set, workspaceId, query, limit);
+      void runSearch(set, workspaceId, query, limit, key);
     }, DEBOUNCE_MS);
   },
 
@@ -149,26 +152,29 @@ export interface UseFilesResult {
   clear: () => void;
 }
 
-export function useFiles(workspaceId: string): UseFilesResult {
-  const results = useFilesStore((s) => s.resultsByWorkspace[workspaceId]);
+// The explorer and @ completion can be active in the same workspace at once.
+export function useFiles(workspaceId: string, scope?: 'tree'): UseFilesResult {
+  const key = scope ? `tree:${workspaceId}` : workspaceId;
+  const results = useFilesStore((s) => s.resultsByWorkspace[key]);
   const loading = useFilesStore((s) =>
-    Boolean(s.loadingByWorkspace[workspaceId]),
+    Boolean(s.loadingByWorkspace[key]),
   );
-  const error = useFilesStore((s) => s.errorByWorkspace[workspaceId]);
+  const error = useFilesStore((s) => s.errorByWorkspace[key]);
   const truncated = useFilesStore((s) =>
-    Boolean(s.truncatedByWorkspace[workspaceId]),
+    Boolean(s.truncatedByWorkspace[key]),
   );
   const searchFiles = useFilesStore((s) => s.search);
   const clearFiles = useFilesStore((s) => s.clearFilesForWorkspace);
 
   const search = useCallback(
-    (query: string, limit?: number) => searchFiles(workspaceId, query, limit),
-    [searchFiles, workspaceId],
+    (query: string, limit?: number) => searchFiles(workspaceId, query, limit, key),
+    [searchFiles, workspaceId, key],
   );
   const clear = useCallback(
-    () => clearFiles(workspaceId),
-    [clearFiles, workspaceId],
+    () => clearFiles(key),
+    [clearFiles, key],
   );
+  useEffect(() => scope ? clear : undefined, [clear, scope]);
 
   return {
     results: results ?? [],

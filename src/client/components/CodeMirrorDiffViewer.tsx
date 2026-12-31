@@ -130,7 +130,7 @@ export default function CodeMirrorDiffViewer({
     <div className="flex flex-col h-full">
       <div
         data-testid="diff-viewer-header"
-        className="flex items-center justify-between px-4 py-1.5 border-b border-border/50 flex-shrink-0"
+        className="diff-viewer-header flex items-center justify-between px-4 py-1.5 border-b border-border/50 flex-shrink-0"
       >
         <div className="flex items-center gap-2 min-w-0">
           <svg

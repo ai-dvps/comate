@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Coins, Gauge } from 'lucide-react'
 import { useChatStore, type ContextUsage } from '../stores/chat-store'
-import { Popover, PopoverTrigger, PopoverContent } from './ui/popover'
+import { Popover, PopoverTrigger, PopoverContent, Portal } from '@radix-ui/react-popover'
 import { formatTokenCount } from '../utils/token-format'
 
 interface SessionTokenUsageProps {
   sessionId: string
+  workspaceId?: string
 }
 
 /** Segment palette for the category bar (stable per index). */
@@ -218,12 +219,15 @@ function ContextUsageCard({ usage, supportsFullDiagnostic }: { usage: ContextUsa
 
 export default function SessionTokenUsage({
   sessionId,
+  workspaceId,
 }: SessionTokenUsageProps) {
   const { t } = useTranslation('chat')
   const [open, setOpen] = useState(false)
   const cumulative = useChatStore((s) => s.sessionUsage[sessionId])
   const contextUsage = useChatStore((s) => s.contextUsage[sessionId])
-  const backend = useChatStore((state) => Object.values(state.sessions).flat().find(session => session.id === sessionId)?.backend ?? 'claude')
+  const backend = useChatStore((state) => (workspaceId
+    ? state.sessions[workspaceId]
+    : Object.values(state.sessions).flat())?.find(session => session.id === sessionId)?.backend ?? 'claude')
   const cumulativeTotal = cumulative?.cumulativeTotal ?? (cumulative
     ? cumulative.cumulativeInput + cumulative.cumulativeOutput +
       cumulative.cumulativeCacheRead + cumulative.cumulativeCacheWrite
@@ -238,11 +242,38 @@ export default function SessionTokenUsage({
 
   return (
     <div className="status-bar-session-usage flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] text-text-tertiary">
-      <span className="flex items-center gap-1" title={sessionLabel} aria-label={sessionLabel}>
+      <Popover key={sessionId}>
+        <PopoverTrigger type="button" className="flex items-center gap-1 rounded-md p-1 enabled:hover:bg-surface-hover" disabled={!cumulative}
+          title={sessionLabel} aria-label={sessionLabel}>
         <Coins className="status-bar-compact-icon hidden size-3" aria-hidden="true" />
         <span className="status-bar-label">{t('tokenUsage.session')}: </span>
         <span className="tabular-nums" aria-hidden="true">{cumulativeValue}</span>
-      </span>
+        </PopoverTrigger>
+        {cumulative && (
+          <Portal>
+            <PopoverContent className="float-panel w-64" side="top" align="end" sideOffset={8} aria-label={sessionLabel}>
+              <div className="flex items-center justify-between border-b border-border p-2 font-semibold">
+                <span>{t('common:shell.sessionUsage')}</span>
+                <span className="tabular-nums">{cumulativeValue}</span>
+              </div>
+              <dl className="space-y-2 p-2">
+                {([
+                  ['input', cumulative.cumulativeInput],
+                  ['output', cumulative.cumulativeOutput],
+                  ['cacheRead', cumulative.cumulativeCacheRead],
+                  ['cacheWrite', cumulative.cumulativeCacheWrite],
+                  ['thinking', cumulative.cumulativeThinkingTokens],
+                ] as const).map(([key, tokens]) => tokens !== undefined && (
+                  <div className="flex justify-between" key={key}>
+                    <dt className="text-text-secondary">{t(`tokenUsage.${key}`)}</dt>
+                    <dd className="tabular-nums">{formatTokens(tokens)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </PopoverContent>
+          </Portal>
+        )}
+      </Popover>
       <span className="status-bar-separator" aria-hidden="true">·</span>
       {contextUsage ? (
         <Popover open={open} onOpenChange={setOpen}>
@@ -256,10 +287,10 @@ export default function SessionTokenUsage({
               <span className="tabular-nums" aria-hidden="true">{contextUsage.percentage}%</span>
             </button>
           </PopoverTrigger>
-          <PopoverContent side="top" align="end" sideOffset={6}
+          <Portal><PopoverContent side="top" align="end" sideOffset={6}
             className="z-50 rounded-lg border border-border bg-surface-active p-3 shadow-lg">
             <ContextUsageCard usage={contextUsage} supportsFullDiagnostic={backend === 'claude'} />
-          </PopoverContent>
+          </PopoverContent></Portal>
         </Popover>
       ) : (
         <span

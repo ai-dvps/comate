@@ -14,10 +14,10 @@ beforeEach(() => {
 })
 
 describe('getInitialSettings', () => {
-  it('defaults chat and UI font sizes to their previous pixel equivalents', () => {
+  it('defaults chat and UI font sizes to the workbench sizes', () => {
     const settings = getInitialSettings()
-    expect(settings.chatFontSize).toBe(12)
-    expect(settings.uiFontSize).toBe(14)
+    expect(settings.chatFontSize).toBe(14)
+    expect(settings.uiFontSize).toBe(13)
   })
 
   it('migrates stored font-size presets to pixel values', () => {
@@ -35,7 +35,7 @@ describe('getInitialSettings', () => {
     const settings = getInitialSettings()
 
     expect(settings.chatFontSize).toBe(18)
-    expect(settings.uiFontSize).toBe(14)
+    expect(settings.uiFontSize).toBe(13)
   })
 
   it('defaults notificationSoundsVolume to 100 when nothing is stored', () => {
@@ -141,6 +141,16 @@ describe('useAppSettings', () => {
     expect(first.result.current.outputStyle).toBe('learning')
     expect(second.result.current.outputStyle).toBe('learning')
     expect(JSON.parse(storage.get('app-settings')!).outputStyle).toBe('learning')
+  })
+
+  it('shares and persists reduced motion without changing the selected display mode', () => {
+    const first = renderHook(() => useAppSettings())
+    const other = renderHook(() => useAppSettings())
+    const mode = first.result.current.displayMode
+    act(() => first.result.current.setReduceMotion(true))
+    expect(other.result.current.reduceMotion).toBe(true)
+    expect(getInitialSettings().reduceMotion).toBe(true)
+    expect(other.result.current.displayMode).toBe(mode)
   })
 
   it('updates the global permission mode for every hook consumer and persists it', () => {

@@ -28,7 +28,9 @@ export function useTheme() {
   const [{ theme, isFollowingSystem }, setState] = useState(getInitialTheme)
 
   const applyTheme = useCallback((newTheme: Theme, followingSystem: boolean) => {
-    setState({ theme: newTheme, isFollowingSystem: followingSystem })
+    window.dispatchEvent(new CustomEvent('comate:theme', {
+      detail: { theme: newTheme, isFollowingSystem: followingSystem },
+    }))
     const root = document.documentElement
     if (newTheme === 'dark') {
       root.classList.add('dark')
@@ -64,6 +66,12 @@ export function useTheme() {
     }
     applyTheme(getSystemTheme(), true)
   }, [applyTheme])
+
+  useEffect(() => {
+    const update = (e: Event) => setState((e as CustomEvent<ReturnType<typeof getInitialTheme>>).detail)
+    window.addEventListener('comate:theme', update)
+    return () => window.removeEventListener('comate:theme', update)
+  }, [])
 
   // Initial sync: the FOUC script in index.html sets the dark class before
   // React mounts, but applyTheme above doesn't run for the initial theme, so

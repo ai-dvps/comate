@@ -69,7 +69,10 @@ describe('SessionTokenUsage', () => {
       cumulativeCacheWrite: 0,
     }
     renderWithI18n(<SessionTokenUsage sessionId="s1" />)
-    expect(screen.getByLabelText(/Session: 11k/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Session: 11k/i }))
+    expect(screen.getByRole('dialog', { name: /Session: 11k/i })).not.toHaveAttribute('aria-modal', 'true')
+    expect(screen.getByText('Input')).toBeInTheDocument()
+    expect(screen.getByText('Output')).toBeInTheDocument()
     expect(screen.getByLabelText(/Context: —/i)).toBeInTheDocument()
   })
 

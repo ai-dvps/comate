@@ -9,13 +9,14 @@
 
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Activity, BarChart3, Clock, Cpu, Layers, MessageCircle, Server, Wrench } from 'lucide-react'
+import { Activity, BarChart3, Clock, Cpu, TrendingUp, Layers, MessageCircle, Server, Wrench } from 'lucide-react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip.js'
 import { cn } from '../ui/utils.js'
 import {
   ActivityHeatmap,
   CostBreakdownCard,
+  DailyTrendChart,
   MetricCard,
   ProviderDistributionChart,
   SectionCard,
@@ -67,6 +68,12 @@ export const GlobalStatsView: React.FC<GlobalStatsViewProps> = ({ summary }) => 
       </div>
 
       {/* Cost + coverage (R11) */}
+      {summary.dailyStats.length > 0 && (
+        <SectionCard title={t('recentActivityTrend')} icon={TrendingUp} colorVariant="blue">
+          <DailyTrendChart dailyData={summary.dailyStats} />
+        </SectionCard>
+      )}
+
       <CostBreakdownCard
         estimatedCostUsd={summary.estimatedCostUsd}
         costCoveragePercent={summary.costCoveragePercent}

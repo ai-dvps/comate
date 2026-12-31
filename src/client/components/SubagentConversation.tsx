@@ -92,7 +92,7 @@ function SubagentConversation({ item, sessionId, expansion }: Props) {
   const failed = item.status === 'error'
   const output = isAsyncPlaceholder(result) ? undefined : result?.output.trim()
   const moreKey = item.key + ':all'
-  const showAll = !!details.get(moreKey)
+  const showAll = details.get(moreKey) ?? expansion.showAll
   const promptKey = item.key + ':prompt'
   const toggle = (key: string, open: boolean) => setStepOpen(key, open, item.key)
 

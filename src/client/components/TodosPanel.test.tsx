@@ -193,7 +193,7 @@ describe('TodosPanel — header restructure and rail removal (U1)', () => {
     useGithubStore.setState({ connection: null });
   });
 
-  it('renders four view segments with counts and switching updates the list', async () => {
+  it('renders five view segments with counts and switching updates the list', async () => {
     const todos = [
       makeTodo({ id: 'a', text: 'Alpha' }),
       makeTodo({ id: 'b', text: 'Beta', dueDate: new Date(Date.now() + 86400000).toISOString() }),
@@ -205,7 +205,8 @@ describe('TodosPanel — header restructure and rail removal (U1)', () => {
     await waitFor(() => expect(within(todoList()).getByText('Alpha')).toBeInTheDocument());
 
     const tabs = within(screen.getByRole('tablist', { name: 'Views' })).getAllByRole('tab');
-    expect(tabs).toHaveLength(4);
+    expect(tabs).toHaveLength(5);
+    expect(tabs[4]).toHaveTextContent('Scheduled');
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(tabs[0]).toHaveTextContent('Inbox');
     expect(tabs[0]).toHaveTextContent('1');

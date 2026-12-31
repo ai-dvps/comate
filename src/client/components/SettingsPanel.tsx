@@ -1,3 +1,5 @@
+import ManagementNavigation from './ManagementNavigation'
+import { Settings, Palette, Folder, Server, Plug, MessagesSquare } from 'lucide-react'
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -697,6 +699,7 @@ export default function SettingsPanel({
     { id: 'bots', label: t('tabs.bots') },
   ]
 
+  const tabIcons = { general: Settings, appearance: Palette, workspace: Folder, backend: Bot, providers: Server, mcp: Plug, bots: MessagesSquare }
   const isWorkspaceTab = activeTab === 'workspace'
 
   return (
@@ -708,12 +711,16 @@ export default function SettingsPanel({
       presentation={presentation}
     >
       {/* Card */}
-      <div className="relative w-full h-full flex flex-col overflow-hidden">
+      <div className="settings-page relative w-full h-full flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 h-14 flex-shrink-0 border-b border-border/50 bg-surface">
-            <h2 className="text-sm font-medium text-text-primary">{t('settings')}</h2>
+        <div className="page-head">
+            <div>
+              <div className="page-label">{t('settings')}</div>
+              <h2>{tabs.find(tab => tab.id === activeTab)?.label}</h2>
+            </div>
             <button
               onClick={handleClose}
+              title={t('common:shell.back')} aria-label={t('common:shell.back')}
               className="p-1.5 rounded-md text-text-tertiary hover:text-text-secondary hover:bg-surface-hover transition-colors"
             >
               <X className="w-4 h-4" />
@@ -721,10 +728,13 @@ export default function SettingsPanel({
           </div>
 
           {/* Tabs */}
-          <div className="flex overflow-x-auto border-b border-border/50 flex-shrink-0 px-6 bg-surface">
-            {tabs.map((tab) => (
+          <ManagementNavigation title={t('settings')}>
+            {tabs.map((tab) => {
+              const Icon = tabIcons[tab.id]
+              return (
               <button
                 key={tab.id}
+                aria-pressed={tab.id === activeTab}
                 onClick={() => {
                   if (activeTab === 'mcp' && tab.id !== 'mcp' && mcpPageRef.current?.isDirty()) {
                     setPendingTab(tab.id); setPendingClose(false); setShowUnsavedDialog(true)
@@ -736,13 +746,13 @@ export default function SettingsPanel({
                     : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
-                {tab.label}
+                <Icon size={16} />{tab.label}
               </button>
-            ))}
-          </div>
+            )})}
+          </ManagementNavigation>
 
           {/* Content */}
-          <div className="flex-1 overflow-y-auto min-h-0 bg-bg">
+          <div key={activeTab} className="settings-content page-enter flex-1 overflow-y-auto min-h-0 bg-bg">
             {activeTab === 'general' && (
               <GeneralTab
                 reopenLastWorkspace={appReopen}
@@ -977,32 +987,9 @@ export function GeneralTab({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="max-w-xl space-y-5">
-          <PathConfigSection />
-
-          <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1.5">
-              {t('general.archiveThresholdDays')}
-            </label>
-            <input
-              type="number"
-              min={1}
-              value={archiveThresholdDays}
-              onChange={(e) => onArchiveThresholdDaysChange(e.target.value)}
-              onBlur={() => onArchiveThresholdDaysCommit(archiveThresholdDays)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  onArchiveThresholdDaysCommit(archiveThresholdDays)
-                }
-              }}
-              className="w-full px-3 py-2 text-sm bg-surface border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
-            />
-            <p className="text-[10px] text-text-tertiary mt-1">
-              {t('general.archiveThresholdDaysHint')}
-            </p>
-          </div>
-
+      <div className="general-options flex-1 overflow-y-auto">
+        <h3>{t('common:shell.startup')}</h3>
+        <div className="general-group">
           <div className="flex items-center justify-between py-3 border-t border-border/50">
             <div>
               <label className="block text-xs font-medium text-text-secondary">
@@ -1013,6 +1000,8 @@ export function GeneralTab({
               </p>
             </div>
             <button
+              role="switch" aria-checked={reopenLastWorkspace}
+              aria-label={t('general.reopenLastWorkspace')} title={t('general.reopenLastWorkspace')}
               onClick={() => onReopenLastWorkspaceChange(!reopenLastWorkspace)}
               className={`relative w-9 h-5 rounded-full transition-colors ${
                 reopenLastWorkspace ? 'bg-accent' : 'bg-border'
@@ -1028,8 +1017,6 @@ export function GeneralTab({
 
           <LaunchAtLoginToggle />
 
-          <BrowserInsecureCertsToggle />
-          <TodoNightWindowSetting />
 
           <div className="flex items-center justify-between gap-6 py-3 border-t border-border/50">
             <div>
@@ -1069,6 +1056,8 @@ export function GeneralTab({
               </p>
             </div>
             <button
+              role="switch" aria-checked={useModifierToSubmit}
+              aria-label={t('general.useModifierToSubmit')} title={t('general.useModifierToSubmit')}
               onClick={() => onUseModifierToSubmitChange(!useModifierToSubmit)}
               className={`relative w-9 h-5 rounded-full transition-colors ${
                 useModifierToSubmit ? 'bg-accent' : 'bg-border'
@@ -1081,7 +1070,31 @@ export function GeneralTab({
               />
             </button>
           </div>
-
+          <div className="archive-row">
+            <label htmlFor="archive-days" className="block text-xs font-medium text-text-secondary mb-1.5">
+              {t('general.archiveThresholdDays')}
+            </label>
+            <input
+              id="archive-days"
+              type="number"
+              min={1}
+              value={archiveThresholdDays}
+              onChange={(e) => onArchiveThresholdDaysChange(e.target.value)}
+              onBlur={() => onArchiveThresholdDaysCommit(archiveThresholdDays)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  onArchiveThresholdDaysCommit(archiveThresholdDays)
+                }
+              }}
+              className="w-full px-3 py-2 text-sm bg-surface border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
+            />
+            <p className="text-[10px] text-text-tertiary mt-1">
+              {t('general.archiveThresholdDaysHint')}
+            </p>
+          </div>
+        </div>
+        <h3>{t('common:shell.notifications')}</h3>
+        <div className="general-group">
           <div className="flex items-center justify-between py-3 border-t border-border/50">
             <div>
               <label className="block text-xs font-medium text-text-secondary">
@@ -1092,6 +1105,8 @@ export function GeneralTab({
               </p>
             </div>
             <button
+              role="switch" aria-checked={notificationSounds}
+              aria-label={t('general.notificationSounds')} title={t('general.notificationSounds')}
               onClick={() => onNotificationSoundsChange(!notificationSounds)}
               className={`relative w-9 h-5 rounded-full transition-colors ${
                 notificationSounds ? 'bg-accent' : 'bg-border'
@@ -1127,7 +1142,14 @@ export function GeneralTab({
               {t('general.notificationSoundsVolumeHint')}
             </p>
           </div>
-
+        </div>
+        <h3>{t('common:shell.runtime')}</h3>
+        <div className="general-group">
+          <TodoNightWindowSetting />
+          <BrowserInsecureCertsToggle />
+          <PathConfigSection />
+        </div>
+        <div className="general-group">
           <div className="py-3 border-t border-border/50 space-y-3">
             <div className="flex items-center justify-between">
               <div>
@@ -1363,7 +1385,7 @@ function FontSizeInput({
 
 function AppearanceTab() {
   const { theme, isFollowingSystem, setTheme, resetToSystem } = useTheme()
-  const { language, setLanguage, chatFontSize, setChatFontSize, uiFontSize, setUiFontSize, displayMode, setDisplayMode } = useAppSettings()
+  const { reduceMotion, setReduceMotion, language, setLanguage, chatFontSize, setChatFontSize, uiFontSize, setUiFontSize, displayMode, setDisplayMode } = useAppSettings()
   const { t } = useTranslation('settings')
 
   const handleLanguageChange = (lang: string) => {
@@ -1381,92 +1403,61 @@ function AppearanceTab() {
       <div className="space-y-5">
         <div>
           <label className="block text-xs font-medium text-text-secondary mb-2">{t('appearance.theme')}</label>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setTheme('light')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                theme === 'light' && !isFollowingSystem
-                  ? 'bg-accent text-accent-foreground border-accent'
-                  : 'bg-surface text-text-secondary border-border hover:text-text-primary hover:bg-surface-hover'
-              }`}
-            >
-              <Sun className="w-3.5 h-3.5" />
-              {t('appearance.light')}
-            </button>
-            <button
-              onClick={() => setTheme('dark')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                theme === 'dark' && !isFollowingSystem
-                  ? 'bg-accent text-accent-foreground border-accent'
-                  : 'bg-surface text-text-secondary border-border hover:text-text-primary hover:bg-surface-hover'
-              }`}
-            >
-              <Moon className="w-3.5 h-3.5" />
-              {t('appearance.dark')}
-            </button>
-          </div>
-          <div className="mt-2 flex items-center gap-2">
-            <Monitor className="w-3 h-3 text-text-tertiary" />
-            <span className="text-[11px] text-text-tertiary">
-              {isFollowingSystem ? t('appearance.followingSystem') : t('appearance.manualSelection')}
-            </span>
-            {!isFollowingSystem && (
-              <button
-                onClick={resetToSystem}
-                className="text-[11px] text-accent hover:text-accent-hover underline underline-offset-2"
-              >
-                {t('appearance.resetToSystem')}
-              </button>
-            )}
+          <div className="theme-previews">
+            {(['light', 'dark', 'system'] as const).map(mode => {
+              const Icon = mode === 'system' ? Monitor : mode === 'light' ? Sun : Moon
+              return (
+                <button key={mode} data-theme={mode} aria-pressed={isFollowingSystem ? mode === 'system' : mode === theme}
+                  onClick={() => mode === 'system' ? resetToSystem() : setTheme(mode)}>
+                  <i aria-hidden="true" />
+                  <span><Icon size={14} />{t(mode === 'system' ? 'appearance.followingSystem' : `appearance.${mode}`)}</span>
+                </button>
+              )
+            })}
           </div>
         </div>
 
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-2">{t('appearance.language')}</label>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => handleLanguageChange('en')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                language === 'en'
-                  ? 'bg-accent text-accent-foreground border-accent'
-                  : 'bg-surface text-text-secondary border-border hover:text-text-primary hover:bg-surface-hover'
-              }`}
-            >
-              English
-            </button>
-            <button
-              onClick={() => handleLanguageChange('zh-CN')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                language === 'zh-CN'
-                  ? 'bg-accent text-accent-foreground border-accent'
-                  : 'bg-surface text-text-secondary border-border hover:text-text-primary hover:bg-surface-hover'
-              }`}
-            >
-              简体中文
-            </button>
+        <section>
+          <h3 className="mb-2 text-xs text-text-secondary">{t('common:shell.languageAndSize')}</h3>
+          <div className="appearance-rows">
+            <div>
+              <label htmlFor="interface-language">{t('appearance.language')}</label>
+              <select id="interface-language" value={language} onChange={event => handleLanguageChange(event.target.value)}>
+                <option value="en">English</option>
+                <option value="zh-CN">简体中文</option>
+              </select>
+            </div>
+            <FontSizeInput
+              id="ui-font-size"
+              label={t('appearance.uiFontSize')}
+              value={uiFontSize}
+              onChange={setUiFontSize}
+            />
+            <FontSizeInput
+              id="chat-font-size"
+              label={t('appearance.chatFontSize')}
+              value={chatFontSize}
+              onChange={setChatFontSize}
+            />
           </div>
-        </div>
+        </section>
 
-        <FontSizeInput
-          id="chat-font-size"
-          label={t('appearance.chatFontSize')}
-          value={chatFontSize}
-          onChange={setChatFontSize}
-        />
-
-        <FontSizeInput
-          id="ui-font-size"
-          label={t('appearance.uiFontSize')}
-          value={uiFontSize}
-          onChange={setUiFontSize}
-        />
-
-        <div>
-          <label className="block text-xs font-medium text-text-secondary mb-2">{t('appearance.displayMode')}</label>
+        <section>
+          <h3 className="mb-2 text-xs text-text-secondary">{t('common:shell.motion')}</h3>
+          <button type="button" role="switch" aria-checked={!!reduceMotion} className="motion-toggle"
+            onClick={() => setReduceMotion(!reduceMotion)}>
+            <span>{t('common:shell.reduce')}<small>{t('common:shell.reduceHint')}</small></span>
+            <i aria-hidden="true" />
+          </button>
+        </section>
+        <div className="appearance-rows">
+          <div>
+          <label>{t('appearance.displayMode')}</label>
           <div className="flex items-center gap-2">
             {displayModePresets.map((preset) => (
               <button
                 key={preset.value}
+                aria-pressed={displayMode === preset.value}
                 onClick={() => setDisplayMode(preset.value)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                   displayMode === preset.value
@@ -1477,6 +1468,7 @@ function AppearanceTab() {
                 {preset.label}
               </button>
             ))}
+          </div>
           </div>
         </div>
       </div>

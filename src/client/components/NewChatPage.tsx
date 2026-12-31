@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
-import { FolderPlus, SquarePen } from 'lucide-react'
+import logo from '../../../build/icon.png'
+import { insertInPrompt } from '../lib/prompt-insertion'
+import { FileText, GitPullRequest, FolderPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { BackendId } from '../stores/backend-store'
 import type { ApprovalMode, PromptTurnDraft } from '../stores/chat-store'
@@ -109,18 +111,13 @@ export default function NewChatPage({
   }
 
   return (
-    <main className="flex h-full w-full flex-col items-center bg-work px-6 pb-6 pt-10" data-testid="new-chat-page">
-      <div className="flex min-h-0 flex-1 items-center justify-center">
-        <div className="text-center">
-          <span className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-2xl border border-border bg-surface shadow-sm">
-            <SquarePen className="h-5 w-5 text-text-secondary" aria-hidden="true" />
-          </span>
-          <h1 className="text-xl font-semibold tracking-tight text-text-primary">{t('newChat.title')}</h1>
-          <p className="mt-1.5 text-sm text-text-secondary">{t('newChat.description')}</p>
+    <main className="flex h-full w-full flex-col items-center overflow-auto bg-work px-6 py-5" data-testid="new-chat-page">
+      <div className="my-auto w-full max-w-[710px]">
+        <div className="mb-7 text-center">
+          <img src={logo} alt="" className="mx-auto mb-2 h-11 w-11" />
+          <h1 className="text-[26px] font-semibold tracking-tight text-text-primary">{t('shell.heading')}</h1>
         </div>
-      </div>
-
-      <div data-testid="new-chat-composer-dock" className="w-full max-w-3xl shrink-0">
+      <div data-testid="new-chat-composer-dock" className="w-full shrink-0">
         {error ? (
           <div className="mb-3 px-4">
             <div role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -135,7 +132,7 @@ export default function NewChatPage({
         >
           <div
             data-testid="new-chat-workspace-context"
-            className="mx-4 flex items-center rounded-t-2xl border border-b-0 border-border bg-surface px-2.5 pb-2 pt-1"
+            className="flex items-center justify-between mb-3"
           >
             <NewChatWorkspaceSelector
               workspaces={workspaces}
@@ -143,9 +140,10 @@ export default function NewChatPage({
               onSelect={onWorkspaceChange}
               onCreateWorkspace={onCreateWorkspace}
             />
+            <button className="desk-btn !border-0" onClick={onCreateWorkspace}><FolderPlus />{t('shell.newWorkspace')}</button>
           </div>
 
-          <div className="relative z-10 -mt-2 overflow-hidden rounded-2xl border border-border bg-work shadow-[0_12px_40px_rgba(0,0,0,0.12)] transition-colors focus-within:border-border-hover">
+          <div className="new-composer relative z-10 rounded-2xl border border-border bg-work">
             <PromptInput
               workspaceId={workspaceId}
               mode="new-chat"
@@ -180,6 +178,15 @@ export default function NewChatPage({
             />
           </div>
         </div>
+      </div>
+      <div className="mt-4 flex flex-wrap justify-center gap-2">
+        {(['quickReport', 'quickReview', 'quickSummarize'] as const).map(key => (
+          <button key={key} className="desk-btn" disabled={isSubmitting}
+            onClick={() => insertInPrompt(workspaceId, { text: t(`shell.${key}`) + ' ' })}>
+            {key === 'quickReview' ? <GitPullRequest /> : <FileText />}{t(`shell.${key}`)}
+          </button>
+        ))}
+      </div>
       </div>
     </main>
   )

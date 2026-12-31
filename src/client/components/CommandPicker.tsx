@@ -219,6 +219,7 @@ const CommandPicker = forwardRef<CommandPickerHandle, CommandPickerProps>(
         </PopoverAnchor>
         {anchor}
         <PopoverContent
+          data-prompt-picker=""
           side={side}
           align={align}
           sideOffset={6}

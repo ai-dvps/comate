@@ -47,7 +47,7 @@ export default function PromptGhostText({
               <span className="invisible">{trailingWhitespace}</span>
             ) : null}
             {showGhost ? (
-              <span className="text-text-tertiary">{argumentHint}</span>
+              <span className="inline-block align-bottom text-text-tertiary">{argumentHint}</span>
             ) : null}
           </div>
         )

@@ -67,7 +67,7 @@ describe('useSidebarWidth', () => {
     expect(result.current.width).toBe(400)
   })
 
-  it('clamps a restored previous width within [200, 600]', () => {
+  it('clamps a restored previous width within [248, 600]', () => {
     storage.set('sidebar-width', '400')
     storage.set('sidebar-previous-width', '900')
     storage.set('sidebar-collapsed', 'true')
@@ -86,7 +86,7 @@ describe('useSidebarWidth', () => {
     storage.set('sidebar-previous-width', 'also-not')
     const { result } = renderHook(() => useSidebarWidth())
     expect(result.current.isCollapsed).toBe(false)
-    expect(result.current.width).toBe(288)
+    expect(result.current.width).toBe(312)
   })
 
   it('clamps a restored previous width to the minimum bound', () => {
@@ -99,7 +99,7 @@ describe('useSidebarWidth', () => {
       result.current.toggleCollapse()
     })
 
-    expect(result.current.width).toBe(200)
+    expect(result.current.width).toBe(248)
   })
 
   it('keeps previous width in sync when setWidth is called while collapsed', () => {

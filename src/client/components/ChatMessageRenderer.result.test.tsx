@@ -105,23 +105,23 @@ describe('ChatMessageRenderer result-focused mode', () => {
     expect(ghost.textContent).toMatch(/Bash/)
   })
 
-  it('expands in place before opening the original per-region drawer from All steps', () => {
+  it('expands and collapses All steps inside the current conversation', () => {
     const msg = assistantMessage([think(), tool('Bash'), text('done')])
-    const onOpen = vi.fn()
     renderWithI18n(
       <ChatMessageRenderer
         message={msg}
         resultMap={new Map()}
         sessionId="s1"
         displayMode="result"
-        onOpenProcessRegion={onOpen}
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: GHOST_NAME }))
-    expect(onOpen).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: GHOST_NAME })).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'All steps' }))
-    expect(onOpen).toHaveBeenCalledWith('m1', 0)
+    expect(screen.getByRole('button', { name: 'Collapse all steps' })).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all steps' }))
+    expect(screen.getByRole('button', { name: 'All steps' })).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('flags a ghost when a tool in its region errored (R8 error indicator)', () => {

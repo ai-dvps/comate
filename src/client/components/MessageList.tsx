@@ -18,7 +18,6 @@ interface MessageListProps {
   sessionId: string
   workspaceId: string
   onOpenWorkflow?: (runId: string) => void
-  onOpenProcessRegion?: (messageId: string, regionIndex: number) => void
   isVisible?: boolean
   searchMatches?: MessageSearchMatch[]
   currentMatch?: MessageSearchMatch | null
@@ -47,8 +46,8 @@ function sameResultMap(
 
 export default function MessageList({
   sessionId,
+  workspaceId,
   onOpenWorkflow,
-  onOpenProcessRegion,
   isVisible = true,
   searchMatches = EMPTY_SEARCH_MATCHES,
   currentMatch = null,
@@ -115,13 +114,13 @@ export default function MessageList({
 
   return (
     <ConversationList
+      workspaceId={workspaceId}
       sessionId={sessionId}
       rows={rows}
       projection={projection}
       displayMode={displayMode}
       chatFontSize={chatFontSize}
       onOpenWorkflow={onOpenWorkflow}
-      onOpenProcessRegion={onOpenProcessRegion}
       isVisible={isVisible}
       searchMatches={searchMatches}
       currentMatch={currentMatch}

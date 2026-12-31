@@ -17,6 +17,7 @@ interface AppSettings {
   notificationSoundsEnabled: boolean
   notificationSoundsVolume: number
   lastUpdateCheckAt: string | null
+  reduceMotion: boolean
   displayMode: DisplayMode
   outputStyle: string | null
   approvalMode: ApprovalMode
@@ -47,8 +48,9 @@ const defaultSettings: AppSettings = {
   reopenLastWorkspace: false,
   useModifierToSubmit: true,
   language: i18n.language,
-  chatFontSize: 12,
-  uiFontSize: 14,
+  chatFontSize: 14,
+  uiFontSize: 13,
+  reduceMotion: false,
   archiveThresholdDays: DEFAULT_ARCHIVE_THRESHOLD_DAYS,
   autoCheckUpdates: true,
   notificationSoundsEnabled: true,
@@ -91,6 +93,7 @@ function fromStored(parsed: StoredAppSettings | null | undefined): AppSettings {
         : 100,
     lastUpdateCheckAt:
       typeof parsed.lastUpdateCheckAt === 'string' && parsed.lastUpdateCheckAt ? parsed.lastUpdateCheckAt : null,
+    reduceMotion: parsed.reduceMotion === true,
     displayMode: parsed.displayMode === 'linear' ? 'linear' : 'result',
     outputStyle: typeof parsed.outputStyle === 'string' && parsed.outputStyle.trim() ? parsed.outputStyle : null,
     approvalMode:
@@ -226,6 +229,10 @@ export function useAppSettings() {
     commitSettings({ ...currentSettings, lastUpdateCheckAt })
   }, [])
 
+  const setReduceMotion = useCallback((reduceMotion: boolean) => {
+    commitSettings({ ...currentSettings, reduceMotion })
+  }, [])
+
   const setDisplayMode = useCallback((displayMode: DisplayMode) => {
     commitSettings({ ...currentSettings, displayMode })
   }, [])
@@ -250,6 +257,8 @@ export function useAppSettings() {
     notificationSoundsEnabled: settings.notificationSoundsEnabled,
     notificationSoundsVolume: settings.notificationSoundsVolume,
     lastUpdateCheckAt: settings.lastUpdateCheckAt,
+    reduceMotion: settings.reduceMotion,
+    setReduceMotion,
     displayMode: settings.displayMode,
     outputStyle: settings.outputStyle,
     approvalMode: settings.approvalMode,

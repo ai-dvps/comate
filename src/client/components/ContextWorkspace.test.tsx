@@ -80,7 +80,7 @@ describe('ContextWorkspace', () => {
     })) as unknown as typeof global.fetch
   })
 
-  it('renders File content left and its collapsible tree on the internal right', () => {
+  it('keeps the file tree mounted on the left while collapsing it', () => {
     useContextTabStore.getState().openFileWorkspace('ws-1')
     renderWorkspace(
       <ContextWorkspace
@@ -97,10 +97,13 @@ describe('ContextWorkspace', () => {
     expect(screen.getByTestId('context-navigator')).toBeInTheDocument()
     expect(screen.getByTestId('file-explorer')).toBeInTheDocument()
     expect(screen.queryByTestId('git-changes-panel')).not.toBeInTheDocument()
+    const tree = screen.getByTestId('file-explorer')
     fireEvent.click(screen.getByRole('button', { name: 'Collapse internal navigator' }))
     expect(screen.queryByTestId('context-navigator')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('file-explorer')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Expand internal navigator' })).toBeInTheDocument()
+    expect(screen.getByTestId('file-explorer').closest('[inert]')).toHaveAttribute('aria-hidden', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Expand internal navigator' }))
+    expect(screen.getByTestId('file-explorer')).toBe(tree)
+    expect(tree.closest('[inert]')).toBeNull()
   })
 
   it('unmounts Git changes when the outer panel is collapsed and restores it on opening', () => {
@@ -114,7 +117,7 @@ describe('ContextWorkspace', () => {
     expect(screen.getByTestId('git-changes-panel')).toBeInTheDocument()
   })
 
-  it('renders the navigator toggle inside the viewer header when a file is open', async () => {
+  it('keeps the tree toggle at a stable position outside the viewer header', async () => {
     await useContextTabStore.getState().openFile('ws-1', 'src/app.ts', 'app.ts')
     renderWorkspace(
       <ContextWorkspace
@@ -128,7 +131,8 @@ describe('ContextWorkspace', () => {
 
     // Single toggle, rendered inside the viewer header instead of a floating overlay.
     const toggle = screen.getByTestId('navigator-toggle')
-    expect(toggle.closest('[data-testid="file-viewer"]')).not.toBeNull()
+    expect(toggle.closest('[data-testid="file-viewer"]')).toBeNull()
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getAllByTestId('navigator-toggle')).toHaveLength(1)
     expect(toggle).toHaveAttribute('aria-label', 'Collapse internal navigator')
 
@@ -155,8 +159,8 @@ describe('ContextWorkspace', () => {
     )
 
     const navigator = screen.getByTestId('context-navigator')
-    expect(navigator).toHaveClass('transition-[width,border-width,visibility]')
-    expect(navigator).toHaveClass('duration-200')
+    expect(navigator).toHaveClass('file-navigator', 'order-first')
+    expect(navigator).toHaveStyle({ width: '244px' })
 
     fireEvent.click(screen.getByTestId('navigator-toggle'))
     expect(screen.queryByTestId('context-navigator')).not.toBeInTheDocument()
@@ -177,7 +181,7 @@ describe('ContextWorkspace', () => {
 
   it('keeps Browser panes mounted but only exposes the active Session surface', () => {
     useContextTabStore.getState().openBrowser('session-a', 'ws-1')
-    renderWorkspace(
+    const { rerender } = renderWorkspace(
       <ContextWorkspace
         width={600}
         isCollapsed={false}
@@ -188,6 +192,12 @@ describe('ContextWorkspace', () => {
 
     expect(screen.getByTestId('browser-ws-1')).toHaveAttribute('data-visible', 'true')
     expect(screen.getByTestId('browser-ws-2')).toHaveAttribute('data-visible', 'false')
+    const browser = screen.getByTestId('browser-ws-1')
+    rerender(<I18nextProvider i18n={i18n}>
+      <ContextWorkspace width={600} isCollapsed={false} onWidthChange={vi.fn()} workspaceId="ws-2" />
+    </I18nextProvider>)
+    expect(screen.getByTestId('browser-ws-1')).toBe(browser)
+    expect(browser).toHaveAttribute('data-visible', 'false')
   })
 
   it('passes the primary content width to the Diff viewer', async () => {
@@ -210,7 +220,7 @@ describe('ContextWorkspace', () => {
       />,
     )
 
-    expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-width', '340')
+    expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-width', '356')
   })
 
   it('renders Git Graph as primary content without a File or Changes navigator', () => {

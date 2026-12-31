@@ -7,7 +7,7 @@ import {
   useId,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, Square, SlashSquare, Paperclip, ChevronDown, ChevronUp } from 'lucide-react'
+import { ShieldQuestion, MessageCircleQuestion, Loader2, Square, SlashSquare, Paperclip, ChevronDown, ChevronUp } from 'lucide-react'
 import { Streamdown } from 'streamdown'
 import type { QuestionPayload, PermissionSuggestion } from '../types/message'
 import type { SlashCommandDto } from '../stores/commands-store'
@@ -40,6 +40,7 @@ function formatRemainingMs(ms: number): string {
 }
 
 function useCommandEnter(onSubmit: () => void, enabled: boolean) {
+  const view = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!enabled) return
 
@@ -53,6 +54,12 @@ function useCommandEnter(onSubmit: () => void, enabled: boolean) {
         return
       }
 
+      // All open workspaces remain mounted, but only the active decision
+      // surface may consume this shortcut. Other editors keep their own Enter.
+      const card = view.current?.closest('[data-approval]')
+      if (!card || view.current?.closest('[inert], [aria-hidden=true], [data-state=closed]')) return
+      if (document.querySelector('[aria-modal=true]')) return
+      if (event.target instanceof HTMLElement && event.target !== document.body && !card.contains(event.target)) return
       event.preventDefault()
       onSubmit()
     }
@@ -60,6 +67,7 @@ function useCommandEnter(onSubmit: () => void, enabled: boolean) {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [enabled, onSubmit])
+  return view
 }
 
 function Countdown({ expiresAt }: { expiresAt?: number }) {
@@ -185,24 +193,23 @@ export default function ApprovalSurface({
       <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
         <div
           role="dialog"
-          aria-modal="true"
+          data-approval={isQuestion ? 'question' : 'approval'}
+          tabIndex={-1}
           aria-labelledby={titleId}
           aria-live="polite"
-          className="bg-chrome border border-border/50 rounded-lg shadow-[0_-8px_24px_-8px_rgba(0,0,0,0.12)]"
+          className="attention-card"
         >
           <header className="flex items-start justify-between gap-3 px-4 py-3">
             <div className="flex items-center gap-2 min-w-0">
+              {isQuestion ? <MessageCircleQuestion aria-hidden="true" /> : <ShieldQuestion aria-hidden="true" />}
+              <strong>{t(isQuestion ? 'common:shell.answerTitle' : 'common:shell.approveTitle')}</strong>
               <h2
                 id={titleId}
                 className="text-sm font-semibold text-text-primary truncate"
               >
                 {headerTitle}
               </h2>
-              {headerDescription && (
-                <span className="text-xs text-text-secondary truncate">
-                  {headerDescription}
-                </span>
-              )}
+
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
               {pendingItem.expiresAt != null && (
@@ -246,7 +253,8 @@ export default function ApprovalSurface({
               'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-2',
             )}
           >
-            <div className="bg-work px-4 py-3 border-t border-border/50 rounded-b-lg">
+            <div className="attention-body">
+              {headerDescription && <p className="mb-3 whitespace-pre-wrap break-words text-sm text-text-secondary">{headerDescription}</p>}
               {isQuestion ? (
                 <QuestionView
                   workspaceId={workspaceId}
@@ -369,7 +377,7 @@ function ApprovalView({
     if (item.defaultToNo && !isDeclaration && !isResolving) denyButtonRef.current?.focus()
   }, [item.requestId, item.defaultToNo, isDeclaration, isResolving])
 
-  useCommandEnter(onAllow, !isResolving && !isDeclaration && !item.defaultToNo)
+  const shortcutRef = useCommandEnter(onAllow, !isResolving && !isDeclaration && !item.defaultToNo && !invalidSecurityManifest)
 
   // Reset Show more across pendingItem swaps
   useEffect(() => {
@@ -394,9 +402,9 @@ function ApprovalView({
   }, [item.denialReason, t])
 
   return (
-    <div>
+    <div ref={shortcutRef}>
       {denialNotice && (
-        <div className="mb-3 px-3 py-2 rounded-md bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
+        <div className="mb-3 px-3 py-2 rounded-md bg-amber-500/10 border border-amber-500/30 text-xs text-attention">
           <span className="font-semibold">{t('approval.denialReason')}: </span>
           {denialNotice}
         </div>
@@ -658,7 +666,7 @@ function QuestionView({
     onAnswerQuestion(answers)
   }
 
-  useCommandEnter(handleConfirm, canConfirm)
+  const shortcutRef = useCommandEnter(handleConfirm, canConfirm)
 
   const focusedPreview = useMemo(() => {
     if (!focused) return null
@@ -840,7 +848,7 @@ function QuestionView({
     : item.questions.map((q, qIdx) => renderQuestion(q, qIdx))
 
   return (
-    <div>
+    <div ref={shortcutRef}>
       {isResolving ? (
         <div className="flex items-center gap-2 mb-3 text-sm text-text-tertiary">
           <Loader2 className="w-3.5 h-3.5 animate-spin" />

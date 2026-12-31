@@ -210,6 +210,7 @@ const FilePicker = forwardRef<FilePickerHandle, FilePickerProps>(
         </PopoverAnchor>
         {anchor}
         <PopoverContent
+          data-prompt-picker=""
           side={side}
           align={align}
           sideOffset={6}

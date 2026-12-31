@@ -92,6 +92,7 @@ function kindOf(part: StepPart): Kind {
 // The first member anchors a group even as further calls and results arrive.
 export function timelineSteps(
   region: ProcessRegion, results: ReadonlyMap<string, ToolResult>, agents: readonly SubagentState[], executing: boolean,
+  groupTools = true,
 ) {
   const steps: (TimelineStep | AgentStep)[] = []
   const byId = new Map(agents.map(agent => [agent.parentToolUseId, agent]))
@@ -126,7 +127,7 @@ export function timelineSteps(
     const item = { part, kind, key, result }
     items.push(item)
     const last = steps.at(-1)
-    if (last?.kind === kind && (kind === 'read' || kind === 'search')) {
+    if (groupTools && last?.kind === kind && (kind === 'read' || kind === 'search')) {
       last.items.push(item)
     } else {
       steps.push({ kind, key, items: [item] })

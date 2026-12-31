@@ -184,7 +184,7 @@ describe('AgentCommandCenter', () => {
     expect(onNewChat).toHaveBeenCalledTimes(1)
     expect(screen.getByText('Comate')).toBeInTheDocument()
     expect(screen.getByText('Needs approval')).toBeInTheDocument()
-    expect(screen.getByText('Approval')).toBeInTheDocument()
+    expect(screen.getByText('Awaiting approval')).toBeInTheDocument()
     expect(screen.getByText('WIP')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Comate' }).parentElement).not.toHaveClass('bg-surface-active')
     expect(screen.getByRole('button', { name: /Needs approval/ }).querySelector('img')).toHaveAttribute(
@@ -219,12 +219,12 @@ describe('AgentCommandCenter', () => {
 
     const primaryNavigation = screen.getByRole('navigation', { name: 'Management destinations' })
     const todos = screen.getByRole('button', { name: 'Todos' })
-    const capabilities = screen.getByRole('button', { name: 'Plugins / Skills' })
+    const capabilities = screen.getByRole('button', { name: 'Skills' })
     expect(primaryNavigation).not.toHaveClass('border-b')
-    expect(todos).toHaveClass('w-full', 'justify-start')
-    expect(capabilities).toHaveClass('w-full', 'justify-start')
+    expect(primaryNavigation).toContainElement(todos)
+    expect(primaryNavigation).toContainElement(capabilities)
     expect(todos).toHaveTextContent('Todos')
-    expect(capabilities).toHaveTextContent('Plugins / Skills')
+    expect(capabilities).toHaveTextContent('Skills')
   })
 
   it('toggles a workspace group without opening it when the workspace item is clicked', () => {
@@ -286,7 +286,6 @@ describe('AgentCommandCenter', () => {
       'false',
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Search workspaces and sessions' }))
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search workspaces and sessions' }), {
       target: { value: 'Needs' },
     })
@@ -311,8 +310,8 @@ describe('AgentCommandCenter', () => {
       />,
     )
 
-    expect(screen.queryByRole('button', { name: 'Analytics' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Analytics' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Settings' })).toBeInTheDocument()
 
     const accountButton = screen.getByRole('button', { name: 'User account' })
     fireEvent.click(accountButton)
@@ -467,7 +466,7 @@ describe('AgentCommandCenter', () => {
     expect(workspaceState.openWorkspace).not.toHaveBeenCalled()
   })
 
-  it('reveals Workspace search on demand and closes it with Escape or its close button', () => {
+  it('keeps workspace search visible and clears it with Escape', () => {
     renderCommandCenter(
       <AgentCommandCenter
         width={288}
@@ -480,27 +479,12 @@ describe('AgentCommandCenter', () => {
       />,
     )
 
-    expect(screen.queryByRole('searchbox', { name: 'Search workspaces and sessions' })).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Search workspaces and sessions' }))
     const search = screen.getByRole('searchbox', { name: 'Search workspaces and sessions' })
-    expect(search).toHaveFocus()
-    fireEvent.click(screen.getByRole('button', { name: 'Search workspaces and sessions' }))
-    expect(screen.queryByRole('searchbox', { name: 'Search workspaces and sessions' })).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Search workspaces and sessions' }))
-    const reopenedSearch = screen.getByRole('searchbox', { name: 'Search workspaces and sessions' })
-    expect(reopenedSearch).toHaveFocus()
-    fireEvent.change(reopenedSearch, { target: { value: 'Needs' } })
-    fireEvent.keyDown(reopenedSearch, { key: 'Escape' })
-    expect(screen.queryByRole('searchbox', { name: 'Search workspaces and sessions' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Search workspaces and sessions' })).toHaveFocus()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Search workspaces and sessions' }))
-    expect(screen.getByRole('searchbox', { name: 'Search workspaces and sessions' })).toHaveValue('')
-    fireEvent.click(screen.getByRole('button', { name: 'Close search' }))
-    expect(screen.queryByRole('searchbox', { name: 'Search workspaces and sessions' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Search workspaces and sessions' })).toHaveFocus()
+    fireEvent.change(search, { target: { value: 'Needs' } })
+    expect(search).toHaveValue('Needs')
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(search).toHaveValue('')
+    expect(search).toBeVisible()
   })
 
   it('keeps Session status on one line and scrolls an overflowing name on hover', () => {
@@ -524,7 +508,7 @@ describe('AgentCommandCenter', () => {
     Object.defineProperty(nameViewport, 'clientWidth', { configurable: true, value: 90 })
     Object.defineProperty(name, 'scrollWidth', { configurable: true, value: 210 })
 
-    expect(line).toContainElement(screen.getByText('Approval'))
+    expect(line).toContainElement(screen.getByText('Awaiting approval'))
     expect(line).toContainElement(screen.getByText('Draft'))
     expect(line).toContainElement(screen.getByText('WIP'))
     fireEvent.mouseEnter(nameViewport)

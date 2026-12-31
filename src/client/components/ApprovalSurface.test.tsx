@@ -197,6 +197,21 @@ describe('ApprovalSurface submit shortcut', () => {
     expect(onAllow).toHaveBeenCalledOnce()
   })
 
+  it('does not confirm a hidden workspace or consume the shortcut in an unrelated input', () => {
+    const hidden = vi.fn()
+    const visible = vi.fn()
+    render(<>
+      <div aria-hidden="true"><ApprovalSurface {...baseProps} onAllow={hidden} /></div>
+      <ApprovalSurface {...baseProps} onAllow={visible} />
+      <input aria-label="File search" />
+    </>)
+    fireEvent.keyDown(screen.getByLabelText('File search'), { key: 'Enter', ctrlKey: true })
+    expect(visible).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
+    expect(visible).toHaveBeenCalledOnce()
+    expect(hidden).not.toHaveBeenCalled()
+  })
+
   it('ignores the shortcut while the request is resolving', () => {
     const onAllow = vi.fn()
     render(<ApprovalSurface {...baseProps} onAllow={onAllow} isResolving />)

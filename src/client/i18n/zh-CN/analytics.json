@@ -31,6 +31,7 @@
   "pricingCoverage": "定价覆盖率",
   "providerDistribution": "提供商分布",
   "providerMeta": "{{sessions}} 个会话",
+  "lastDays": "近 {{count}} 天",
   "recentActivityTrend": "近期活动趋势",
   "refresh": "刷新",
   "retry": "重试",

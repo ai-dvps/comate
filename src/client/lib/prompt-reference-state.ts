@@ -5,6 +5,7 @@ import type {
 
 export type PromptReferenceCommitSource =
   | 'picker'
+  | 'explorer'
   | 'manual'
   | 'paste'
   | 'restore'
@@ -65,6 +66,9 @@ export function commitValidatedReferences(
     }
     const key = referenceKey(candidate)
     if (existingKeys.has(key)) continue
+    // A path chosen in the explorer can contain spaces. A later manual
+    // scan must not create a second, partial chip for its first word.
+    if (current.some(ref => ref.start < candidate.end && ref.end > candidate.start)) continue
     const text = input.slice(candidate.start, candidate.end)
     if (!text) continue
     additions.push({

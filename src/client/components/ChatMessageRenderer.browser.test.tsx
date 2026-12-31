@@ -55,7 +55,7 @@ describe('ChatMessageRenderer browser layout', () => {
       <I18nextProvider i18n={i18n}>
         <div style={{ width: 300 }} data-testid="narrow">
           <ChatMessageRenderer
-            displayMode="result" sessionId="session-1" onOpenProcessRegion={vi.fn()}
+            displayMode="result" sessionId="session-1"
             message={agents} resultMap={new Map()} executing
           />
         </div>
@@ -80,7 +80,7 @@ describe('ChatMessageRenderer browser layout', () => {
     const command = 'npm run test:browser -- ' + 'LongSuite'.repeat(30)
     const part = { ...message.parts[0], input: { command } }
     const props = {
-      displayMode: 'result' as const, sessionId: 'session-1', onOpenProcessRegion: vi.fn(),
+      displayMode: 'result' as const, sessionId: 'session-1',
       message: { ...message, parts: [part] }, resultMap: new Map(),
     }
     const ui = (executing: boolean) => (

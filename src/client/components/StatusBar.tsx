@@ -24,7 +24,7 @@ export default function StatusBar({
         <div className="status-bar-metrics flex min-w-0 items-center gap-2">
           <ProviderUsageStatus sessionId={sessionId} workspaceId={workspaceId} />
           <SessionEffortBadge sessionId={sessionId} />
-          <SessionTokenUsage sessionId={sessionId} />
+          <SessionTokenUsage key={sessionId} sessionId={sessionId} workspaceId={workspaceId} />
         </div>
       </div>
     </div>

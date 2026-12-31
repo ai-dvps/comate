@@ -1,8 +1,17 @@
+import { handleMenuKeys } from './lib/menu-keys'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import comateIconUrl from '../../build/icon.png'
 import { isWindowMaximized, onWindowMaximizedChange, showWindow } from './lib/desktop-api'
-import { AlertCircle, File, GitBranch, GitCompare, Globe2, X } from 'lucide-react'
+import { Portal, Popover, PopoverTrigger, PopoverContent } from '@radix-ui/react-popover'
+import { PendingActions, SessionActions, SessionRename, WorkspaceSearch } from './components/WorkbenchActions'
+import { NavigationHost } from './components/navigation-host'
+import { chooseDefaultNewChatWorkspace } from './components/new-chat-workspace'
+import { getSessionDisplayName } from './lib/session-filter'
+import TaskPanel from './components/TaskPanel'
+import StatusBar from './components/StatusBar'
+import CreateTodo from './components/todos/CreateTodo'
+import { AlertCircle, Folder, PanelRight, Settings, File, GitBranch, GitCompare, Globe2, X } from 'lucide-react'
 import { useSidebarWidth } from './hooks/use-sidebar-width'
 import { useRightPanelWidth } from './hooks/use-right-panel-width'
 import { deriveResponsiveShell, useViewportWidth } from './hooks/use-responsive-shell'
@@ -57,7 +66,11 @@ function App() {
   useTheme()
   useBadgeSync()
   useNotificationSounds()
-  const { uiFontSize, autoCheckUpdates, setLastUpdateCheckAt, approvalMode } = useAppSettings()
+  const { uiFontSize, reduceMotion, autoCheckUpdates, setLastUpdateCheckAt, approvalMode } = useAppSettings()
+
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-reduced-motion', !!reduceMotion)
+  }, [reduceMotion])
 
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
@@ -89,13 +102,16 @@ function App() {
   // context menu). Cleared on generic opens and on panel close so the next
   // plain settings open falls back to the active workspace.
   const [settingsWorkspaceTargetId, setSettingsWorkspaceTargetId] = useState<string | null>(null)
-  const requestDestination = useCallback((destination: AppDestination) => {
+  const afterSettingsClose = useRef<(() => void) | undefined>()
+  const requestDestination = useCallback((destination: AppDestination, onReady?: () => void) => {
     if (activeDestination === 'settings' && destination !== 'settings') {
+      afterSettingsClose.current = onReady
       setPendingDestination(destination)
       setSettingsCloseRequestToken((token) => token + 1)
       return false
     }
     setActiveDestination(destination)
+    onReady?.()
     return true
   }, [activeDestination])
   const openPanel = useCallback((panel: ManagementDestination) => {
@@ -108,6 +124,8 @@ function App() {
   }, [openPanel])
   const closePanel = useCallback(() => {
     setActiveDestination(pendingDestination ?? null)
+    afterSettingsClose.current?.()
+    afterSettingsClose.current = undefined
     setPendingDestination(undefined)
     setSettingsWorkspaceTargetId(null)
   }, [pendingDestination])
@@ -123,6 +141,13 @@ function App() {
     requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('comate:focus-prompt', { detail: { sessionId } })))
   }, [openNewChat])
   const [showCreateModal, setShowCreateModal] = useState(false)
+  const [headingHost, setHeadingHost] = useState<HTMLDivElement | null>(null)
+  const [accountHost, setAccountHost] = useState<HTMLDivElement | null>(null)
+  const [navigationHost, setNavigationHost] = useState<HTMLDivElement | null>(null)
+  const lastSessionWorkspaceIdRef = useRef<string | null>(null)
+  const fileWorkspaceId = newChatVisible
+    ? workspaces.find(w => w.id === newChatWorkspaceId)?.id ?? chooseDefaultNewChatWorkspace(workspaces, lastSessionWorkspaceIdRef.current)
+    : activeWorkspaceId
   const [showContextMenu, setShowContextMenu] = useState(false)
   const gitCatalog = useGitRepositoryStore((state) => activeWorkspaceId ? state.workspaces[activeWorkspaceId] : undefined)
   const [isMac, setIsMac] = useState(false)
@@ -245,22 +270,23 @@ function App() {
 
   const viewportWidth = useViewportWidth()
   const [forcedExpandedSide, setForcedExpandedSide] = useState<'left' | 'right' | null>(null)
+  const stacked = viewportWidth < 880
+  const sidebarSize = !isRightPanelCollapsed && !activePanel ? Math.min(sidebarExpandedWidth, 266) : sidebarExpandedWidth
   const responsiveShell = deriveResponsiveShell({
     viewportWidth,
-    leftWidth: sidebarExpandedWidth,
-    rightWidth: rightPanelExpandedWidth,
+    leftWidth: sidebarSize,
+    rightWidth: stacked || activePanel ? 0 : rightPanelExpandedWidth,
+    minConversationWidth: 435,
     leftPreferredExpanded: !isSidebarCollapsed,
-    rightPreferredExpanded: !isRightPanelCollapsed,
-    forcedExpandedSide,
+    rightPreferredExpanded: !isRightPanelCollapsed && !activePanel,
+    forcedExpandedSide: activePanel && forcedExpandedSide === 'right' ? null : forcedExpandedSide,
   })
   const isLeftEffectivelyCollapsed = !responsiveShell.leftExpanded
   const isRightEffectivelyCollapsed = !responsiveShell.rightExpanded
-  const effectiveSidebarWidth = responsiveShell.leftExpanded ? sidebarExpandedWidth : 0
-  const effectiveRightPanelWidth = responsiveShell.rightExpanded ? rightPanelExpandedWidth : 0
-
-  useEffect(() => {
-    setForcedExpandedSide(null)
-  }, [viewportWidth])
+  const effectiveSidebarWidth = responsiveShell.leftExpanded ? Math.min(sidebarSize, Math.max(215, viewportWidth - 345)) : 0
+  const panelWidth = stacked ? viewportWidth - effectiveSidebarWidth - 16
+    : Math.min(rightPanelExpandedWidth, viewportWidth - effectiveSidebarWidth - 425)
+  const effectiveRightPanelWidth = responsiveShell.rightExpanded ? panelWidth : 0
 
   const handleToggleLeft = useCallback(() => {
     if (forcedExpandedSide === 'left') {
@@ -282,13 +308,13 @@ function App() {
   ])
 
   const ensureRightExpanded = useCallback(() => {
-    if (!isRightEffectivelyCollapsed) return
     setForcedExpandedSide('right')
+    if (!isRightEffectivelyCollapsed) return
     if (isRightPanelCollapsed) toggleRightPanelCollapse()
   }, [isRightEffectivelyCollapsed, isRightPanelCollapsed, toggleRightPanelCollapse])
 
   const handleToggleRight = useCallback(() => {
-    if (!activeWorkspaceId) return
+    if (!fileWorkspaceId) return
     if (forcedExpandedSide === 'right') {
       setForcedExpandedSide(null)
       if (!isRightPanelCollapsed) toggleRightPanelCollapse()
@@ -300,7 +326,7 @@ function App() {
     }
     toggleRightPanelCollapse()
   }, [
-    activeWorkspaceId,
+    fileWorkspaceId,
     ensureRightExpanded,
     forcedExpandedSide,
     isRightEffectivelyCollapsed,
@@ -316,10 +342,8 @@ function App() {
   }, [activeWorkspaceId, ensureRightExpanded])
 
   useEffect(() => {
-    useContextTabStore
-      .getState()
-      .setContext(activeWorkspaceId, activeWorkspaceSessionId ?? null)
-  }, [activeWorkspaceId, activeWorkspaceSessionId])
+    useContextTabStore.getState().setContext(fileWorkspaceId, newChatVisible ? null : activeWorkspaceSessionId ?? null)
+  }, [fileWorkspaceId, newChatVisible, activeWorkspaceSessionId])
 
   useEffect(() => {
     if (!activeWorkspaceId) return
@@ -351,7 +375,6 @@ function App() {
     if (!activeWorkspaceId || !activeWorkspaceSessionId) return undefined
     return state.sessions[activeWorkspaceId]?.find((session) => session.id === activeWorkspaceSessionId)
   })
-  const lastSessionWorkspaceIdRef = useRef<string | null>(null)
   useEffect(() => {
     if (activeWorkspaceId && activeWorkspaceSessionId) {
       lastSessionWorkspaceIdRef.current = activeWorkspaceId
@@ -455,7 +478,7 @@ function App() {
       return
     }
     if (
-      activeBrowserOpen
+      !newChatVisible && !activePanel && activeBrowserOpen
       && !previousBrowserOpen.current
       && activeWorkspaceId
       && activeWorkspaceSessionId
@@ -468,10 +491,49 @@ function App() {
     previousBrowserOpen.current = activeBrowserOpen
   }, [
     activeBrowserOpen,
+    newChatVisible,
+    activePanel,
     activeWorkspaceId,
     activeWorkspaceSessionId,
     ensureRightExpanded,
   ])
+
+  const currentTab = contextTabs.find(tab => tab.id === activeContextTabId)
+  useEffect(() => {
+    if (newChatVisible && fileWorkspaceId && !isRightEffectivelyCollapsed && currentTab?.type !== 'file') {
+      useContextTabStore.getState().openFileWorkspace(fileWorkspaceId)
+    }
+  }, [currentTab?.type, fileWorkspaceId, isRightEffectivelyCollapsed, newChatVisible])
+
+  const filesVisible = currentTab?.type === 'file' && !isRightEffectivelyCollapsed
+  const openFiles = useCallback((search = false) => {
+    if (!fileWorkspaceId || activePanel) return
+    if (filesVisible && !search) { handleToggleRight(); return }
+    if (currentTab?.type !== 'file') useContextTabStore.getState().openFileWorkspace(fileWorkspaceId)
+    ensureRightExpanded()
+    if (search) requestAnimationFrame(() => window.dispatchEvent(new Event('comate:file-search')))
+  }, [activePanel, currentTab?.type, ensureRightExpanded, fileWorkspaceId, filesVisible, handleToggleRight])
+
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [renaming, setRenaming] = useState(false)
+  useEffect(() => setRenaming(false), [activeWorkspaceSessionId, activeDestination])
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.defaultPrevented ||
+        document.querySelector('[aria-modal=true]')) return
+      if (event.code === 'KeyK') {
+        event.preventDefault()
+        setSearchOpen(true)
+      } else if (event.code === 'KeyP' && fileWorkspaceId && !activePanel) {
+        event.preventDefault()
+        openFiles(true)
+      }
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [activePanel, fileWorkspaceId, openFiles])
+
+  useEffect(() => { setShowContextMenu(false) }, [activeDestination, activeWorkspaceId, activeWorkspaceSessionId])
 
   if (claudeCheck.checking) {
     return (
@@ -514,11 +576,99 @@ function App() {
       }}
     >
       <div
-        className="h-screen flex flex-col bg-work text-text-primary overflow-hidden"
+        className="desk h-screen flex flex-col bg-work text-text-primary overflow-hidden"
         style={{ fontSize: uiFontSize }}
         {...(isWin && !windowMaximized ? { 'data-windows-restored-frame': '' } : {})}
       >
         <CustomTitlebar
+          headingHost={headingHost}
+          actions={<>
+            <PendingActions onActivate={activate => requestDestination(null, activate)} />
+            <CreateTodo workspaceId={fileWorkspaceId ?? undefined} />
+            <WorkspaceSearch open={searchOpen} onOpenChange={setSearchOpen} onActivate={activate => requestDestination(null, activate)} />
+            <div ref={setAccountHost} />
+          </>}
+          tools={!activePanel && fileWorkspaceId && <>
+            {!newChatVisible && activeWorkspaceId && activeSession && (
+              <SessionActions onRename={() => setRenaming(true)} key={activeSession.id} session={activeSession} workspaceId={activeWorkspaceId}
+                onSettings={() => openSettingsForWorkspace(activeWorkspaceId)} />
+            )}
+            <div className="tool-group">
+              {!newChatVisible && activeWorkspaceSessionId && <TaskPanel sessionId={activeWorkspaceSessionId} />}
+              <button type="button" id="files-toggle" aria-pressed={filesVisible} onClick={() => openFiles()} title={t('shell.files') + ' (⌘/Ctrl P)'} aria-label={t('shell.files')}>
+                <Folder aria-hidden="true" /><span>{t('shell.files')}</span>
+              </button>
+              {!newChatVisible && activeWorkspaceId && <Popover open={showContextMenu} onOpenChange={setShowContextMenu}>
+                <PopoverTrigger aria-haspopup="menu" id="tools-toggle" aria-pressed={!filesVisible && !isRightEffectivelyCollapsed} title={t('shell.tools')} aria-label={t('shell.tools')}>
+                  <PanelRight aria-hidden="true" /><span>{t('shell.tools')}</span>
+                </PopoverTrigger>
+                <Portal>
+                  <PopoverContent role="menu" onKeyDown={handleMenuKeys} aria-label={t('shell.tools')} align="end" sideOffset={8} className="float-panel w-52">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        useContextTabStore.getState().openFileWorkspace(activeWorkspaceId)
+                        ensureRightExpanded()
+                        setShowContextMenu(false)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+                    >
+                      <File className="h-4 w-4" aria-hidden="true" /> {t('shell.files')}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={!activeWorkspaceSessionId}
+                      onClick={() => {
+                        if (!activeWorkspaceSessionId) return
+                        useContextTabStore.getState().openBrowser(activeWorkspaceSessionId, activeWorkspaceId)
+                        useBrowserPaneStore.getState().setPaneOpen(activeWorkspaceSessionId, true)
+                        ensureRightExpanded()
+                        setShowContextMenu(false)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Globe2 className="h-4 w-4" aria-hidden="true" /> {t('shell.browser')}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        useContextTabStore.getState().openChangesWorkspace(activeWorkspaceId)
+                        ensureRightExpanded()
+                        setShowContextMenu(false)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+                    >
+                      <GitCompare className="h-4 w-4" aria-hidden="true" /> {t('shell.changes')}
+                    </button>
+                    {gitCatalog?.repositories.length ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          useContextTabStore.getState().openGitGraph(activeWorkspaceId)
+                          ensureRightExpanded()
+                          setShowContextMenu(false)
+                        }}
+                        className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+                      >
+                        <GitBranch className="h-4 w-4" aria-hidden="true" /> {t('shell.gitGraph')}
+                      </button>
+                    ) : gitCatalog?.loading ? (
+                      <div role="status" className="px-2.5 py-2 text-xs text-text-tertiary">{t('gitGraph.scanningRepositories')}</div>
+                    ) : (
+                      <button type="button" role="menuitem" className="w-full rounded-md px-2.5 py-2 text-left text-xs text-text-secondary hover:bg-surface-hover" onClick={() => void useGitRepositoryStore.getState().refresh(activeWorkspaceId, true)}>
+                        {t('gitGraph.rescanRepositories')}
+                      </button>
+                    )}
+
+                  </PopoverContent>
+                </Portal>
+              </Popover>}
+            </div>
+          </>}
           leftWidth={effectiveSidebarWidth}
           rightWidth={effectiveRightPanelWidth}
           leftCollapsed={isLeftEffectivelyCollapsed}
@@ -526,9 +676,13 @@ function App() {
           contextAvailable={activeWorkspaceId !== null && !newChatVisible}
           viewportWidth={viewportWidth}
           workspaceName={activeWorkspace?.name}
-          sessionName={activeSession?.name}
+          sessionName={activeSession && getSessionDisplayName(activeSession)}
+          sessionEditor={renaming && activeSession && activeWorkspaceId ? (
+            <SessionRename session={activeSession} workspaceId={activeWorkspaceId} onDone={() => setRenaming(false)} />
+          ) : undefined}
           managementTitle={managementTitle}
-          tabs={contextTabs}
+          draftFiles={newChatVisible && !!fileWorkspaceId}
+          tabs={newChatVisible ? contextTabs.filter(tab => tab.type === 'file') : contextTabs}
           activeTabId={activeContextTabId}
           onSelectTab={(id) => useContextTabStore.getState().selectTab(id)}
           onCloseTab={(id) => useContextTabStore.getState().closeTab(id)}
@@ -543,79 +697,8 @@ function App() {
           isWindows={isWin}
         />
 
-        {showContextMenu && activeWorkspaceId && !managementTitle ? (
-          <div
-            className={cn(
-              'fixed top-11 z-50 w-48 rounded-lg border border-border bg-surface p-1 shadow-lg',
-              isWin ? 'right-[146px]' : 'right-2',
-            )}
-            role="menu"
-            aria-label="Add context tab"
-          >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                useContextTabStore.getState().openFileWorkspace(activeWorkspaceId)
-                ensureRightExpanded()
-                setShowContextMenu(false)
-              }}
-              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary"
-            >
-              <File className="h-4 w-4" aria-hidden="true" /> {t('shell.files')}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              disabled={!activeWorkspaceSessionId}
-              onClick={() => {
-                if (!activeWorkspaceSessionId) return
-                useContextTabStore.getState().openBrowser(activeWorkspaceSessionId, activeWorkspaceId)
-                useBrowserPaneStore.getState().setPaneOpen(activeWorkspaceSessionId, true)
-                ensureRightExpanded()
-                setShowContextMenu(false)
-              }}
-              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Globe2 className="h-4 w-4" aria-hidden="true" /> {t('shell.browser')}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                useContextTabStore.getState().openChangesWorkspace(activeWorkspaceId)
-                ensureRightExpanded()
-                setShowContextMenu(false)
-              }}
-              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary"
-            >
-              <GitCompare className="h-4 w-4" aria-hidden="true" /> {t('shell.changes')}
-            </button>
-            {gitCatalog?.repositories.length ? (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  useContextTabStore.getState().openGitGraph(activeWorkspaceId)
-                  ensureRightExpanded()
-                  setShowContextMenu(false)
-                }}
-                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary"
-              >
-                <GitBranch className="h-4 w-4" aria-hidden="true" /> {t('shell.gitGraph')}
-              </button>
-            ) : gitCatalog?.loading ? (
-              <div role="status" className="px-2.5 py-2 text-xs text-text-tertiary">{t('gitGraph.scanningRepositories')}</div>
-            ) : (
-              <button type="button" role="menuitem" className="w-full rounded-md px-2.5 py-2 text-left text-xs text-text-secondary hover:bg-surface-hover" onClick={() => void useGitRepositoryStore.getState().refresh(activeWorkspaceId, true)}>
-                {t('gitGraph.rescanRepositories')}
-              </button>
-            )}
-          </div>
-        ) : null}
-
       {/* Main Content */}
-      <div className="flex flex-1 overflow-hidden relative">
+      <div className="desk-body flex flex-1 min-h-0 relative">
         {/* Provider Error Toast */}
         {!providerCheck.ok && !providerCheck.checking && !providerToastDismissed && (
           <div className="absolute top-2 right-2 z-20 bg-surface border border-border rounded-lg shadow-lg px-3 py-2 flex items-center gap-2 max-w-xs">
@@ -670,7 +753,9 @@ function App() {
           {...(isLeftEffectivelyCollapsed ? { inert: '' } : {})}
         >
           <AgentCommandCenter
-            width={sidebarExpandedWidth}
+            accountHost={accountHost}
+            navigationHost={setNavigationHost}
+            width={effectiveSidebarWidth || sidebarSize}
             onWidthChange={setSidebarWidth}
             onCreateWorkspace={() => setShowCreateModal(true)}
             onNewChat={openNewChat}
@@ -684,14 +769,17 @@ function App() {
           />
         </div>
 
-        <div className="relative min-w-0 flex-1 overflow-hidden">
+        <div className="desk-frame flex min-w-0 flex-1 flex-col overflow-hidden">
+          <div ref={setHeadingHost} className={activePanel ? 'hidden' : 'shrink-0'} />
+          <div className="relative min-h-0 flex-1">
           <div
             className={cn(
               'absolute inset-0 flex',
-              (activePanel || newChatVisible) && 'invisible pointer-events-none',
+              stacked && 'flex-col-reverse',
+              activePanel && 'invisible pointer-events-none',
             )}
-            aria-hidden={activePanel || newChatVisible ? true : undefined}
-            {...(activePanel || newChatVisible ? { inert: '' } : {})}
+            aria-hidden={activePanel ? true : undefined}
+            {...(activePanel ? { inert: '' } : {})}
           >
             {/* Keep all open workspace panels mounted across management navigation. */}
             <main className="flex-1 flex flex-col overflow-hidden relative">
@@ -714,21 +802,8 @@ function App() {
                   </div>
                 ))
               ) : null}
-            </main>
-
-            {activeWorkspaceId && (
-              <ContextWorkspace
-                width={rightPanelExpandedWidth}
-                isCollapsed={isRightEffectivelyCollapsed || activePanel !== null || newChatVisible}
-                onWidthChange={setRightPanelWidth}
-                workspaceId={activeWorkspaceId}
-                workspacePath={activeWorkspace?.folderPath}
-              />
-            )}
-          </div>
-
           {newChatVisible ? (
-            <div className="absolute inset-0 flex">
+            <div className="absolute inset-0 flex page-enter">
               <NewChatPage
                 workspaces={workspaces}
                 defaultWorkspaceId={lastSessionWorkspaceIdRef.current}
@@ -743,8 +818,23 @@ function App() {
             </div>
           ) : null}
 
+            </main>
+
+            {fileWorkspaceId && (
+              <ContextWorkspace
+                width={panelWidth}
+                stacked={stacked}
+                isCollapsed={isRightEffectivelyCollapsed || activePanel !== null}
+                onWidthChange={setRightPanelWidth}
+                workspaceId={fileWorkspaceId}
+                workspacePath={workspaces.find(w => w.id === fileWorkspaceId)?.folderPath}
+              />
+            )}
+          </div>
+
           {activePanel ? (
-            <div className="absolute inset-0 flex">
+            <div key={activePanel} className="page-enter absolute inset-0 flex">
+              <NavigationHost.Provider value={isLeftEffectivelyCollapsed ? null : navigationHost}>
               <ManagementWorkspace
                 onInstallSkill={openSkillInstall}
                 destination={activePanel}
@@ -753,13 +843,34 @@ function App() {
                 onClose={closePanel}
                 settingsCloseRequestToken={settingsCloseRequestToken}
                 onSettingsCloseCancelled={() => {
+                  afterSettingsClose.current = undefined
                   setPendingDestination(undefined)
                 }}
               />
+              </NavigationHost.Provider>
             </div>
           ) : null}
+          </div>
         </div>
       </div>
+      <footer className="desk-footer">
+        {activeWorkspaceId && activeWorkspaceSessionId && !managementTitle
+          ? <StatusBar sessionId={activeWorkspaceSessionId} workspaceId={activeWorkspaceId} />
+          : <div className="flex-1 truncate text-xs text-text-secondary">{workspaces.find(w => w.id === fileWorkspaceId)?.name}</div>}
+        {fileWorkspaceId && !activePanel && <button className="desk-icon" onClick={() => openFiles()} title={t('shell.files')} aria-label={t('shell.files')}><Folder /></button>}
+        {activeWorkspaceId && !managementTitle && <>
+          <button className="desk-icon" title={t('shell.browser')} aria-label={t('shell.browser')} disabled={!activeWorkspaceSessionId}
+            onClick={() => {
+              if (!activeWorkspaceSessionId) return
+              useContextTabStore.getState().openBrowser(activeWorkspaceSessionId, activeWorkspaceId)
+              useBrowserPaneStore.getState().setPaneOpen(activeWorkspaceSessionId, true)
+              ensureRightExpanded()
+            }}><Globe2 /></button>
+          <button className="desk-icon" title={t('shell.changes')} aria-label={t('shell.changes')}
+            onClick={() => { useContextTabStore.getState().openChangesWorkspace(activeWorkspaceId); ensureRightExpanded() }}><GitCompare /></button>
+        </>}
+        <button className="desk-icon" title={t('header.settings')} aria-label={t('header.settings')} onClick={() => openPanel('settings')}><Settings /></button>
+      </footer>
 
       {showCreateModal && (
         <CreateWorkspaceModal

@@ -45,11 +45,23 @@ describe('TaskPanel', () => {
     const { container } = render(<TaskPanel sessionId="s1" />)
     const root = container.firstChild as HTMLElement
     expect(root).not.toBeNull()
-    expect(root.className).toContain('max-w-xs')
+    expect(root).toHaveAttribute('aria-haspopup', 'dialog')
     expect(root.className).not.toContain('w-full')
   })
 
-  it('counts terminal tasks (completed, failed, killed) toward progress', () => {
+  it('lets the first outside click reach another control while dismissing the task list', async () => {
+    mockStore.tasks.s1 = [{ id: 't1', subject: 'Check status', status: 'pending' }]
+    const click = vi.fn()
+    render(<><TaskPanel sessionId="s1" /><button onClick={click}>Other action</button></>)
+    await userEvent.click(screen.getByRole('button', { name: 'taskPanelTitle' }))
+    expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-modal', 'true')
+    expect(document.querySelector('[data-modal-overlay]')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Other action' }))
+    expect(click).toHaveBeenCalledOnce()
+    expect(screen.queryByText('Check status')).toBeNull()
+  })
+
+  it('counts terminal tasks (completed, failed, killed) toward progress', async () => {
     mockStore.tasks.s1 = [
       ...Array.from({ length: 13 }, (_, i) => ({
         id: `c${i}`,
@@ -59,9 +71,10 @@ describe('TaskPanel', () => {
       { id: 'f1', subject: 'Failed task', status: 'failed' as const },
       { id: 'k1', subject: 'Killed task', status: 'killed' as const },
     ]
-    const { container } = render(<TaskPanel sessionId="s1" />)
+    render(<TaskPanel sessionId="s1" />)
     expect(screen.getByText('15/15')).toBeInTheDocument()
-    expect(container.querySelector('[style*="width: 100%"]')).not.toBeNull()
+    await userEvent.click(screen.getByRole('button'))
+    expect(screen.getByRole('dialog').querySelector('[style*="width: 100%"]')).not.toBeNull()
   })
 
   it('shows a failed-count badge when tasks have failed', () => {

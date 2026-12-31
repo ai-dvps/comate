@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
-import { ChevronRight, CircleAlert, PanelRightOpen, Shield } from 'lucide-react'
+import { ChevronRight, CircleAlert, ListTree, Shield } from 'lucide-react'
 import type { MessageSearchMatch } from '../hooks/useMessageSearch'
 import { formatDuration } from '../lib/time'
 import { useChatStore } from '../stores/chat-store'
@@ -26,7 +26,6 @@ interface Props {
   pendingToolUseId?: string
   autoApprovedTools?: Record<string, 'auto' | 'readonly'>
   currentMatch?: MessageSearchMatch | null
-  onOpenAllSteps?: () => void
 }
 
 function matches(item: TimelineItem, match?: MessageSearchMatch | null) {
@@ -132,7 +131,7 @@ function Step({ step, running, open, onOpenChange, autoApprovedTools, currentMat
 }
 
 function ProcessTimeline({
-  region, sessionId, resultMap, executing, pendingToolUseId, autoApprovedTools, currentMatch, onOpenAllSteps,
+  region, sessionId, resultMap, executing, pendingToolUseId, autoApprovedTools, currentMatch,
 }: Props) {
   const { t } = useTranslation('chat')
   const agentIds = useMemo(() => new Set(region.parts.flatMap(part =>
@@ -141,13 +140,14 @@ function ProcessTimeline({
   const agents = useChatStore(useShallow(state => agentIds.size
     ? state.subagents[sessionId]?.filter(agent => agentIds.has(agent.parentToolUseId))
     : undefined))
+  const [showAll, setShowAll] = useState(false)
   const { steps, items, endTime, errors, pending } = useMemo(
-    () => timelineSteps(region, resultMap, agents ?? [], !!executing), [region, resultMap, agents, executing],
+    () => timelineSteps(region, resultMap, agents ?? [], !!executing, !showAll), [region, resultMap, agents, executing, showAll],
   )
   // Undefined follows the lifecycle of this region. Explicit choices survive
   // streaming updates, including new source messages merged into the turn.
   const [manualOpen, setManualOpen] = useState<boolean>()
-  const expansion = useTimelineExpansion()
+  const expansion = useTimelineExpansion(showAll)
   const { details, setStepOpen } = expansion
   const { latest } = region
   const waiting = pending.some(({ part }) => part.type === 'tool_use' && part.toolUseId === pendingToolUseId)
@@ -188,26 +188,28 @@ function ProcessTimeline({
           endTime={endTime}
           onOpen={() => setManualOpen(!expanded)}
         />
-        {expanded && onOpenAllSteps && (
+        {expanded && (
           <button
             type="button"
-            title={t('timeline.allSteps')}
-            onClick={onOpenAllSteps}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md p-1 text-xs text-text-tertiary hover:bg-surface-hover hover:text-text-primary"
+            title={showAll ? t('common:shell.compactSteps') : t('timeline.allSteps')}
+            aria-expanded={showAll}
+            onClick={() => { setManualOpen(true); setShowAll(current => !current) }}
+            className="steps-control inline-flex shrink-0 items-center gap-1 rounded-md p-1 text-xs text-text-tertiary hover:bg-surface-hover hover:text-text-primary"
           >
-            <PanelRightOpen aria-hidden="true" className="size-3.5" />
-            {t('timeline.allSteps')}
+            <ListTree aria-hidden="true" className="size-3.5" />
+            {showAll ? t('common:shell.compactSteps') : t('timeline.allSteps')}
           </button>
         )}
       </div>
-      {expanded && (
+      <Collapsible open={expanded}>
+        <CollapsibleContent className="animate-process-item">
         <div className="relative mt-1 text-[max(12px,0.93em)] before:absolute before:bottom-4 before:left-[7.5px] before:top-4 before:w-px before:bg-border">
           {steps.map(step => step.kind === 'agent' ? (
             <AgentTimelineStep
               key={step.key}
               items={step.items}
               selected={hit === step ? step.items.find(item => matches(item, currentMatch)) : undefined}
-              open={hit === step || (details.get(step.key) ?? step.items.some(item => item.live || details.get(item.key)))}
+              open={hit === step || (details.get(step.key) ?? (showAll || step.items.some(item => item.live || details.get(item.key))))}
               onOpenChange={open => setStepOpen(step.key, open)}
               expansion={expansion}
               sessionId={sessionId}
@@ -226,7 +228,8 @@ function ProcessTimeline({
             />
           ))}
         </div>
-      )}
+        </CollapsibleContent>
+      </Collapsible>
       {firstError && (
         <button
           type="button"

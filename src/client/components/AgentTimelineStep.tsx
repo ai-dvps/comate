@@ -33,7 +33,7 @@ export function AgentRow({
     : live ? t('timeline.running') : t('timeline.agentUnknown')
   const activity = live && !waiting && agent ? agentActivity(agent, t) : undefined
   const expanded = selected === item || (expansion.details.get(item.key) ??
-    (live && !waiting && !!agent?.messages.length))
+    (expansion.showAll || (live && !waiting && !!agent?.messages.length)))
   const detail = [agentType !== name && agentType, activity || label].filter(Boolean).join(' · ')
   const Icon = waiting ? ShieldQuestion : failed ? CircleAlert : live ? LoaderCircle : done ? CircleCheck : CircleDashed
   const tone = waiting ? 'text-attention' : failed ? 'text-destructive' : live ? 'text-accent' : done ? 'text-success' : 'text-text-tertiary'

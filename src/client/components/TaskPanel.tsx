@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useState, useEffect, useCallback } from 'react'
+import { Popover, PopoverTrigger, PopoverContent, Portal } from '@radix-ui/react-popover'
 import {
   Circle,
   Loader2,
@@ -7,8 +7,6 @@ import {
   XCircle,
   PauseCircle,
   Ban,
-  ChevronDown,
-  ChevronUp,
   ListTodo,
 } from 'lucide-react'
 
@@ -56,25 +54,21 @@ const statusConfig = {
 }
 
 function TaskRow({ task }: { task: TaskItem }) {
+  const { t } = useTranslation('common')
   const config = statusConfig[task.status] ?? statusConfig.pending
   const Icon = config.icon
   const isDone = task.status === 'completed' || task.status === 'killed'
   const isActive = task.status === 'in_progress' || task.status === 'paused'
 
   return (
-    <div
-      className={cn(
-        'flex items-start gap-2.5 py-2 px-3 rounded-md',
-        isDone && 'opacity-50',
-      )}
-    >
+    <div className="flex items-start gap-2.5 px-3 py-2">
       <Icon className={cn('size-4 mt-0.5 shrink-0', config.iconClass)} />
       <div className="min-w-0 flex-1">
         <span
           className={cn(
             'whitespace-normal break-words',
             isDone
-              ? 'text-text-tertiary line-through'
+              ? 'text-text-secondary'
               : task.status === 'failed'
                 ? 'text-destructive'
                 : 'text-text-primary',
@@ -86,6 +80,7 @@ function TaskRow({ task }: { task: TaskItem }) {
           <p className="text-xs text-text-tertiary mt-0.5">{task.activeForm}</p>
         )}
       </div>
+      <span className="shrink-0 text-xs text-text-tertiary">{t(`taskState.${task.status}`, config.label)}</span>
     </div>
   )
 }
@@ -94,92 +89,38 @@ export default function TaskPanel({ sessionId }: TaskPanelProps) {
   const { t } = useTranslation('chat')
   const tasks = useChatStore((s) => s.tasks[sessionId] ?? EMPTY_ARRAY)
   const { chatFontSize } = useAppSettings()
-  const [expanded, setExpanded] = useState(false)
 
   const finishedCount = tasks.filter(
     (t) => t.status === 'completed' || t.status === 'failed' || t.status === 'killed',
   ).length
   const failedCount = tasks.filter((t) => t.status === 'failed').length
-  const inProgressCount = tasks.filter((t) => t.status === 'in_progress').length
   const total = tasks.length
-
-  const toggle = useCallback(() => setExpanded((e) => !e), [])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExpanded(false)
-    }
-    if (expanded) {
-      window.addEventListener('keydown', onKey)
-    }
-    return () => window.removeEventListener('keydown', onKey)
-  }, [expanded])
-
-  // Auto-collapse when switching sessions (sessionId changes)
-  useEffect(() => {
-    setExpanded(false)
-  }, [sessionId])
-
   if (total === 0) return null
 
   const progressPercent = total > 0 ? (finishedCount / total) * 100 : 0
 
   return (
-    <div className="pointer-events-auto rounded-lg border border-border bg-surface p-3 shadow-lg max-w-xs">
-      <button
-        onClick={toggle}
-        className="w-full flex items-center gap-2 hover:bg-surface-hover transition-colors rounded-md p-1 -m-1"
-        aria-label={t('taskPanelTitle')}
-        title={t('taskPanelTitle')}
-      >
-        <ListTodo className="size-4 text-text-tertiary shrink-0" />
-        <span className="text-xs font-medium text-text-secondary shrink-0">
-          {t('taskPanelTitle')}
-        </span>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <div className="flex-1 h-1.5 bg-surface-active rounded-full overflow-hidden">
-              <div
-                className="h-full bg-accent rounded-full transition-all duration-300"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-            <span className="text-xs text-text-secondary shrink-0">
-              {finishedCount}/{total}
-            </span>
+    <Popover key={sessionId}>
+      <PopoverTrigger aria-label={t('taskPanelTitle')} title={t('taskPanelTitle')}>
+        <ListTodo aria-hidden="true" />
+        <span>{t('taskPanelTitle')}</span>
+        {failedCount > 0 && <small className="rounded bg-destructive/10 px-1 text-destructive">{failedCount}</small>}
+        <small className={failedCount ? 'text-destructive' : 'text-text-tertiary'}>{finishedCount}/{total}</small>
+      </PopoverTrigger>
+      <Portal>
+        <PopoverContent onOpenAutoFocus={event => event.preventDefault()} align="end" sideOffset={9} aria-label={t('taskPanelTitle')} className="float-panel w-[352px]">
+          <div className="flex items-center justify-between px-3 py-2">
+            <strong>{t('taskPanelTitle')}</strong>
+            <span className="text-xs tabular-nums text-text-secondary">{finishedCount}/{total}</span>
           </div>
-        </div>
-        {inProgressCount > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-agent/10 px-2 py-0.5 text-[11px] font-medium text-agent shrink-0">
-            <Loader2 className="size-3 animate-spin" />
-            {inProgressCount}
-          </span>
-        )}
-        {failedCount > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive shrink-0">
-            <XCircle className="size-3" />
-            {failedCount}
-          </span>
-        )}
-        {expanded ? (
-          <ChevronUp className="size-3.5 text-text-tertiary shrink-0" />
-        ) : (
-          <ChevronDown className="size-3.5 text-text-tertiary shrink-0" />
-        )}
-      </button>
-
-      {expanded && (
-        <div
-          className="mt-2 max-h-64 overflow-y-auto"
-          style={{ fontSize: chatFontSize }}
-        >
-          <div className="py-1">
-            {tasks.map((task) => (
-              <TaskRow key={task.id} task={task} />
-            ))}
+          <div className="mx-3 mb-2 h-1 overflow-hidden rounded-full bg-surface-active">
+            <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${progressPercent}%` }} />
           </div>
-        </div>
-      )}
-    </div>
+          <div className="max-h-80 overflow-y-auto" style={{ fontSize: chatFontSize }}>
+            {tasks.map(task => <TaskRow key={task.id} task={task} />)}
+          </div>
+        </PopoverContent>
+      </Portal>
+    </Popover>
   )
 }

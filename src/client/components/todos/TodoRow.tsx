@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CalendarClock, Check, CirclePlay, Github, Moon, Repeat2, SkipForward, X, XCircle } from 'lucide-react'
+import { CalendarClock, Check, CirclePlay, Folder, Github, Moon, Repeat2, SkipForward, X, XCircle } from 'lucide-react'
 import { MAX_TODO_TEXT_LENGTH, type Todo, type TodoExecutionType, type TodoLatestRun } from '../../stores/todo-store'
 import { cn } from '../ui/utils'
 import { Badge } from '../ui/badge'
 
 interface TodoRowProps {
   todo: Todo
+  workspaceName?: string
   selected: boolean
   onSelect: () => void
   onToggle: () => void
@@ -44,7 +45,7 @@ function RunStatusIcon({ status }: { status: TodoLatestRun['status'] }) {
   }
 }
 
-export default function TodoRow({ todo, selected, onSelect, onToggle, onDelete, onRename }: TodoRowProps) {
+export default function TodoRow({ todo, workspaceName, selected, onSelect, onToggle, onDelete, onRename }: TodoRowProps) {
   const { t } = useTranslation('todos')
   const done = todo.status === 'done'
   const labelOverflow = todo.labels.length > 2 ? todo.labels.length - 2 : 0
@@ -181,7 +182,13 @@ export default function TodoRow({ todo, selected, onSelect, onToggle, onDelete, 
           )}
         </div>
 
+        {todo.content && <p className="truncate text-xs text-text-secondary">{todo.content}</p>}
         <div className="flex flex-wrap items-center gap-1.5">
+          {workspaceName && (
+            <Badge variant="outline" className="max-w-full gap-1 bg-surface px-1.5 py-0.5 text-[11px] font-normal text-text-secondary">
+              <Folder size={12} aria-hidden="true" /><span className="truncate">{workspaceName}</span>
+            </Badge>
+          )}
           {todo.latestRun && (
             <Badge
               variant="outline"

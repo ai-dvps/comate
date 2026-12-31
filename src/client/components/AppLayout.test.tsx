@@ -77,6 +77,7 @@ vi.mock('../components/ContextWorkspace', () => ({
 vi.mock('../components/CustomTitlebar', () => ({
   default: ({
     contextAvailable,
+    tools,
     onAddTab,
     onNewChat,
     onToggleLeft,
@@ -85,6 +86,7 @@ vi.mock('../components/CustomTitlebar', () => ({
     rightCollapsed,
   }: {
     contextAvailable: boolean
+    tools?: React.ReactNode
     onAddTab: () => void
     onNewChat: () => void
     onToggleLeft: () => void
@@ -98,6 +100,7 @@ vi.mock('../components/CustomTitlebar', () => ({
       data-left-collapsed={leftCollapsed}
       data-right-collapsed={rightCollapsed}
     >
+      {tools}
       <button type="button" onClick={onAddTab}>Add context tab</button>
       {leftCollapsed ? <button type="button" onClick={onNewChat}>Titlebar new chat</button> : null}
       <button type="button" onClick={onToggleLeft}>Toggle left panel</button>

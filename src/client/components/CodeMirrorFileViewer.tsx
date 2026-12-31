@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
-import { Copy, FileAudio, FileWarning } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { insertInPrompt } from '../lib/prompt-insertion'
+import { AtSign, Quote, Copy, FileAudio, FileWarning } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from './ui/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
@@ -36,6 +37,19 @@ export default function CodeMirrorFileViewer({
   const videoLoadFailed = Boolean(tab.videoUrl && failedMediaUrl === tab.videoUrl)
   const audioLoadFailed = Boolean(tab.audioUrl && failedMediaUrl === tab.audioUrl)
 
+  const content = useRef<HTMLDivElement>(null)
+  const [excerpt, setExcerpt] = useState('')
+  useEffect(() => {
+    setExcerpt('')
+    const readSelection = () => {
+      const selection = window.getSelection()
+      setExcerpt(selection && content.current?.contains(selection.anchorNode)
+        && content.current.contains(selection.focusNode) ? selection.toString() : '')
+    }
+    document.addEventListener('selectionchange', readSelection)
+    return () => document.removeEventListener('selectionchange', readSelection)
+  }, [tab.path, tab.content])
+
   const handleCopy = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(tab.content)
@@ -45,10 +59,10 @@ export default function CodeMirrorFileViewer({
   }, [tab.content])
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="file-viewer flex flex-col h-full">
       <div
         data-testid="file-viewer-header"
-        className="flex items-center justify-between px-4 py-1.5 border-b border-border/50 flex-shrink-0"
+        className="file-viewer-header flex items-center justify-between px-4 py-1.5 border-b border-border/50 flex-shrink-0"
       >
         <div className="flex items-center gap-2 min-w-0">
           <svg
@@ -65,10 +79,10 @@ export default function CodeMirrorFileViewer({
             />
           </svg>
           <span
-            className="text-sm text-text-primary font-mono truncate"
+            className="truncate text-[13px] font-semibold"
             title={absolutePath}
           >
-            {absolutePath}
+            {tab.name}
           </span>
         </div>
 
@@ -88,15 +102,23 @@ export default function CodeMirrorFileViewer({
             </Tooltip>
           )}
           {headerActions}
+          <button type="button" className="desk-btn reference-file" aria-label={t('shell.mention')} title={t('shell.mention')}
+            onClick={() => insertInPrompt(tab.workspaceId, { path: tab.path })}>
+            <AtSign aria-hidden="true" /><span>{t('shell.mention')}</span>
+          </button>
         </div>
       </div>
 
+      {tab.path.includes('/') && <div className="file-breadcrumb" title={absolutePath}>
+        <button type="button" className="truncate" title={t('shell.showInTree')}
+          onClick={() => window.dispatchEvent(new Event('comate:reveal-file'))}>{tab.path.split('/').join('  ›  ')}</button>
+      </div>}
       {(reloadFailed || tab.reloaded) && (
         <div role="status" className="px-4 py-1.5 text-xs text-text-secondary border-b border-border/50 flex-shrink-0">
           {t(reloadFailed ? 'fileReloadFailed' : 'fileReloaded')}
         </div>
       )}
-      <div className={cn('flex-1 overflow-auto', isMarkdown(tab.name) && 'p-0')} data-testid="file-viewer-content">
+      <div className={cn('flex-1 overflow-auto', isMarkdown(tab.name) && 'p-0')} ref={content} data-testid="file-viewer-content">
         {tab.videoUrl && !videoLoadFailed ? (
           <div className="flex items-center justify-center h-full p-4 bg-black/90">
             <video
@@ -120,7 +142,7 @@ export default function CodeMirrorFileViewer({
               className="text-sm font-mono text-text-secondary break-all text-center max-w-full"
               title={tab.name}
             >
-              {tab.name}
+              {absolutePath}
             </span>
             <audio
               src={tab.audioUrl}
@@ -162,6 +184,13 @@ export default function CodeMirrorFileViewer({
           />
         )}
       </div>
+      {!tab.isBinary && !tab.imageDataUrl && !tab.videoUrl && !tab.audioUrl && (
+        <button className="quote-file" type="button" disabled={!excerpt.trim()}
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => insertInPrompt(tab.workspaceId, { path: tab.path, excerpt })}>
+          <Quote size={14} />{t(excerpt.trim() ? 'shell.quote' : 'shell.quoteHint')}
+        </button>
+      )}
     </div>
   )
 }

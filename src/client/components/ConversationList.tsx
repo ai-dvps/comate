@@ -14,12 +14,12 @@ import ConversationRow, { type ConversationRenderRow } from './ConversationRow'
 
 interface ConversationListProps {
   sessionId: string
+  workspaceId?: string
   rows: ConversationRenderRow[]
   projection: ConversationProjection
   displayMode: DisplayMode
   chatFontSize: number
   onOpenWorkflow?: (runId: string) => void
-  onOpenProcessRegion?: (messageId: string, regionIndex: number) => void
   isVisible: boolean
   searchMatches: MessageSearchMatch[]
   currentMatch: MessageSearchMatch | null
@@ -29,17 +29,19 @@ interface ConversationListProps {
 export default function ConversationList({
   sessionId,
   rows,
+  workspaceId,
   projection,
   displayMode,
   chatFontSize,
   onOpenWorkflow,
-  onOpenProcessRegion,
   isVisible,
   searchMatches,
   currentMatch,
   autoApprovedTools,
 }: ConversationListProps) {
   const { t } = useTranslation('chat')
+  const agent = useChatStore(state => state.sessions?.[workspaceId ?? '']?.find(s => s.id === sessionId)?.backend)
+  const backend = agent === 'codex' || agent === 'opencode' || agent === 'deepseek' ? agent : 'claude'
   const isCompacting = useChatStore((state) => state.isCompacting[sessionId] || false)
   const follow = useConversationFollow()
   const scrollerRef = useRef<HTMLDivElement | null>(null)
@@ -179,15 +181,15 @@ export default function ConversationList({
           ) : rows.map((row, index) => (
             <div
               key={row.key}
-              className="mx-auto w-full max-w-3xl px-3 pb-4"
+              className="conversation-turn mx-auto w-full max-w-3xl px-3 pb-4"
               style={chatFontStyle}
               data-item-index={index}
               data-item-key={row.key}
             >
               <ConversationRow
+                backend={backend}
                 row={row}
                 onOpenWorkflow={onOpenWorkflow}
-                onOpenProcessRegion={onOpenProcessRegion}
                 sessionId={sessionId}
                 autoApprovedTools={autoApprovedTools}
                 searchMatches={searchMatches}
@@ -198,7 +200,7 @@ export default function ConversationList({
           ))}
           {isCompacting && (
             <div
-              className="mx-auto w-full max-w-3xl px-3 pb-4"
+              className="conversation-turn mx-auto w-full max-w-3xl px-3 pb-4"
               style={chatFontStyle}
             >
               <CompactingIndicator sessionId={sessionId} />

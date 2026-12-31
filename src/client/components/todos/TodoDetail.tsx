@@ -26,6 +26,7 @@ import { EditorView } from '@codemirror/view'
 import { openSessionDirect } from '../../lib/session-jump'
 
 interface TodoDetailProps {
+  visible?: boolean
   todo: Todo | null
   width: number
   onWidthChange: (width: number) => void
@@ -55,6 +56,7 @@ function RunStatusIcon({ status }: { status: TodoRun['status'] }) {
  * kept out of cross-workspace aggregation (R17) at the data layer.
  */
 export default function TodoDetail({
+  visible = true,
   todo,
   width,
   onWidthChange,
@@ -87,7 +89,7 @@ export default function TodoDetail({
   // Derived so the runs effect below can depend on the primitive fields it
   // actually reads; depending on `todo` itself would refetch on every parent
   // re-render that produces a new (equal-content) object.
-  const todoId = todo?.id
+  const todoId = visible ? todo?.id : undefined
   const todoUpdatedAt = todo?.updatedAt
 
   useEffect(() => {
