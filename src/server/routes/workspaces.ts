@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { store } from '../storage/sqlite-store.js';
 import { wecomBotService } from '../services/wecom-bot-service.js';
 import { wecomUserResolver } from '../services/wecom-user-resolver.js';
@@ -107,10 +107,14 @@ router.post('/:id/open', async (req, res) => {
   }
 });
 
-// PUT /api/workspaces/:id
-router.put('/:id', async (req, res) => {
+// PUT keeps the existing settings replacement contract. PATCH is used by
+// workspace autosave and only changes the preferences supplied by the editor.
+router.put('/:id', updateWorkspace);
+router.patch('/:id', updateWorkspace);
+async function updateWorkspace(req: Request<{ id: string }>, res: Response) {
   try {
-    const input = req.body as UpdateWorkspaceInput;
+    const input: UpdateWorkspaceInput = { ...req.body };
+    const changedSettings = input.settings;
     if (input.mcpServers !== undefined && store.mcp.isWorkspaceMigrated(req.params.id)) {
       const existing = await store.get(req.params.id);
       const normalized = (servers: NonNullable<UpdateWorkspaceInput['mcpServers']>) =>
@@ -132,7 +136,8 @@ router.put('/:id', async (req, res) => {
         res.status(404).json({ error: 'Workspace not found' });
         return;
       }
-      input.settings = mergeSiteAuthForUpdate(existing.settings ?? {}, input.settings);
+      const settings = mergeSiteAuthForUpdate(existing.settings ?? {}, input.settings);
+      input.settings = req.method === 'PATCH' ? { ...existing.settings, ...settings } : settings;
     }
 
     const workspace = await store.update(req.params.id, input);
@@ -142,9 +147,9 @@ router.put('/:id', async (req, res) => {
     }
 
     if (
-      input.settings?.wecomToolPermissions !== undefined ||
-      input.settings?.wecomBotIsolation !== undefined ||
-      input.settings?.sensitiveFileDenylist !== undefined
+      changedSettings?.wecomToolPermissions !== undefined ||
+      changedSettings?.wecomBotIsolation !== undefined ||
+      changedSettings?.sensitiveFileDenylist !== undefined
     ) {
       chatService.scheduleRebuildsForWorkspaceLegacyPolicy(req.params.id);
     }
@@ -153,7 +158,7 @@ router.put('/:id', async (req, res) => {
     // the gate, sandbox, and settings pin for every bot session — rebuild all
     // of this workspace's live bot runtimes so none keeps the old model's
     // frozen configuration.
-    if (input.settings?.botPermissionSandboxDisabled !== undefined) {
+    if (changedSettings?.botPermissionSandboxDisabled !== undefined) {
       chatService.scheduleRebuildsForWorkspaceBotSessions(req.params.id);
     }
 
@@ -162,7 +167,7 @@ router.put('/:id', async (req, res) => {
     console.error('Failed to update workspace:', error);
     res.status(500).json({ error: 'Failed to update workspace' });
   }
-});
+}
 
 // GET /api/workspaces/:id/bot/status
 router.get('/:id/bot/status', async (req, res) => {

@@ -168,7 +168,7 @@ vi.mock('../lib/updater-api', async () => {
   };
 });
 
-describe('SettingsPanel workspace tab local footer', () => {
+describe('SettingsPanel navigation and workspace preferences', () => {
   beforeEach(() => {
     cleanup();
     vi.clearAllMocks();
@@ -259,218 +259,134 @@ describe('SettingsPanel workspace tab local footer', () => {
     expect(uiFontSize).toHaveValue(16);
   });
 
-  it('renders the workspace footer with disabled actions when clean', async () => {
+  function openWorkspace() {
     const onClose = vi.fn();
+    const view = renderWithI18n(<SettingsPanel onClose={onClose} initialWorkspaceId={workspace1.id} />);
+    return { ...view, onClose };
+  }
 
-    await act(async () => {
-      renderWithI18n(<SettingsPanel onClose={onClose} />);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
-
-    expect(screen.getByRole('button', { name: /^Save$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Save$/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Cancel/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Cancel/i })).toBeDisabled();
-  });
-
-  it('shows the local Save/Cancel footer when workspace fields are dirty', async () => {
-    const onClose = vi.fn();
-
-    await act(async () => {
-      renderWithI18n(<SettingsPanel onClose={onClose} />);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
-    const nameInput = screen.getByDisplayValue('Workspace One') as HTMLInputElement;
-
-    await act(async () => {
-      fireEvent.change(nameInput, { target: { value: 'Workspace One Updated' } });
-      await Promise.resolve();
-    });
-
-    expect(screen.getByRole('button', { name: /Save/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Cancel/i })).toBeInTheDocument();
-  });
-
-  it('saves the workspace and disables the footer buttons when Save is clicked', async () => {
-    const onClose = vi.fn();
-
-    await act(async () => {
-      renderWithI18n(<SettingsPanel onClose={onClose} />);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
-    const nameInput = screen.getByDisplayValue('Workspace One') as HTMLInputElement;
-
-    await act(async () => {
-      fireEvent.change(nameInput, { target: { value: 'Workspace One Updated' } });
-      await Promise.resolve();
-    });
-
-    const saveButton = screen.getByRole('button', { name: /^Save$/i });
-    expect(saveButton).not.toBeDisabled();
-
-    await act(async () => {
-      fireEvent.click(saveButton);
-      await Promise.resolve();
-    });
-
-    await waitFor(() => {
-      expect(mockUpdateWorkspace).toHaveBeenCalledWith(
-        workspace1.id,
-        expect.objectContaining({ name: 'Workspace One Updated' }),
-      );
-    });
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /^Save$/i })).toBeDisabled();
-    });
-  });
-
-  it('reverts the workspace and disables the footer buttons when Cancel is clicked', async () => {
-    const onClose = vi.fn();
-
-    await act(async () => {
-      renderWithI18n(<SettingsPanel onClose={onClose} />);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
-    const nameInput = screen.getByDisplayValue('Workspace One') as HTMLInputElement;
-
-    await act(async () => {
-      fireEvent.change(nameInput, { target: { value: 'Workspace One Updated' } });
-      await Promise.resolve();
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
-      await Promise.resolve();
-    });
-
-    expect(nameInput.value).toBe('Workspace One');
-    expect(screen.getByRole('button', { name: /^Save$/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Cancel/i })).toBeDisabled();
+  it('coalesces edits while typing and saves just the changed fields without footer actions', async () => {
+    openWorkspace();
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    expect(screen.queryByRole('button', { name: /^(Save|Cancel)$/i })).not.toBeInTheDocument();
+    fireEvent.change(name, { target: { value: 'New' } });
+    fireEvent.change(name, { target: { value: 'New name' } });
     expect(mockUpdateWorkspace).not.toHaveBeenCalled();
-  });
-
-  it('prompts to save when switching workspaces with unsaved changes', async () => {
-    const onClose = vi.fn();
-
-    await act(async () => {
-      renderWithI18n(<SettingsPanel onClose={onClose} />);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
-    const nameInput = screen.getByDisplayValue('Workspace One') as HTMLInputElement;
-
-    await act(async () => {
-      fireEvent.change(nameInput, { target: { value: 'Workspace One Updated' } });
-      await Promise.resolve();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Workspace Two/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
-    });
-  });
-
-  it('saves and switches workspaces when choosing Save in the switch guard', async () => {
-    const onClose = vi.fn();
-
-    await act(async () => {
-      renderWithI18n(<SettingsPanel onClose={onClose} />);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
-    const nameInput = screen.getByDisplayValue('Workspace One') as HTMLInputElement;
-
-    await act(async () => {
-      fireEvent.change(nameInput, { target: { value: 'Workspace One Updated' } });
-      await Promise.resolve();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Workspace Two/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Save changes/i }));
-      await Promise.resolve();
-    });
-
-    await waitFor(() => {
-      expect(mockUpdateWorkspace).toHaveBeenCalledWith(
-        workspace1.id,
-        expect.objectContaining({ name: 'Workspace One Updated' }),
-      );
-    });
-
-    expect(screen.getByDisplayValue('Workspace Two')).toBeInTheDocument();
-  });
-
-  it('discards and switches workspaces when choosing Discard in the switch guard', async () => {
-    const onClose = vi.fn();
-
-    await act(async () => {
-      renderWithI18n(<SettingsPanel onClose={onClose} />);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
-    const nameInput = screen.getByDisplayValue('Workspace One') as HTMLInputElement;
-
-    await act(async () => {
-      fireEvent.change(nameInput, { target: { value: 'Workspace One Updated' } });
-      await Promise.resolve();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Workspace Two/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Discard/i }));
-      await Promise.resolve();
-    });
-
-    expect(mockUpdateWorkspace).not.toHaveBeenCalled();
-    expect(screen.getByDisplayValue('Workspace Two')).toBeInTheDocument();
-  });
-
-  it('stays on the current workspace when choosing Keep editing in the switch guard', async () => {
-    const onClose = vi.fn();
-
-    await act(async () => {
-      renderWithI18n(<SettingsPanel onClose={onClose} />);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
-    const nameInput = screen.getByDisplayValue('Workspace One') as HTMLInputElement;
-
-    await act(async () => {
-      fireEvent.change(nameInput, { target: { value: 'Workspace One Updated' } });
-      await Promise.resolve();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Workspace Two/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
-    });
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Keep editing/i }));
-      await Promise.resolve();
-    });
-
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
-    expect(screen.getByDisplayValue('Workspace One Updated')).toBeInTheDocument();
+    await waitFor(() => expect(mockUpdateWorkspace).toHaveBeenCalledTimes(1));
+    expect(mockUpdateWorkspace).toHaveBeenCalledWith(workspace1.id, { name: 'New name' });
+  });
+
+  it('updates the correct workspace when switching, leaving the tab and closing immediately', async () => {
+    const user = userEvent.setup();
+    const { onClose } = openWorkspace();
+    await user.type(screen.getByLabelText('Description'), 'First');
+    await user.click(screen.getByRole('button', { name: 'Workspace Two' }));
+    expect(mockUpdateWorkspace).toHaveBeenNthCalledWith(1, workspace1.id, { description: 'First' });
+    expect(screen.getByLabelText('Name')).toHaveValue('Workspace Two');
+    await user.type(screen.getByLabelText('Description'), 'Second');
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    expect(mockUpdateWorkspace).toHaveBeenNthCalledWith(2, workspace2.id, { description: 'Second' });
+    await user.click(screen.getByRole('button', { name: 'Workspace' }));
+    await user.type(screen.getByLabelText('Name'), ' edited');
+    await user.click(screen.getByRole('button', { name: 'Back to chat' }));
+    expect(mockUpdateWorkspace).toHaveBeenNthCalledWith(3, workspace2.id, { name: 'Workspace Two edited' });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('flushes on unmount and serializes edits even if settings reopen before the first request finishes', async () => {
+    let finish!: () => void;
+    mockUpdateWorkspace.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    const first = openWorkspace();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'First edit' } });
+    first.unmount();
+    expect(mockUpdateWorkspace).toHaveBeenCalledWith(workspace1.id, { name: 'First edit' });
+
+    const next = openWorkspace();
+    const name = screen.getByLabelText('Name');
+    expect(name).toHaveValue('First edit');
+    fireEvent.change(name, { target: { value: 'Latest name' } });
+    fireEvent.blur(name);
+    expect(mockUpdateWorkspace).toHaveBeenCalledTimes(1);
+    next.unmount();
+    await act(async () => finish());
+    expect(mockUpdateWorkspace).toHaveBeenCalledTimes(2);
+    expect(mockUpdateWorkspace).toHaveBeenLastCalledWith(workspace1.id, { name: 'Latest name' });
+  });
+
+  it('keeps a failed edit available to retry across workspace switches', async () => {
+    const user = userEvent.setup();
+    mockUpdateWorkspace.mockRejectedValueOnce(new Error('Offline'));
+    openWorkspace();
+    await user.type(screen.getByLabelText('Description'), 'Retry this');
+    await user.tab();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
+    await user.click(screen.getByRole('button', { name: 'Workspace Two' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Workspace One' }));
+    expect(screen.getByLabelText('Description')).toHaveValue('Retry this');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(mockUpdateWorkspace).toHaveBeenCalledTimes(2);
+    expect(mockUpdateWorkspace).toHaveBeenLastCalledWith(workspace1.id, { description: 'Retry this' });
+  });
+
+  it('leaves an empty name unchanged and accepts zero and negative retention days', async () => {
+    const user = userEvent.setup();
+    openWorkspace();
+    const name = screen.getByLabelText('Name');
+    await user.clear(name);
+    await user.tab();
+    expect(name).toHaveValue(workspace1.name);
+    await user.click(screen.getByRole('button', { name: 'Bot' }));
+    const days = screen.getByLabelText(/Prompt History Retention/);
+    await user.clear(days);
+    await user.type(days, '1.5');
+    await user.tab();
+    expect(days).toHaveValue(30);
     expect(mockUpdateWorkspace).not.toHaveBeenCalled();
+    for (const value of [0, -1, 90]) {
+      await user.clear(days);
+      await user.type(days, String(value));
+      await user.keyboard('{Enter}');
+      expect(mockUpdateWorkspace).toHaveBeenLastCalledWith(workspace1.id, { settings: { promptHistoryRetentionDays: value } });
+    }
+    await user.type(screen.getByLabelText('File Prompt Template'), 'Read this');
+    await user.tab();
+    expect(mockUpdateWorkspace).toHaveBeenLastCalledWith(workspace1.id, { settings: { wecomFilePromptTemplate: 'Read this' } });
+  });
+
+  it('commits the focused field on a programmatic workspace change without waiting for blur', async () => {
+    const user = userEvent.setup();
+    const view = openWorkspace();
+    await user.click(screen.getByRole('button', { name: 'Bot' }));
+    const days = screen.getByLabelText(/Prompt History Retention/);
+    await user.clear(days);
+    await user.type(days, '42');
+    expect(mockUpdateWorkspace).not.toHaveBeenCalled();
+    await act(async () => {
+      view.rerender(
+        <I18nextProvider i18n={i18n}>
+          <SettingsPanel onClose={view.onClose} initialWorkspaceId={workspace2.id} />
+        </I18nextProvider>,
+      );
+    });
+    expect(mockUpdateWorkspace).toHaveBeenCalledWith(workspace1.id, { settings: { promptHistoryRetentionDays: 42 } });
+    expect(screen.getByLabelText('Name')).toHaveValue('Workspace Two');
+  });
+
+  it('keeps denylist lines editable until focus leaves and saves the normalized list on Escape', async () => {
+    const user = userEvent.setup();
+    const { onClose } = openWorkspace();
+    await user.click(screen.getByRole('button', { name: 'Security' }));
+    const list = screen.getByLabelText('Sensitive File Denylist');
+    await user.type(list, '*.env{Enter}{Enter}  *.pem ');
+    expect(list).toHaveValue('*.env\n\n  *.pem ');
+    expect(mockUpdateWorkspace).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(mockUpdateWorkspace).toHaveBeenCalledWith(workspace1.id, { settings: { sensitiveFileDenylist: ['*.env', '*.pem'] } });
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   describe('settings deep-link seeding', () => {

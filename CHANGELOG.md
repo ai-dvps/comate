@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Workspace settings** — Edits save automatically when you pause typing or leave a field. Switching workspaces no longer prompts you to save. If an update fails, you can retry it in the workspace editor.
 - **General settings** — Preferences save automatically. Press Enter or leave the archive threshold field to apply a positive whole number of days.
 - **Provider settings** — Select a provider on the left to review usage and edit its configuration on the right. Switching between providers keeps a separate draft for each one while the page is open.
 - **Agent settings** — Browse agents on the left and edit their settings on the right. Choose “Set as default” to change the agent for new conversations.

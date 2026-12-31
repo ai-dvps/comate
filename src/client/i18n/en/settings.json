@@ -342,6 +342,8 @@
     "danger": "Danger Zone"
   },
   "workspace": {
+    "autosaveFailed": "Could not save changes to “{{name}}”.",
+    "retry": "Retry",
     "name": "Name",
     "description": "Description",
     "folderPath": "Folder Path",
@@ -717,7 +719,6 @@
     "error": "Failed to create workspace"
   },
   "workspaceSwitcher": {
-    "switchWorkspace": "Switch workspace",
     "workspaces": "Workspaces",
     "noWorkspaces": "No workspaces yet",
     "searchPlaceholder": "Search workspaces...",

@@ -18,6 +18,7 @@ import { useWorkspaceStore } from '../stores/workspace-store'
 import { useTheme } from '../hooks/use-theme'
 import { useAppSettings } from '../hooks/use-app-settings'
 import type { ApprovalMode } from '../hooks/use-app-settings'
+import { useWorkspaceAutosave, type WorkspaceFields } from '../hooks/use-workspace-autosave'
 import { useUpdaterStore } from '../stores/updater-store'
 import { checkForUpdates, getAppVersion, downloadAndInstallUpdate, restartToUpdate, dismissUpdate } from '../lib/updater-api'
 import { MISSING_UPDATE_FEED_ERROR } from '../../shared/updater-contract'
@@ -244,30 +245,6 @@ type SettingsTab = 'general' | 'appearance' | 'workspace' | 'backend' | 'provide
 
 type WorkspaceSection = 'general' | 'bot' | 'security' | 'danger'
 
-interface WorkspaceFormState {
-  name: string
-  description: string
-  folderPath: string
-  skills: { name: string }[]
-  hooks: { name: string; scriptPath: string }[]
-  wecomFilePromptTemplate: string
-  promptHistoryRetentionDays: string
-  sensitiveFileDenylist: string[]
-}
-
-function buildWorkspaceFormState(workspace: Workspace): WorkspaceFormState {
-  return {
-    name: workspace.name,
-    description: workspace.description,
-    folderPath: workspace.folderPath,
-    skills: [...workspace.skills],
-    hooks: [...workspace.hooks],
-    wecomFilePromptTemplate: (workspace.settings?.wecomFilePromptTemplate as string) || '',
-    promptHistoryRetentionDays: String(workspace.settings?.promptHistoryRetentionDays ?? 30),
-    sensitiveFileDenylist: (workspace.settings?.sensitiveFileDenylist as string[]) || [],
-  }
-}
-
 export default function SettingsPanel({
   onClose,
   closeRequestToken = 0,
@@ -277,13 +254,12 @@ export default function SettingsPanel({
   const { t } = useTranslation('settings')
   const workspaces = useWorkspaceStore((s) => s.workspaces)
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
-  const updateWorkspace = useWorkspaceStore((s) => s.updateWorkspace)
   const deleteWorkspace = useWorkspaceStore((s) => s.deleteWorkspace)
   const storeError = useWorkspaceStore((s) => s.error)
   const isStoreLoading = useWorkspaceStore((s) => s.isLoading)
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>('general')
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialWorkspaceId ? 'workspace' : 'general')
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState(initialWorkspaceId || activeWorkspaceId || workspaces[0]?.id)
   const [isSaving, setIsSaving] = useState(false)
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
   const [pendingClose, setPendingClose] = useState(false)
@@ -294,42 +270,11 @@ export default function SettingsPanel({
   const [leaveProviders, setLeaveProviders] = useState<SettingsTab | 'close' | null>(null)
   const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null)
 
-  const [workspaceDirty, setWorkspaceDirty] = useState(false)
-
-  // Workspace form state (keyed by workspace id)
-  const [workspaceState, setWorkspaceState] = useState<Record<string, WorkspaceFormState>>({})
-
-  const workspaceSnapshotRef = useRef<Record<string, WorkspaceFormState>>({})
-  const hasInitialized = useRef(false)
-
-  // Initialize once on mount
-  useEffect(() => {
-    if (hasInitialized.current) return
-    hasInitialized.current = true
-
-    const initial: Record<string, WorkspaceFormState> = {}
-    workspaces.forEach((w) => {
-      initial[w.id] = buildWorkspaceFormState(w)
-    })
-    setWorkspaceState(initial)
-    workspaceSnapshotRef.current = JSON.parse(JSON.stringify(initial))
-
-    if (workspaces.length > 0) {
-      setSelectedWorkspaceId(initialWorkspaceId || activeWorkspaceId || workspaces[0].id)
-    }
-    if (initialWorkspaceId) {
-      setActiveTab('workspace')
-    }
-  }, [workspaces, activeWorkspaceId, initialWorkspaceId])
-
-  // Re-seed the selection when the deep-link target changes after mount
-  // (e.g. "Edit Workspace" triggered while settings is already open). The
-  // mount-once effect above stays authoritative for the initial render.
+  // A workspace deep link can arrive while settings is already open.
   const lastSeededInitialWorkspaceIdRef = useRef(initialWorkspaceId)
   useEffect(() => {
     const target = initialWorkspaceId
     if (!target || target === lastSeededInitialWorkspaceIdRef.current) return
-    // Stale target: leave the selection to the deletion-sync guard below.
     if (!workspaces.some((w) => w.id === target)) return
     lastSeededInitialWorkspaceIdRef.current = target
     setSelectedWorkspaceId(target)
@@ -351,42 +296,15 @@ export default function SettingsPanel({
     }
   }, [activeTab])
 
-  // Guard: keep selectedWorkspaceId in sync when the selected workspace is deleted.
-  useEffect(() => {
-    if (!selectedWorkspaceId) return
-    if (!workspaces.some((w) => w.id === selectedWorkspaceId)) {
-      const fallback = activeWorkspaceId || (workspaces.length > 0 ? workspaces[0].id : null)
-      setSelectedWorkspaceId(fallback)
-      // Clean up orphaned form state for the deleted workspace.
-      setWorkspaceState((prev) => {
-        const next = { ...prev }
-        delete next[selectedWorkspaceId]
-        return next
-      })
-    }
-  }, [workspaces, selectedWorkspaceId, activeWorkspaceId])
-
   const selectedWorkspace = workspaces.find((w) => w.id === selectedWorkspaceId)
-
-  useEffect(() => {
-    if (!selectedWorkspaceId) {
-      setWorkspaceDirty(false)
-      return
-    }
-    const current = workspaceState[selectedWorkspaceId]
-    const snapshot = workspaceSnapshotRef.current[selectedWorkspaceId]
-    if (!current || !snapshot) {
-      setWorkspaceDirty(false)
-      return
-    }
-    setWorkspaceDirty(JSON.stringify(current) !== JSON.stringify(snapshot))
-  }, [selectedWorkspaceId, workspaceState])
+    ?? workspaces.find((w) => w.id === activeWorkspaceId)
+    ?? workspaces[0]
 
   const isDirty = useCallback(() => {
     if (activeTab === 'mcp' && mcpPageRef.current?.isDirty()) return true
     if (activeTab === 'bots' && botPageRef.current?.isDirty()) return true
-    return workspaceDirty
-  }, [activeTab, workspaceDirty])
+    return false
+  }, [activeTab])
 
   const closeSettings = useCallback(() => {
     if (isDirty()) {
@@ -426,61 +344,6 @@ export default function SettingsPanel({
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [activeTab, handleClose, onCloseCancelled, showUnsavedDialog])
 
-  const saveWorkspace = useCallback(async () => {
-    if (!selectedWorkspaceId || !workspaceState[selectedWorkspaceId]) return
-    const ws = workspaceState[selectedWorkspaceId]
-    const parsedRetention = parseInt(ws.promptHistoryRetentionDays, 10)
-    const promptHistoryRetentionDays = !isNaN(parsedRetention) ? parsedRetention : 30
-    await updateWorkspace(selectedWorkspaceId, {
-      name: ws.name,
-      description: ws.description,
-      settings: {
-        wecomFilePromptTemplate: ws.wecomFilePromptTemplate || undefined,
-        promptHistoryRetentionDays,
-        sensitiveFileDenylist: ws.sensitiveFileDenylist,
-      },
-      skills: ws.skills,
-      hooks: ws.hooks,
-    })
-
-    workspaceSnapshotRef.current[selectedWorkspaceId] = JSON.parse(JSON.stringify(ws))
-    setWorkspaceDirty(false)
-  }, [selectedWorkspaceId, workspaceState, updateWorkspace])
-
-  const discardWorkspace = useCallback(() => {
-    if (!selectedWorkspaceId) return
-    setWorkspaceState((prev) => {
-      const snapshot = workspaceSnapshotRef.current[selectedWorkspaceId]
-      if (snapshot) {
-        return {
-          ...prev,
-          [selectedWorkspaceId]: JSON.parse(JSON.stringify(snapshot)),
-        }
-      }
-      const ws = workspaces.find((w) => w.id === selectedWorkspaceId)
-      if (ws) {
-        return {
-          ...prev,
-          [selectedWorkspaceId]: buildWorkspaceFormState(ws),
-        }
-      }
-      return prev
-    })
-  }, [selectedWorkspaceId, workspaces])
-
-  const handleSaveWorkspace = async () => {
-    setIsSaving(true)
-    try {
-      await saveWorkspace()
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
-  const handleDiscardWorkspace = () => {
-    discardWorkspace()
-  }
-
   const handleSaveAll = async () => {
     setIsSaving(true)
     try {
@@ -491,9 +354,6 @@ export default function SettingsPanel({
       }
       if (activeTab === 'bots' && botPageRef.current?.isDirty()) {
         await botPageRef.current.save()
-      }
-      if (workspaceDirty) {
-        await saveWorkspace()
       }
       if (pendingClose) {
         setPendingClose(false)
@@ -514,7 +374,6 @@ export default function SettingsPanel({
     if (activeTab === 'bots') {
       botPageRef.current?.discard()
     }
-    discardWorkspace()
     setShowUnsavedDialog(false)
     setPendingClose(false)
     onClose()
@@ -529,19 +388,11 @@ export default function SettingsPanel({
   }
 
   const handleConfirmDelete = async () => {
-    if (!selectedWorkspaceId) return
-    await deleteWorkspace(selectedWorkspaceId)
+    if (!selectedWorkspace) return
+    await deleteWorkspace(selectedWorkspace.id)
     if (!useWorkspaceStore.getState().error) {
       setShowDeleteDialog(false)
     }
-  }
-
-  const updateSelectedWorkspace = (updates: Partial<WorkspaceFormState>) => {
-    if (!selectedWorkspaceId) return
-    setWorkspaceState((prev) => ({
-      ...prev,
-      [selectedWorkspaceId]: { ...prev[selectedWorkspaceId], ...updates },
-    }))
   }
 
   const tabs: { id: SettingsTab; label: string }[] = [
@@ -617,54 +468,10 @@ export default function SettingsPanel({
             {isWorkspaceTab && (
               <WorkspaceTabShell
                 workspaces={workspaces}
-                selectedWorkspaceId={selectedWorkspaceId}
+                selectedWorkspace={selectedWorkspace}
                 onSelectWorkspace={setSelectedWorkspaceId}
-                workspaceState={selectedWorkspaceId ? workspaceState[selectedWorkspaceId] : null}
-                onUpdateWorkspace={updateSelectedWorkspace}
                 onDelete={handleOpenDeleteDialog}
                 onManageBots={() => setActiveTab('bots')}
-                footer={
-                  <>
-                    <span className="text-[11px] text-text-tertiary">
-                      {storeError ? (
-                        <span className="text-destructive">{storeError}</span>
-                      ) : workspaceDirty ? (
-                        t('unsavedDialog.message')
-                      ) : null}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={handleDiscardWorkspace}
-                        disabled={isSaving || !workspaceDirty}
-                        className="px-4 py-2 text-xs font-medium text-text-secondary hover:text-text-primary bg-surface-hover hover:bg-surface-active disabled:opacity-50 rounded-lg transition-colors"
-                      >
-                        {t('actions.cancel')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleSaveWorkspace()}
-                        disabled={isSaving || !workspaceDirty}
-                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-accent hover:bg-accent-hover disabled:opacity-50 text-accent-foreground rounded-lg transition-colors"
-                      >
-                        {isSaving ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            {t('unsavedDialog.saving')}
-                          </>
-                        ) : (
-                          <>
-                            {t('actions.save')}
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </>
-                }
-                isDirty={workspaceDirty}
-                isSaving={isSaving}
-                onSaveWorkspace={handleSaveWorkspace}
-                onDiscardWorkspace={handleDiscardWorkspace}
               />
             )}
           </div>
@@ -1403,87 +1210,24 @@ function PathConfigSection() {
 
 function WorkspaceTabShell({
   workspaces,
-  selectedWorkspaceId,
+  selectedWorkspace,
   onSelectWorkspace,
-  workspaceState,
-  onUpdateWorkspace,
   onDelete,
   onManageBots,
-  footer,
-  isDirty,
-  isSaving,
-  onSaveWorkspace,
-  onDiscardWorkspace,
 }: {
   workspaces: Workspace[]
-  selectedWorkspaceId: string | null
+  selectedWorkspace?: Workspace
   onSelectWorkspace: (id: string) => void
-  workspaceState: WorkspaceFormState | null
-  onUpdateWorkspace: (updates: Partial<WorkspaceFormState>) => void
   onDelete: () => void
   onManageBots: () => void
-  footer?: React.ReactNode
-  isDirty?: boolean
-  isSaving?: boolean
-  onSaveWorkspace?: () => Promise<void>
-  onDiscardWorkspace?: () => void
 }) {
   const { t } = useTranslation('settings')
-  const [activeSection, setActiveSection] = useState<WorkspaceSection>('general')
-  const [pendingWorkspaceId, setPendingWorkspaceId] = useState<string | null>(null)
-  const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
-
-  // Reset to General when switching workspaces
-  useEffect(() => {
-    setActiveSection('general')
-  }, [selectedWorkspaceId])
-
-  if (workspaces.length === 0) {
+  if (!selectedWorkspace) {
     return (
       <div className="flex items-center justify-center h-full">
         <p className="text-sm text-text-tertiary">{t('workspaceSwitcher.noWorkspaces')}</p>
       </div>
     )
-  }
-
-  const sections: { id: WorkspaceSection; label: string }[] = [
-    { id: 'general', label: t('workspaceSections.general') },
-    { id: 'bot', label: t('workspaceSections.bot') },
-    { id: 'security', label: t('workspaceSections.security') },
-    { id: 'danger', label: t('workspaceSections.danger') },
-  ]
-
-  const handleSelectWorkspace = (id: string) => {
-    if (id === selectedWorkspaceId) return
-    if (isDirty) {
-      setPendingWorkspaceId(id)
-      setShowUnsavedDialog(true)
-      return
-    }
-    onSelectWorkspace(id)
-  }
-
-  const handleDialogSave = async () => {
-    await onSaveWorkspace?.()
-    if (pendingWorkspaceId) {
-      onSelectWorkspace(pendingWorkspaceId)
-    }
-    setPendingWorkspaceId(null)
-    setShowUnsavedDialog(false)
-  }
-
-  const handleDialogDiscard = () => {
-    onDiscardWorkspace?.()
-    if (pendingWorkspaceId) {
-      onSelectWorkspace(pendingWorkspaceId)
-    }
-    setPendingWorkspaceId(null)
-    setShowUnsavedDialog(false)
-  }
-
-  const handleDialogKeepEditing = () => {
-    setPendingWorkspaceId(null)
-    setShowUnsavedDialog(false)
   }
 
   return (
@@ -1498,9 +1242,10 @@ function WorkspaceTabShell({
             {workspaces.map((ws) => (
               <button
                 key={ws.id}
-                onClick={() => handleSelectWorkspace(ws.id)}
+                onClick={() => onSelectWorkspace(ws.id)}
+                aria-pressed={selectedWorkspace.id === ws.id}
                 className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                  selectedWorkspaceId === ws.id
+                  selectedWorkspace.id === ws.id
                     ? 'bg-accent/10 text-accent'
                     : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
                 }`}
@@ -1512,70 +1257,69 @@ function WorkspaceTabShell({
         </div>
       </div>
 
-      {/* Right column: settings content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Section tabs */}
-        <div className="flex border-b border-border/50 flex-shrink-0 px-6">
-          {sections.map((section) => (
-            <button
-              key={section.id}
-              onClick={() => setActiveSection(section.id)}
-              className={`py-2 px-3 text-[11px] font-medium transition-all ${
-                activeSection === section.id
-                  ? 'text-text-primary border-b-2 border-accent'
-                  : 'text-text-secondary hover:text-text-primary'
-              }`}
-            >
-              {section.label}
-            </button>
-          ))}
-        </div>
+      <WorkspaceEditor
+        key={selectedWorkspace.id}
+        workspace={selectedWorkspace}
+        onManageBots={onManageBots}
+        onDelete={onDelete}
+      />
+    </div>
+  )
+}
 
-        {/* Section content */}
-        <div className="flex-1 overflow-y-auto p-6">
-          {!workspaceState ? (
-            <div className="flex items-center justify-center h-full">
-              <p className="text-sm text-text-tertiary">{t('workspaceSwitcher.switchWorkspace')}</p>
-            </div>
-          ) : (
-            <>
-              {activeSection === 'general' && (
-                <GeneralSection state={workspaceState} onUpdate={onUpdateWorkspace} />
-              )}
-              {activeSection === 'bot' && (
-                <BotSection
-                  workspaceId={selectedWorkspaceId!}
-                  state={workspaceState}
-                  onUpdate={onUpdateWorkspace}
-                  onManageBots={onManageBots}
-                />
-              )}
-              {activeSection === 'security' && (
-                <SecuritySection
-                  workspaceId={selectedWorkspaceId!}
-                  state={workspaceState}
-                  onUpdate={onUpdateWorkspace}
-                />
-              )}
-              {activeSection === 'danger' && <DangerSection onDelete={onDelete} />}
-            </>
-          )}
-        </div>
+function WorkspaceEditor({
+  workspace,
+  onManageBots,
+  onDelete,
+}: {
+  workspace: Workspace
+  onManageBots: () => void
+  onDelete: () => void
+}) {
+  const { t } = useTranslation('settings')
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>('general')
+  const { fields, update, flush, failed, retry } = useWorkspaceAutosave(workspace)
+  const sections: WorkspaceSection[] = ['general', 'bot', 'security', 'danger']
 
-        {/* Footer */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-border/50 flex-shrink-0">
-          {footer}
-        </div>
+  return (
+    <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex border-b border-border/50 flex-shrink-0 px-6">
+        {sections.map((section) => (
+          <button
+            key={section}
+            aria-pressed={activeSection === section}
+            onClick={() => {
+              flush()
+              setActiveSection(section)
+            }}
+            className={`py-2 px-3 text-[11px] font-medium transition-all ${
+              activeSection === section
+                ? 'text-text-primary border-b-2 border-accent'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            {t(`workspaceSections.${section}`)}
+          </button>
+        ))}
+      </div>
 
-        <UnsavedChangesDialog
-          isOpen={showUnsavedDialog}
-          title={t('unsavedDialog.title')}
-          message={t('unsavedDialog.message')}
-          onSave={handleDialogSave}
-          onDiscard={handleDialogDiscard}
-          onKeepEditing={handleDialogKeepEditing}
-          isSaving={isSaving}
-        />
+      {failed && (
+        <div role="alert" className="mx-6 mt-4 flex items-center justify-between gap-3 text-xs text-destructive">
+          <span>{t('workspace.autosaveFailed', { name: workspace.name })}</span>
+          <button className="shrink-0 underline" onClick={() => void retry()}>{t('workspace.retry')}</button>
+        </div>
+      )}
+      <div className="flex-1 overflow-y-auto p-6" onBlur={flush}>
+        {activeSection === 'general' && (
+          <GeneralSection state={fields} folderPath={workspace.folderPath} onUpdate={update} />
+        )}
+        {activeSection === 'bot' && (
+          <BotSection workspaceId={workspace.id} state={fields} onUpdate={update} onManageBots={onManageBots} />
+        )}
+        {activeSection === 'security' && (
+          <SecuritySection workspaceId={workspace.id} state={fields} onUpdate={update} />
+        )}
+        {activeSection === 'danger' && <DangerSection onDelete={onDelete} />}
       </div>
     </div>
   )
@@ -1583,25 +1327,32 @@ function WorkspaceTabShell({
 
 function GeneralSection({
   state,
+  folderPath,
   onUpdate,
 }: {
-  state: WorkspaceFormState
-  onUpdate: (updates: Partial<WorkspaceFormState>) => void
+  state: WorkspaceFields
+  folderPath: string
+  onUpdate: (updates: Partial<WorkspaceFields>) => void
 }) {
   const { t } = useTranslation('settings')
   return (
     <div className="max-w-xl space-y-5">
       <div>
-        <label className="block text-xs font-medium text-text-secondary mb-1.5">{t('workspace.name')}</label>
+        <label htmlFor="workspace-name" className="block text-xs font-medium text-text-secondary mb-1.5">{t('workspace.name')}</label>
         <input
+          id="workspace-name"
           value={state.name}
-          onChange={(e) => onUpdate({ name: e.target.value })}
+          onChange={(e) => onUpdate({ name: e.currentTarget.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
+          }}
           className="w-full px-3 py-2 text-sm bg-surface border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary"
         />
       </div>
       <div>
-        <label className="block text-xs font-medium text-text-secondary mb-1.5">{t('workspace.description')}</label>
+        <label htmlFor="workspace-description" className="block text-xs font-medium text-text-secondary mb-1.5">{t('workspace.description')}</label>
         <textarea
+          id="workspace-description"
           value={state.description}
           onChange={(e) => onUpdate({ description: e.target.value })}
           rows={3}
@@ -1611,7 +1362,7 @@ function GeneralSection({
       <div>
         <label className="block text-xs font-medium text-text-secondary mb-1.5">{t('workspace.folderPath')}</label>
         <div className="w-full px-3 py-2 text-sm bg-surface border border-border rounded-lg text-text-secondary overflow-x-auto">
-          <code className="font-mono text-[11px] whitespace-pre-wrap break-all">{state.folderPath}</code>
+          <code className="font-mono text-[11px] whitespace-pre-wrap break-all">{folderPath}</code>
         </div>
         <p className="text-[10px] text-text-tertiary mt-1">{t('workspace.folderPathHint')}</p>
       </div>
@@ -1626,8 +1377,8 @@ function BotSection({
   onManageBots,
 }: {
   workspaceId: string
-  state: WorkspaceFormState
-  onUpdate: (updates: Partial<WorkspaceFormState>) => void
+  state: WorkspaceFields
+  onUpdate: (updates: Partial<WorkspaceFields>) => void
   onManageBots: () => void
 }) {
   const { t } = useTranslation('settings')
@@ -1636,8 +1387,9 @@ function BotSection({
       <BoundBotCard workspaceId={workspaceId} onManageBots={onManageBots} />
 
       <div>
-        <label className="block text-xs font-medium text-text-secondary mb-1.5">{t('wecom.filePromptTemplate')}</label>
+        <label htmlFor="workspace-file-prompt-template" className="block text-xs font-medium text-text-secondary mb-1.5">{t('wecom.filePromptTemplate')}</label>
         <textarea
+          id="workspace-file-prompt-template"
           value={state.wecomFilePromptTemplate}
           onChange={(e) => onUpdate({ wecomFilePromptTemplate: e.target.value })}
           placeholder={t('wecom.filePromptTemplatePlaceholder')}
@@ -1648,11 +1400,15 @@ function BotSection({
       </div>
 
       <div>
-        <label className="block text-xs font-medium text-text-secondary mb-1.5">{t('workspace.promptHistoryRetentionDays')}</label>
+        <label htmlFor="workspace-retention-days" className="block text-xs font-medium text-text-secondary mb-1.5">{t('workspace.promptHistoryRetentionDays')}</label>
         <input
+          id="workspace-retention-days"
           type="number"
           value={state.promptHistoryRetentionDays}
-          onChange={(e) => onUpdate({ promptHistoryRetentionDays: e.target.value })}
+          onChange={(e) => onUpdate({ promptHistoryRetentionDays: e.currentTarget.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
+          }}
           placeholder={t('workspace.promptHistoryRetentionDaysPlaceholder')}
           className="w-full px-3 py-2 text-sm bg-surface border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
         />
@@ -1668,8 +1424,8 @@ function SecuritySection({
   onUpdate,
 }: {
   workspaceId: string
-  state: WorkspaceFormState
-  onUpdate: (updates: Partial<WorkspaceFormState>) => void
+  state: WorkspaceFields
+  onUpdate: (updates: Partial<WorkspaceFields>) => void
 }) {
   return (
     <div className="max-w-xl space-y-5">
@@ -1812,24 +1568,20 @@ function SensitiveFileDenylistEditor({
   value,
   onChange,
 }: {
-  value: string[]
-  onChange: (next: string[]) => void
+  value: string
+  onChange: (next: string) => void
 }) {
   const { t } = useTranslation('settings')
-  const text = value.join('\n')
-
   return (
     <div>
-      <label className="block text-xs font-medium text-text-secondary mb-1.5">{t('workspace.sensitiveFileDenylistTitle')}</label>
+      <label htmlFor="workspace-denylist" className="block text-xs font-medium text-text-secondary mb-1.5">{t('workspace.sensitiveFileDenylistTitle')}</label>
       <p className="text-[10px] text-text-tertiary mb-2">{t('workspace.sensitiveFileDenylistHint')}</p>
       <textarea
-        value={text}
-        onChange={(e) => {
-          const lines = e.target.value
-            .split('\n')
-            .map((line) => line.trim())
-            .filter((line) => line.length > 0)
-          onChange(lines)
+        id="workspace-denylist"
+        value={value}
+        onChange={(e) => onChange(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') e.currentTarget.blur()
         }}
         placeholder={t('workspace.sensitiveFileDenylistPlaceholder')}
         rows={6}

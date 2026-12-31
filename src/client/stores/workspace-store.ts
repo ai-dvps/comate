@@ -164,26 +164,20 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   updateWorkspace: async (id, input) => {
-    set({ isLoading: true, error: null });
-    try {
-      const res = await fetch(`${API_BASE}/workspaces/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || i18next.t('common:failedToUpdateWorkspace', 'Failed to update workspace'));
-      }
-      const data = await res.json();
-      const updated = data.workspace as Workspace;
-      set({
-        workspaces: get().workspaces.map((w) => (w.id === id ? updated : w)),
-        isLoading: false,
-      });
-    } catch (err) {
-      set({ error: err instanceof Error ? err.message : i18next.t('common:unknownError', 'Unknown error'), isLoading: false });
+    // Background updates report failures to their own editor, independently
+    // of the loading/error state for opening and deleting workspaces.
+    const res = await fetch(`${API_BASE}/workspaces/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.workspace) {
+      throw new Error(data.error || i18next.t('common:failedToUpdateWorkspace', 'Failed to update workspace'));
     }
+    set((state) => ({
+      workspaces: state.workspaces.map((w) => (w.id === id ? data.workspace : w)),
+    }));
   },
 
   deleteWorkspace: async (id) => {

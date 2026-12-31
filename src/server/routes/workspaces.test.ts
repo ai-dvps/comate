@@ -81,6 +81,28 @@ describe('workspaces routes', { concurrency: false }, () => {
     return handlers;
   }
 
+  it('PATCH merges just the edited workspace preferences and PUT still replaces settings', async () => {
+    const handlers = await importRouteHandlers();
+    const ws = await workspaceStore.create({
+      name: 'Before', folderPath: '/tmp/ws-autosave',
+      settings: { githubRepoFullNames: ['org/repo'], promptHistoryRetentionDays: 45, wecomFilePromptTemplate: 'old' },
+    });
+    const params = { id: ws.id };
+    const res = createMockRes();
+    await handlers['/:id'].patch({
+      method: 'PATCH', params, body: { name: 'After', settings: { wecomFilePromptTemplate: '' } },
+    }, res);
+    assert.strictEqual(res.statusCode, 200);
+    const updated = await workspaceStore.get(ws.id);
+    assert.strictEqual(updated?.name, 'After');
+    assert.deepStrictEqual(updated?.settings, {
+      githubRepoFullNames: ['org/repo'], promptHistoryRetentionDays: 45, wecomFilePromptTemplate: '',
+    });
+
+    await handlers['/:id'].put({ method: 'PUT', params, body: { settings: { promptHistoryRetentionDays: 0 } } }, res);
+    assert.deepStrictEqual((await workspaceStore.get(ws.id))?.settings, { promptHistoryRetentionDays: 0 });
+  });
+
   it('GET / carries the persisted lastTurnStartedAt ordering key (U3)', async () => {
     const handlers = await importRouteHandlers();
     const workspace = await workspaceStore.create({ name: 'WS', folderPath: '/tmp/u3-ws-route-list' });
