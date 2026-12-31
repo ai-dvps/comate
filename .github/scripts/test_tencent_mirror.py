@@ -24,7 +24,7 @@ class MirrorTest(unittest.TestCase):
         self.tag = "v1.2.3"
         self.final = self.root / "downloads" / self.tag
         self.packages = {"Comate-1.2.3-" + suffix: suffix.encode() for suffix in mirror.SUFFIXES}
-        self.data = b"".join(self.packages.values())
+        self.requests = []
         self.release = {
             "tagName": self.tag, "isDraft": False, "isPrerelease": False,
             "assets": [
@@ -54,56 +54,62 @@ class MirrorTest(unittest.TestCase):
             return (self.root / path.lstrip("/")).read_bytes()
         return (self.current / path.lstrip("/") / "index.html").read_bytes()
 
+    def download(self, command, stdout):
+        name = command[-1].split("/")[-1]
+        first, last = map(int, command[-2].split("-"))
+        self.requests.append((name, first, last))
+        stdout.write(self.packages[name][first:last + 1])
+
     def receive(self, data, origin=None, latest=None):
         output = io.StringIO()
         with patch.object(mirror, "origin", side_effect=origin or self.origin), \
+             patch.object(mirror, "CHUNK", 7), \
+             patch.object(mirror.subprocess, "run", side_effect=self.download), \
              patch.object(mirror, "latest", side_effect=latest or [self.info, self.info]):
             mirror.receive(self.root, io.BytesIO(data), output)
-        return json.loads(output.getvalue())["offsets"]
+        return json.loads(output.getvalue())
 
     def test_interrupted_transfer_resumes_and_rerun_reuses_verified_files(self):
-        with self.assertRaisesRegex(ValueError, "interrupted"):
-            self.receive(self.data[:5])
+        name = next(iter(self.packages))
+        (self.directory / (name + ".part-0")).write_bytes(self.packages[name][:5])
         self.assertFalse(self.final.exists())
         self.assertEqual(os.readlink(self.current), "previous")
-        offsets = self.receive(self.data[5:] + self.site)
-        self.assertEqual(sum(offsets.values()), 5)
+        self.receive(self.site)
+        self.assertIn((name, 5, 6), self.requests)
         self.assertEqual(len((self.final / "SHA256SUMS").read_text().splitlines()), 8)
-        self.assertEqual(sum(self.receive(self.site).values()), len(self.data))
+        self.requests.clear()
+        self.receive(self.site)
+        self.assertEqual(self.requests, [])
         for name, data in self.packages.items():
             self.assertEqual((self.final / name).read_bytes(), data)
 
-    def test_sender_and_receiver_agree_on_byte_offsets_and_site_layout(self):
+    def test_sender_and_receiver_agree_on_manifest_and_site_layout(self):
         dist = self.root / "dist"
         with zipfile.ZipFile(io.BytesIO(self.site)) as site:
             site.extractall(dist)
         release = self.root / "release.json"
         release.write_text(json.dumps(self.release))
-        partial = self.directory / ("incoming-" + self.tag)
-        partial.mkdir()
-        offsets = {}
-        for i, (name, data) in enumerate(self.packages.items()):
-            (self.root / name).write_bytes(data)
-            offsets[name] = len(data) if i == 0 else i
-            (partial / name).write_bytes(data[:offsets[name]])
+        plan = {"tag": self.tag, "digests": mirror.digests(self.info[1])}
         connection = Mock()
-        connection.stdout.readline.return_value = json.dumps({"tag": self.tag, "offsets": offsets})
+        connection.stdout.readline.return_value = json.dumps(plan)
         connection.wait.return_value = 0
         sent = io.BytesIO()
         connection.stdin.write.side_effect = sent.write
         with patch.dict(os.environ, COMATE_DOWNLOAD_MANIFEST=str(release)):
             mirror.send(dist, self.root, connection)
-        self.assertEqual(self.receive(sent.getvalue()), offsets)
+        self.assertEqual(self.receive(sent.getvalue()), plan)
         self.assertEqual((self.current / "comate/zh/download/index.html").read_text(), self.html)
 
     def test_corrupt_package_never_goes_live(self):
+        name = next(iter(self.packages))
+        self.packages[name] = b"!" + self.packages[name][1:]
         with self.assertRaisesRegex(ValueError, "Checksum failed"):
-            self.receive(b"!" + self.data[1:] + self.site)
+            self.receive(self.site)
         self.assertFalse(self.final.exists())
         self.assertEqual(os.readlink(self.current), "previous")
 
     def test_replaced_release_does_not_overwrite_a_public_file(self):
-        self.receive(self.data + self.site)
+        self.receive(self.site)
         original = os.readlink(self.current)
         self.release["assets"][0]["digest"] = "sha256:" + "0" * 64
         self.info = mirror.manifest(self.release)
@@ -113,7 +119,7 @@ class MirrorTest(unittest.TestCase):
 
     def test_superseded_release_is_not_published(self):
         with self.assertRaisesRegex(ValueError, "changed during transfer"):
-            self.receive(self.data + self.site, latest=[self.info, ("v1.2.4", {})])
+            self.receive(self.site, latest=[self.info, ("v1.2.4", {})])
         self.assertEqual(os.readlink(self.current), "previous")
         self.assertFalse(self.final.exists())
 
@@ -121,7 +127,7 @@ class MirrorTest(unittest.TestCase):
         def broken(path, *options):
             return b"old page" if path == "/comate/en/download/" else self.origin(path, *options)
         with self.assertRaisesRegex(ValueError, "Live page mismatch"):
-            self.receive(self.data + self.site, origin=broken)
+            self.receive(self.site, origin=broken)
         self.assertEqual(os.readlink(self.current), "previous")
 
     def test_rejects_unsafe_paths_and_nonstable_versions(self):
@@ -129,7 +135,7 @@ class MirrorTest(unittest.TestCase):
         with zipfile.ZipFile(archive, "w") as site:
             site.writestr("../outside", "bad")
         with self.assertRaisesRegex(ValueError, "Unsafe website path"):
-            self.receive(self.data + archive.getvalue())
+            self.receive(archive.getvalue())
         for key in ("isDraft", "isPrerelease"):
             with self.assertRaises(ValueError):
                 mirror.manifest(dict(self.release, **{key: True}))
