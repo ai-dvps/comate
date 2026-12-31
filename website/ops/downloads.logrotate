@@ -1,0 +1,10 @@
+/var/log/comate/packages.log {
+    daily
+    rotate 3
+    nocompress
+    missingok
+    create 0640 nginx comate-stats
+    postrotate
+        /bin/systemctl kill --kill-who=main -s USR1 comate-web
+    endscript
+}

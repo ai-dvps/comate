@@ -1,0 +1,24 @@
+# Include at http scope. Enable the log only in the installer location.
+map "$request_method:$status:$remote_addr" $comate_download {
+    default 0;
+    ~^GET:(200|206):(127\.|::1$) 0;
+    ~^GET:(200|206): 1;
+}
+map $http_user_agent $comate_client {
+    default Other;
+    ~*(bot|crawler|spider|slurp|uptime|monitor|probe|headless|preview) Robot;
+    ~*Edg/ Edge;
+    ~*Chrome/ Chrome;
+    ~*Firefox/ Firefox;
+    ~*Safari/ Safari;
+    ~*curl/ Curl;
+    ~*Wget/ Wget;
+}
+# Coarse network for joining resumed segments. Never log the full IP, user
+# agent, query string, cookies, or referrer. This vhost listens on IPv4.
+map $remote_addr $comate_network {
+    default 0.0.0.0;
+    ~^(?<comate_prefix>[0-9]+\.[0-9]+\.[0-9]+)\. ${comate_prefix}.0;
+}
+log_format comate_packages '$time_iso8601 $comate_network $comate_client $uri '
+                           '$status $body_bytes_sent $sent_http_content_length $sent_http_content_range';

@@ -1,6 +1,6 @@
 import { topics } from './handbook';
 
-export const ANALYTICS_CONSENT_VERSION = 1;
+export const ANALYTICS_CONSENT_VERSION = 2;
 export const CONSENT_STORAGE_KEY = 'comate-analytics-consent';
 
 const OWNED_STORAGE_PREFIX = 'comate-analytics-';
@@ -31,7 +31,8 @@ type Locale = (typeof LOCALES)[number];
 type CtaLocation = (typeof CTA_LOCATIONS)[number];
 type Platform = (typeof PLATFORMS)[number];
 type DestinationStage = (typeof DESTINATION_STAGES)[number];
-type GtagCommand = unknown[];
+type ClarityCommand = ['event', string] | ['set', string, string]
+  | ['consentv2', { analytics_Storage: 'granted' | 'denied'; ad_Storage: 'denied' }];
 
 export interface AnalyticsPayload {
   locale: Locale;
@@ -57,20 +58,14 @@ const UNAVAILABLE_STORAGE: StorageLike = {
 };
 
 export interface AnalyticsEnvironment {
-  dataLayer: unknown[][];
-  location: { origin: string; pathname: string };
+  send: (...args: ClarityCommand) => void;
+  location: Pick<Location, 'hostname' | 'pathname' | 'search' | 'hash'>;
   storage: StorageLike;
-  loadTag: (measurementId: string) => void;
+  loadTag: (projectId: string) => void;
+  unload: () => void;
   cookieNames: () => string[];
   expireCookie: (name: string) => void;
 }
-
-const DENIED_CONSENT = Object.freeze({
-  analytics_storage: 'denied',
-  ad_storage: 'denied',
-  ad_user_data: 'denied',
-  ad_personalization: 'denied',
-});
 
 function safeStorage<T>(operation: () => T, fallback: T): T {
   try {
@@ -86,6 +81,8 @@ export function readConsent(storage: StorageLike): ConsentChoice {
 
   try {
     const parsed = JSON.parse(raw) as { version?: unknown; choice?: unknown };
+    // A previous refusal still applies. A grant for a different provider does not.
+    if (parsed.version === 1 && parsed.choice === 'denied') return 'denied';
     if (
       parsed.version === ANALYTICS_CONSENT_VERSION &&
       (parsed.choice === 'granted' || parsed.choice === 'denied')
@@ -112,7 +109,7 @@ function writeConsent(storage: StorageLike, choice: Exclude<ConsentChoice, 'unkn
 
 function clearOwnedAnalyticsState(environment: AnalyticsEnvironment) {
   for (const name of environment.cookieNames()) {
-    if (name === '_ga' || name.startsWith('_ga_')) {
+    if (name === '_clck' || name === '_clsk') {
       environment.expireCookie(name);
     }
   }
@@ -130,19 +127,13 @@ function clearOwnedAnalyticsState(environment: AnalyticsEnvironment) {
   }
 }
 
-function validMeasurementId(measurementId: string) {
-  return /^G-[A-Z0-9]+$/.test(measurementId);
-}
-
-function sanitizedPageLocation(location: AnalyticsEnvironment['location']) {
-  const path = location.pathname;
-  const guideId = /^\/comate\/(?:zh|en)\/usage\/([a-z-]+)\/?$/.exec(path)?.[1];
-  const websitePath = topics.some(topic => topic.id === guideId)
-    || /^\/comate\/(?:zh|en)(?:\/(?:features|usage|download|about|faq|404))?\/?$/.test(path)
-    || path === '/comate/'
-    ? path
-    : '/comate/';
-  return `${location.origin}${websitePath}`;
+// Clarity reads the browser URL itself. Skip unrecognized paths and query
+// strings rather than forwarding possible personal data to the SDK.
+function publicPage({ pathname, search, hash }: AnalyticsEnvironment['location']) {
+  if (search || (hash && !/^#[\w-]+$/.test(hash))) return false;
+  const guide = /^\/comate\/(?:zh|en)\/usage\/([a-z-]+)\/?$/.exec(pathname)?.[1];
+  return topics.some(topic => topic.id === guide)
+    || /^\/comate\/(?:zh|en)(?:\/(?:features|usage|download|about|faq))?\/?$/.test(pathname);
 }
 
 function payloadIsAllowed(payload: AnalyticsPayload) {
@@ -155,142 +146,115 @@ function payloadIsAllowed(payload: AnalyticsPayload) {
     && (DESTINATION_STAGES as readonly string[]).includes(payload.destination_stage);
 }
 
-export function createAnalytics(
-  measurementId: string,
-  environment: AnalyticsEnvironment,
-  dispatch: (command: GtagCommand) => void = (command) => environment.dataLayer.push(command),
-) {
+export function createAnalytics(projectId: string, environment: AnalyticsEnvironment) {
   let choice = readConsent(environment.storage);
   let initialized = false;
 
-  const command = (...args: unknown[]) => {
+  function initialize() {
+    if (initialized || choice !== 'granted' || !/^[a-z0-9]{5,32}$/.test(projectId)
+      || !publicPage(environment.location)) return false;
     try {
-      dispatch(args);
+      // Queue the consent signal before the asynchronously loaded SDK starts.
+      environment.send('consentv2', { analytics_Storage: 'granted', ad_Storage: 'denied' });
+      environment.send('set', 'site', environment.location.hostname === 'comate.syintelli.cn'
+        ? 'tencent' : 'github_pages');
+      environment.send('set', 'locale', environment.location.pathname.split('/')[2]);
+      environment.loadTag(projectId);
+      initialized = true;
       return true;
     } catch {
       return false;
     }
-  };
+  }
 
-  const initialize = () => {
-    if (initialized || choice !== 'granted' || !validMeasurementId(measurementId)) return false;
+  function track(eventName: string, payload: AnalyticsPayload, file?: string) {
+    if (choice !== 'granted' || !initialized
+      || !(EVENT_NAMES as readonly string[]).includes(eventName) || !payloadIsAllowed(payload)) return false;
+    let event = eventName;
+    if (payload.destination_stage === 'direct_download') event = 'installer_download_click';
+    else if (payload.cta_location === 'download_release_notes') event = 'release_notes_click';
+    else if (payload.cta_location === 'download_all_releases') event = 'release_list_click';
+    else if (payload.destination_stage === 'github_releases') event = 'github_release_click';
 
-    // The defaults and privacy settings are established before the external tag can execute.
-    command('consent', 'default', DENIED_CONSENT);
-    command('set', 'ads_data_redaction', true);
-    command('set', 'allow_ad_personalization_signals', false);
-    command('consent', 'update', { ...DENIED_CONSENT, analytics_storage: 'granted' });
     try {
-      environment.loadTag(measurementId);
+      for (const key of PAYLOAD_KEYS) environment.send('set', key, payload[key]);
+      const installer = file && /^Comate-(\d+\.\d+\.\d+)-(mac-(?:arm64|x64)\.(?:dmg|zip)|win-x64\.(?:exe|zip)|linux-(?:amd64\.deb|x86_64\.AppImage))$/.exec(file);
+      if (installer && event === 'installer_download_click') {
+        environment.send('set', 'release', 'v' + installer[1]);
+        environment.send('set', 'package', installer[2]);
+      }
+      environment.send('event', event);
+      return true;
     } catch {
+      // All links use their native navigation, even when tracking is blocked.
       return false;
     }
-    command('js', new Date());
-    const pageLocation = sanitizedPageLocation(environment.location);
-    command('config', measurementId, {
-      send_page_view: false,
-      allow_google_signals: false,
-      allow_ad_personalization_signals: false,
-      page_location: pageLocation,
-      page_referrer: '',
-    });
-    command('event', 'page_view', {
-      page_location: pageLocation,
-      page_referrer: '',
-      transport_type: 'beacon',
-    });
-    initialized = true;
-    return true;
-  };
+  }
 
-  const track = (eventName: string, payload: AnalyticsPayload) => {
-    if (
-      choice !== 'granted'
-      || !initialized
-      || !(EVENT_NAMES as readonly string[]).includes(eventName)
-      || !payloadIsAllowed(payload)
-    ) {
-      return false;
+  function revoke() {
+    choice = 'denied';
+    writeConsent(environment.storage, choice);
+    if (initialized) {
+      try {
+        environment.send('consentv2', { analytics_Storage: 'denied', ad_Storage: 'denied' });
+      } catch { /* The SDK may be blocked. */ }
     }
-
-    return command('event', eventName, {
-      ...payload,
-      page_location: sanitizedPageLocation(environment.location),
-      page_referrer: '',
-      transport_type: 'beacon',
-    });
-  };
+    safeStorage(() => clearOwnedAnalyticsState(environment), undefined);
+    if (initialized) {
+      initialized = false;
+      // Consent mode alone still allows cookieless page collection.
+      environment.unload();
+    }
+  }
 
   return {
-    get consent(): ConsentChoice {
-      return choice;
-    },
+    get consent() { return choice; },
     bootstrap: initialize,
     grant() {
       choice = 'granted';
       writeConsent(environment.storage, choice);
       return initialize();
     },
-    deny() {
-      choice = 'denied';
-      writeConsent(environment.storage, choice);
-      clearOwnedAnalyticsState(environment);
-    },
-    revoke() {
-      if (initialized) command('consent', 'update', DENIED_CONSENT);
-      choice = 'denied';
-      initialized = false;
-      writeConsent(environment.storage, choice);
-      clearOwnedAnalyticsState(environment);
-    },
+    revoke,
     track,
-    trackDownloadCta(payload: AnalyticsPayload) {
-      return track('download_cta_click', payload);
-    },
-    trackReleaseDownload(payload: AnalyticsPayload, navigationFallback?: () => void) {
-      let sent = false;
-      try {
-        sent = track('release_download_click', payload);
-      } finally {
-        // Callers may use this as an immediate fallback; analytics never owns navigation timing.
-        try {
-          navigationFallback?.();
-        } catch {
-          // A navigation callback is outside analytics and must not escape this boundary.
-        }
-      }
-      return sent;
-    },
+    trackDownloadCta: (payload: AnalyticsPayload) => track('download_cta_click', payload),
+    trackReleaseDownload: (payload: AnalyticsPayload, file?: string) => track('release_download_click', payload, file),
   };
 }
 
 export function createBrowserEnvironment(): AnalyticsEnvironment {
-  const browserWindow = window as typeof window & { dataLayer?: unknown[][] };
-  browserWindow.dataLayer ??= [];
+  type Clarity = ((...args: ClarityCommand) => void) & { q?: ClarityCommand[] };
+  const browser = window as typeof window & { clarity?: Clarity };
   return {
-    dataLayer: browserWindow.dataLayer,
     location: window.location,
     storage: safeStorage(() => window.localStorage, UNAVAILABLE_STORAGE),
-    loadTag(measurementId) {
-      if (document.querySelector('script[data-comate-google-tag]')) return;
+    send(...args) {
+      browser.clarity ??= function queue(...command: ClarityCommand) {
+        (browser.clarity!.q ??= []).push(command);
+      };
+      browser.clarity(...args);
+    },
+    loadTag(projectId) {
+      if (document.querySelector('script[data-comate-clarity]')) return;
       const script = document.createElement('script');
       script.async = true;
-      script.dataset.comateGoogleTag = 'true';
-      script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
+      script.dataset.comateClarity = 'true';
+      script.referrerPolicy = 'origin';
+      script.src = 'https://www.clarity.ms/tag/' + projectId;
       document.head.append(script);
     },
+    unload() {
+      window.location.reload();
+    },
     cookieNames() {
-      return document.cookie
-        .split(';')
-        .map((part) => part.trim().split('=')[0])
-        .filter(Boolean);
+      return document.cookie.split(';').map((part) => part.trim().split('=')[0]).filter(Boolean);
     },
     expireCookie(name) {
-      document.cookie = `${name}=; Max-Age=0; Path=/; SameSite=Lax`;
-      const hostname = window.location.hostname;
-      if (hostname) {
-        document.cookie = `${name}=; Max-Age=0; Path=/; Domain=${hostname}; SameSite=Lax`;
-        document.cookie = `${name}=; Max-Age=0; Path=/; Domain=.${hostname}; SameSite=Lax`;
+      const expired = name + '=; Max-Age=0; Path=/; SameSite=Lax';
+      document.cookie = expired;
+      document.cookie = expired + '; Domain=' + window.location.hostname;
+      if (window.location.hostname === 'comate.syintelli.cn') {
+        document.cookie = expired + '; Domain=syintelli.cn';
       }
     },
   };

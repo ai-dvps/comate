@@ -40,7 +40,7 @@ npm run test:browser
 
 The Playwright installation is a one-time prerequisite on a clean machine. Browser tests start `astro preview` without rebuilding, so they inspect the same `dist` output produced by the preceding build. The deploy workflow runs this complete sequence before it can upload a Pages artifact.
 
-After that one-time install, `npm run verify` runs the same local check-through-browser sequence. Set `PUBLIC_GA_MEASUREMENT_ID` before it only when intentionally exercising a non-secret public test or production value.
+After that one-time install, `npm run verify` runs the same local check-through-browser sequence. Set `PUBLIC_CLARITY_PROJECT_ID` before it only when intentionally exercising a non-secret public test or production value.
 
 ## User guide
 
@@ -50,24 +50,19 @@ Search runs on the page without a remote service. Use only fictional data in scr
 
 The WeCom and Feishu walkthroughs use lossless WebP copies of official help screenshots in `src/assets/bots`. Each caption links to the source article through `BotScreenshot.astro`. Choose the matching language in WeCom Help Center or Feishu Open Platform when refreshing them. Both WeCom guides use the connection screenshot from the English article because it conceals the credentials. Check replacement images for exposed secrets before publishing.
 
-## Consented analytics
+## Website analytics
 
-Analytics is disabled when `PUBLIC_GA_MEASUREMENT_ID` is unset or invalid. Production receives this public value from the GitHub Actions repository variable with the same name. Do not commit a Measurement ID.
+Set the GitHub Actions repository variable `PUBLIC_CLARITY_PROJECT_ID` to the public Microsoft Clarity project ID. Both builds use it. Set `PUBLIC_CLARITY_CN_PROJECT_ID` to use a separate project on the mainland mirror. Run **Deploy Website** and **Sync Tencent mirror** on main after changing variables. Clear both variables and rebuild both sites to disable Clarity. Never place dashboard access tokens in a public build.
 
-The site loads GA4 only after an explicit or persisted analytics grant. Rejecting, making no choice, or returning with a persisted denial loads no Google resource. Revoking consent persists denial, stops future site events, and removes known `_ga` cookies and site-owned analytics state; it cannot erase requests already sent before revocation. All ad consent remains denied. Each granted page load sends one explicit `page_view` with only the normalized site path; download events carry only enumerated locale, CTA location, platform, and destination-stage values. Download links never wait for analytics.
+In Clarity, disable cookies by default and keep sensitive content masked. Each origin asks independently. Consent version 2 retains earlier refusals and asks again after a GA4 grant. The site queues Consent V2 with analytics granted and ad storage denied only after an explicit grant. It skips unrecognized routes and query strings. Revoking consent reloads without the SDK. The site never holds navigation for telemetry. Verify both languages in a clean browser, including rejection, returning visits, revocation, guide search masking, blocked scripts and delivery to Clarity. Run browser tests with stubbed tags before production.
 
-`release_download_click` is the sole primary Key Event. On the Download page, the destination stage distinguishes installer links (`direct_download`) from GitHub links (`github_releases`). `download_cta_click` is diagnostic. Enhanced Measurement outbound clicks must remain outside KPI reporting.
+Use the `site` tag (`tencent` or `github_pages`) and `locale` to segment sessions. Other tags include `platform`, `cta_location`, `destination_stage`, and for direct packages, `release` and `package`. Clarity tags describe a session and may have multiple values. Events have distinct meanings.
 
-Before enabling production measurement, the release owner must record the named measurement owner and privacy/legal approver outside this repository and obtain approval for the bilingual disclosure. Freeze an aggregate-only measurement specification containing:
+| Event | Action |
+| --- | --- |
+| `download_cta_click` | Navigate to the download page |
+| `installer_download_click` | Request a direct installer |
+| `github_release_click` | Open GitHub via a platform or fallback link |
+| `release_list_click`, `release_notes_click` | Browse releases or notes |
 
-- GA4 property and recorded timezone
-- `release_download_click` Key Event and measured-session denominator
-- event-scoped dimensions: locale, CTA location, platform, destination stage
-- consent storage version, internal/developer filters, minimal retention, and exclusions
-- instrumentation production commit and deployment time
-- seven complete stabilization days and the 14-complete-day baseline start/end
-- the symmetric low-volume rule: extend both windows in seven-day increments up to 42 days if either has fewer than 100 measured sessions or 20 key-event sessions; otherwise report the capped result as inconclusive
-
-Do not store visitor-level analytics exports in git. Local checks do not establish live GA4 reporting, legal approval, or baseline completion.
-
-The staged release, aggregate measurement record, production smoke checks, and two rollback targets are defined in [the website release and measurement runbook](../docs/operations/comate-website-release-measurement.md). Every unchecked item in that document is a release gate; the template must not be interpreted as evidence that a deployment or measurement window occurred.
+Clarity counts only opted-in visits. Track file delivery separately using [private download reports](ops/README.md). Never commit visitor data. The [old GA4 experiment](../docs/operations/comate-website-release-measurement.md) documents a different consent scope and metric definition. Keep its baseline separate from Clarity data.

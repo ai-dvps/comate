@@ -11,8 +11,9 @@ import {
 function environment(overrides: Partial<AnalyticsEnvironment> = {}): AnalyticsEnvironment {
   const values = new Map<string, string>();
   return {
-    dataLayer: [],
-    location: { origin: 'https://example.test', pathname: '/comate/en/download/' },
+    send: vi.fn(),
+    unload: vi.fn(),
+    location: { hostname: 'comate.syintelli.cn', search: '', hash: '', pathname: '/comate/en/download/' },
     storage: {
       getItem: (key) => values.get(key) ?? null,
       setItem: (key, value) => values.set(key, value),
@@ -29,173 +30,102 @@ function environment(overrides: Partial<AnalyticsEnvironment> = {}): AnalyticsEn
   };
 }
 
-describe('analytics consent', () => {
-  it('reports only recognized guide pages after consent', () => {
-    const origin = 'https://example.test';
-    for (const [pathname, safePath] of [
-      ['/comate/zh/usage/bot-send/', '/comate/zh/usage/bot-send/'],
-      ['/comate/en/usage/private-query/', '/comate/'],
-    ]) {
-      const env = environment({ location: { origin, pathname } });
-      createAnalytics('G-TEST123', env).grant();
-      expect(env.dataLayer).toContainEqual(['event', 'page_view', expect.objectContaining({page_location: origin + safePath})]);
+const download = {
+  locale: 'zh', cta_location: 'download_primary', platform: 'macos', destination_stage: 'direct_download',
+} as const;
+
+describe('Clarity consent', () => {
+  it('keeps old refusals and asks again after a prior Google grant', () => {
+    const { storage } = environment();
+    for (const choice of ['granted', 'denied']) {
+      storage.setItem(CONSENT_STORAGE_KEY, JSON.stringify({ version: 1, choice }));
+      expect(readConsent(storage)).toBe(choice === 'denied' ? 'denied' : 'unknown');
     }
   });
 
-  it('keeps unknown and denied visitors completely offline', () => {
-    for (const choice of ['unknown', 'denied'] as const) {
+  it('does not contact Clarity before a grant or on invalid configuration', () => {
+    for (const id of ['test123abc', '', '../test', 'G-TEST']) {
       const env = environment();
-      let analytics = createAnalytics('G-TEST123', env);
-      if (choice === 'denied') {
-        analytics.deny();
-        analytics = createAnalytics('G-TEST123', env);
-      }
-
+      const analytics = createAnalytics(id, env);
       analytics.bootstrap();
-      analytics.trackDownloadCta({
-        locale: 'en',
-        cta_location: 'nav_primary',
-        platform: 'all',
-        destination_stage: 'download_page',
-      });
-
+      analytics.trackReleaseDownload(download);
+      if (id !== 'test123abc') analytics.grant();
+      analytics.revoke();
+      createAnalytics(id, env).bootstrap();
       expect(env.loadTag).not.toHaveBeenCalled();
-      expect(env.dataLayer).toEqual([]);
+      expect(env.send).not.toHaveBeenCalled();
     }
   });
 
-  it('initializes once, with defaults before tag loading and ads always denied', () => {
-    const order: string[] = [];
-    const dataLayer: unknown[][] = [];
-    const env = environment({
-      dataLayer,
-      loadTag: vi.fn(() => order.push('load')),
-    });
-    const analytics = createAnalytics('G-TEST123', env, (command) => {
-      order.push(`${command[0]}:${command[1]}`);
-      dataLayer.push(command);
-    });
+  it('recognizes public guide pages and skips unknown URLs and query strings', () => {
+    for (const [pathname, search, allowed] of [
+      ['/comate/zh/usage/bot-send/', '', true],
+      ['/comate/zh/usage/private-query/', '', false],
+      ['/comate/en/', '?email=private', false],
+    ] as const) {
+      const env = environment();
+      Object.assign(env.location, { pathname, search });
+      expect(createAnalytics('test123abc', env).grant()).toBe(allowed);
+    }
+  });
 
+  it('loads once after analytics-only consent and handles a persisted grant', () => {
+    const env = environment();
+    const analytics = createAnalytics('test123abc', env);
     analytics.grant();
     analytics.bootstrap();
-
-    expect(order.indexOf('consent:default')).toBeLessThan(order.indexOf('load'));
-    expect(order.indexOf('consent:update')).toBeLessThan(order.indexOf('load'));
-    expect(env.loadTag).toHaveBeenCalledTimes(1);
-    const consentCommands = dataLayer.filter((entry) => entry[0] === 'consent');
-    expect(consentCommands).toEqual([
-      ['consent', 'default', expect.objectContaining({
-        analytics_storage: 'denied',
-        ad_storage: 'denied',
-        ad_user_data: 'denied',
-        ad_personalization: 'denied',
-      })],
-      ['consent', 'update', expect.objectContaining({
-        analytics_storage: 'granted',
-        ad_storage: 'denied',
-        ad_user_data: 'denied',
-        ad_personalization: 'denied',
-      })],
-    ]);
-    expect(dataLayer).toContainEqual([
-      'config',
-      'G-TEST123',
-      expect.objectContaining({ send_page_view: false, page_referrer: '', page_location: 'https://example.test/comate/en/download/' }),
-    ]);
-    expect(dataLayer).toContainEqual([
-      'event',
-      'page_view',
-      expect.objectContaining({ page_referrer: '', page_location: 'https://example.test/comate/en/download/' }),
-    ]);
-    expect(dataLayer.filter((entry) => entry[0] === 'event' && entry[1] === 'page_view')).toHaveLength(1);
-  });
-
-  it('rejects unknown values, keys, and event names', () => {
-    const env = environment();
-    const analytics = createAnalytics('G-TEST123', env);
     analytics.grant();
-    const before = env.dataLayer.length;
-
-    expect(analytics.track('made_up_event', {} as never)).toBe(false);
-    expect(analytics.trackDownloadCta({
-      locale: 'en',
-      cta_location: 'nav_primary',
-      platform: 'all',
-      destination_stage: 'download_page',
-      arbitrary_url: 'https://private.example/query?email=person@example.com',
-    } as never)).toBe(false);
-    expect(analytics.trackDownloadCta({
-      locale: 'fr',
-      cta_location: 'nav_primary',
-      platform: 'all',
-      destination_stage: 'download_page',
-    } as never)).toBe(false);
-    expect(env.dataLayer).toHaveLength(before);
+    expect(JSON.parse(env.storage.getItem(CONSENT_STORAGE_KEY)!)).toEqual({
+      version: ANALYTICS_CONSENT_VERSION, choice: 'granted',
+    });
+    expect(env.send).toHaveBeenNthCalledWith(1, 'consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' });
+    expect(env.send).toHaveBeenCalledWith('set', 'site', 'tencent');
+    expect(env.send).toHaveBeenCalledWith('set', 'locale', 'en');
+    expect(env.loadTag).toHaveBeenCalledOnce();
+    expect(createAnalytics('test123abc', env).bootstrap()).toBe(true);
   });
 
-  it('resets choices written with an older consent version', () => {
+  it('rejects arbitrary attributes and separates installers, releases and notes', () => {
     const env = environment();
-    env.storage.setItem(CONSENT_STORAGE_KEY, JSON.stringify({ version: ANALYTICS_CONSENT_VERSION - 1, choice: 'granted' }));
-
-    expect(readConsent(env.storage)).toBe('unknown');
-    expect(env.storage.getItem(CONSENT_STORAGE_KEY)).toBeNull();
+    const analytics = createAnalytics('test123abc', env);
+    analytics.grant();
+    expect(analytics.track('invented', download)).toBe(false);
+    expect(analytics.trackReleaseDownload({ ...download, locale: 'fr' } as never)).toBe(false);
+    expect(analytics.trackReleaseDownload({ ...download, url: 'private' } as never)).toBe(false);
+    analytics.trackReleaseDownload(download, 'Comate-1.2.3-mac-arm64.dmg');
+    analytics.trackReleaseDownload(download, 'private');
+    analytics.trackReleaseDownload({ ...download, destination_stage: 'github_releases' });
+    analytics.trackReleaseDownload({ ...download, destination_stage: 'github_releases', cta_location: 'download_release_notes' });
+    expect(env.send).toHaveBeenCalledWith('set', 'release', 'v1.2.3');
+    expect(env.send).toHaveBeenCalledWith('set', 'package', 'mac-arm64.dmg');
+    expect(env.send).not.toHaveBeenCalledWith('set', 'package', 'private');
+    expect(env.send).toHaveBeenCalledWith('event', 'installer_download_click');
+    expect(env.send).toHaveBeenCalledWith('event', 'github_release_click');
+    expect(env.send).toHaveBeenCalledWith('event', 'release_notes_click');
   });
 
-  it('revokes future measurement and removes known GA cookies and site-owned analytics state', () => {
-    const env = environment({ cookieNames: () => ['theme', '_ga', '_ga_TEST123'] });
-    env.storage.setItem('comate-analytics-session', 'owned');
-    env.storage.setItem('unrelated', 'keep');
-    const analytics = createAnalytics('G-TEST123', env);
+  it('revokes tracking, clears Clarity cookies and keeps unrelated data', () => {
+    const env = environment({ cookieNames: () => ['theme', '_clck', '_clsk'] });
+    const analytics = createAnalytics('test123abc', env);
     analytics.grant();
-
     analytics.revoke();
-    const before = env.dataLayer.length;
-    analytics.trackReleaseDownload({
-      locale: 'en',
-      cta_location: 'download_primary',
-      platform: 'macos',
-      destination_stage: 'github_releases',
-    });
-
-    expect(env.storage.getItem(CONSENT_STORAGE_KEY)).toContain('"choice":"denied"');
-    expect(env.storage.getItem('comate-analytics-session')).toBeNull();
-    expect(env.storage.getItem('unrelated')).toBe('keep');
-    expect(env.expireCookie).toHaveBeenCalledWith('_ga');
-    expect(env.expireCookie).toHaveBeenCalledWith('_ga_TEST123');
-    expect(env.dataLayer).toHaveLength(before);
+    expect(analytics.trackReleaseDownload(download)).toBe(false);
+    expect(readConsent(env.storage)).toBe('denied');
+    expect(env.send).toHaveBeenLastCalledWith('consentv2', { analytics_Storage: 'denied', ad_Storage: 'denied' });
+    expect(env.expireCookie).toHaveBeenCalledWith('_clck');
+    expect(env.expireCookie).toHaveBeenCalledWith('_clsk');
+    expect(env.expireCookie).not.toHaveBeenCalledWith('theme');
+    expect(env.unload).toHaveBeenCalledOnce();
   });
 
-  it('keeps denial and revocation safe when browser storage is blocked', () => {
-    const blockedStorage = {
-      getItem: () => { throw new Error('storage blocked'); },
-      setItem: () => { throw new Error('storage blocked'); },
-      removeItem: () => { throw new Error('storage blocked'); },
-      key: () => { throw new Error('storage blocked'); },
-      get length(): number { throw new Error('storage blocked'); },
-    };
-    const analytics = createAnalytics('G-TEST123', environment({ storage: blockedStorage }));
-
-    expect(() => analytics.deny()).not.toThrow();
-    analytics.grant();
-    expect(() => analytics.revoke()).not.toThrow();
-  });
-
-  it('never blocks navigation when dispatch throws or callbacks fail', () => {
+  it('tolerates blocked storage and blocked SDK calls', () => {
     const env = environment();
-    const navigate = vi.fn(() => {
-      throw new Error('browser navigation simulated');
-    });
-    const analytics = createAnalytics('G-TEST123', env, () => {
-      throw new Error('blocked analytics');
-    });
+    const blocked = () => { throw Error('blocked'); };
+    env.storage.setItem = env.storage.getItem = blocked;
+    const analytics = createAnalytics('test123abc', env);
     analytics.grant();
-
-    expect(() => analytics.trackReleaseDownload({
-      locale: 'zh',
-      cta_location: 'download_secondary',
-      platform: 'windows',
-      destination_stage: 'github_releases',
-    }, navigate)).not.toThrow();
-    expect(navigate).toHaveBeenCalledOnce();
+    env.send = blocked;
+    expect(analytics.trackReleaseDownload(download)).toBe(false);
+    expect(() => analytics.revoke()).not.toThrow();
   });
 });

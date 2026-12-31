@@ -45,7 +45,7 @@ const guide = zh ? '用户手册' : 'User guide';
   </div>
   <nav id="book-index" aria-label={guide}>
     <a class="book-home" href={root}><Icon name="book-2" size={22}/>{guide}</a>
-    <label class="book-search">
+    <label class="book-search" data-clarity-mask="true">
       <Icon name="search" size={17}/>
       <input type="search" aria-label={zh ? '搜索手册' : 'Search guide'} placeholder={zh ? '搜索手册' : 'Search guide'}/>
       <kbd aria-hidden="true">/</kbd>

@@ -1,0 +1,3 @@
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+*/10 * * * * comate-stats cd /var/lib/comate-stats && umask 077 && flock -n collect.lock /usr/bin/python3 -I /usr/local/libexec/comate-downloads.py

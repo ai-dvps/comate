@@ -16,6 +16,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      PUBLIC_CLARITY_PROJECT_ID: ${{ vars.PUBLIC_CLARITY_PROJECT_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,8 +43,6 @@ jobs:
 
       - name: Build static site
         working-directory: website
-        env:
-          PUBLIC_GA_MEASUREMENT_ID: ${{ vars.PUBLIC_GA_MEASUREMENT_ID }}
         run: npm run build
 
       - name: Run unit tests
@@ -55,8 +55,6 @@ jobs:
 
       - name: Run browser and accessibility tests against built output
         working-directory: website
-        env:
-          PUBLIC_GA_MEASUREMENT_ID: ${{ vars.PUBLIC_GA_MEASUREMENT_ID }}
         run: npm run test:browser
 
       - name: Upload Pages artifact
