@@ -106,6 +106,7 @@ describe('product evidence asset contract', () => {
     }
     expect(screenshot).toContain('<picture>');
     expect(screenshot).toContain('type="image/webp"');
-    expect(screen).toContain('width={1680} height={1063}');
+    expect(screen).toContain('width: 1680, height: 1063');
+    expect(screen).toContain('width={width} height={height}');
   });
 });

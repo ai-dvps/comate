@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { topics } from '../src/lib/handbook';
+import { steps, topics } from '../src/lib/handbook';
 
 for (const lang of ['zh', 'en']) {
   test(lang + ' links every chapter, heading, screen and next step', async ({ page }) => {
     const base = '/comate/' + lang + '/usage/';
     await page.goto(base);
-    await expect(page.locator('#book-index [data-section]')).toHaveCount(18);
+    await expect(page.locator('#book-index [data-section]')).toHaveCount(steps.length + topics.length);
     for (const [i, topic] of topics.entries()) {
       const path = base + topic.id + '/';
       await expect(page.locator('.turn .forward')).toHaveAttribute('href', path);
@@ -21,6 +21,36 @@ for (const lang of ['zh', 'en']) {
         await expect(page.locator('.screen img')).toHaveJSProperty('naturalWidth', 1680);
       }
       if (i === topics.length - 1) await expect(page.locator('.turn .forward')).toHaveCount(0);
+    }
+  });
+  test(lang + ' opens both bot guides and their local, attributed screenshots', async ({ page }) => {
+    const base = '/comate/' + lang + '/usage/';
+    await page.setViewportSize({ width: 375, height: 760 });
+    for (const platform of ['wecom', 'feishu']) {
+      await page.goto(base + 'bot-setup/');
+      await page.locator('.lesson a[href="' + base + 'bot-' + platform + '/"]').click();
+      const wecom = platform === 'wecom';
+      const sources = page.locator('.lesson figcaption a');
+      await expect(sources).toHaveCount(wecom ? 4 : 6);
+      for (const source of await sources.all()) {
+        await expect(source).toHaveAttribute('href', wecom ? /^https:\/\/work\.weixin\.qq\.com\// : /^https:\/\/open\.feishu\.cn\//);
+      }
+      const images = page.locator('.lesson figure img');
+      await expect(images).toHaveCount(wecom ? 5 : 7);
+      await expect(images.first()).toHaveAttribute('src', new RegExp('/comate/_astro/' + lang + '-' + platform + '-create\\.'));
+      for (const image of await images.all()) {
+        await image.evaluate((img: HTMLImageElement) => { img.loading = 'eager'; return img.decode(); });
+        expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth === Number(img.getAttribute('width')))).toBe(true);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+      await images.first().click();
+      await expect(page.locator('.screen-viewer img')).toHaveAttribute('src', (await images.first().getAttribute('src'))!);
+      await page.keyboard.press('Escape');
+      if (!wecom) {
+        await expect(page.locator('.lesson td code')).toHaveText(['im:message.p2p_msg:readonly', 'im:message:send_as_bot', 'cardkit:card:write']);
+        await expect(page.locator('.lesson td button')).toHaveCount(3);
+        await expect(page.locator('.lesson pre code')).toHaveText(['im.message.receive_v1', 'card.action.trigger']);
+      }
     }
   });
 }
@@ -42,6 +72,15 @@ test('local full text search, empty recovery and copyable examples', async ({ pa
   await page.locator('.lesson pre button').click();
   await expect(page.locator('.lesson pre button')).toHaveText('已复制');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('/send-wecom-msg');
+  await input.fill('cardkit:card:write');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/usage\/bot-feishu\/$/);
+  await page.getByRole('button', { name: '复制 cardkit:card:write' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('cardkit:card:write');
+  await page.locator('.book-toc a').nth(4).click();
+  await page.locator('[data-language-picker]:visible').selectOption({label:'English'});
+  await expect(page).toHaveURL(/en\/usage\/bot-feishu\/#enable-card-callbacks$/);
+  await expect(page.locator(':target')).toHaveText('Enable card callbacks');
 });
 
 test('mobile contents, localized headings and schedule', async ({page}) => {

@@ -1,0 +1,57 @@
+---
+title: Set up a WeCom bot
+description: Create a smart robot in WeCom and connect it to Comate. You can then send a direct message to start a task in the workspace you choose.
+---
+
+import BotScreenshot from '../../../components/BotScreenshot.astro';
+
+## Create a smart robot
+
+Open the WeCom desktop app and go to **Workspace → Smart Robot**. Select **Create robot**, choose **Manual Creation**, and give the robot a name your team can find.
+
+<BotScreenshot name="wecom-create" alt="Create robot on the Smart Robot page in WeCom" eager />
+
+Scroll to the bottom of the form. Choose **API Mode Creation** (API 模式创建) just above Save. If the option is missing, [check your permissions](#check-creation-permissions).
+
+<BotScreenshot name="wecom-api" alt="The API mode link above Save" />
+
+## Get the credentials
+
+Under **API Configuration**, select **Use Long Connection** (使用长连接). Copy the **Bot ID** and select the link beside **Secret** to reveal it. Enter the secret only in Comate. Keep it out of chats and screenshots.
+
+<BotScreenshot name="wecom-connection" alt="Bot ID and Secret fields for a long connection" />
+
+> **Limit initial access to the intended owner.** If the WeCom channel has no owner in Comate, the first person to message the bot becomes its owner.
+
+Set visibility to the intended owner and select **Save**. If you only have a group webhook URL, go back to Workspace and create a smart robot with a long connection.
+
+## Connect Comate
+
+1. Check that you can chat in the target [workspace](/comate/en/usage/#workspace) on your desktop. Open **Settings → Bots → Create Bot** or select an existing bot.
+2. Under **General**, enter a name and choose the **Active workspace**. Comate will handle incoming requests in this workspace.
+
+<BotScreenshot name="botnew" alt="Choose the active workspace in Comate" />
+
+3. Under **Channels**, enable **WeCom**. Paste the Bot ID into **Bot ID** and the Secret into **Bot Secret**.
+4. Select **Save** and wait for the WeCom channel to show **Connected**. Keep Comate running and the computer online.
+
+For basic chat, leave **Corp ID** and **Corp Secret** blank. If you need to resolve members’ plain-text user IDs, ask your administrator for these two values.
+
+## Test the first reply
+
+Have the intended owner find the bot in WeCom and send it a direct message. If search fails, go to **Workspace → Smart Robot → Manage**, open the robot details, and select **Go to Use → Send Message**.
+
+```text
+Reply with just “Connected”. Do not read or change any files.
+```
+
+After the bot replies, send `/resume` to see the session list. Refresh **Members** in Comate, confirm the account and role, and review **Role permissions** and enabled Skills before widening access. You can now [continue the chat](/comate/en/usage/bot-chat/) or [send a message to a member](/comate/en/usage/bot-send/).
+
+## Check creation permissions
+
+If you cannot select a long connection, request access in WeCom. An administrator can open **Admin Console → Intelligent Zone → Smart Robot → Permission Management** and add the creator to the long connection list under **API Mode Management**.
+
+<BotScreenshot name="wecom-permission" alt="Allow a member to configure a long connection in the WeCom Admin Console" />
+
+- **The channel stays offline.** Verify that the Bot ID and Secret belong to the same robot and that it uses a long connection. Reconnect in Comate.
+- **The channel connects but the bot stays silent.** Check the robot’s visibility in WeCom, then check the active workspace, Provider and member permissions in Comate.

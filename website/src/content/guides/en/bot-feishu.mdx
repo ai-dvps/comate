@@ -1,0 +1,87 @@
+---
+title: Set up a Feishu bot
+description: Create a Feishu app, grant three permissions and connect Comate. You can then receive streaming replies, switch sessions and review approvals in a direct chat.
+---
+
+import BotScreenshot from '../../../components/BotScreenshot.astro';
+
+## Create a custom app
+
+Sign in to the [Feishu Developer Console](https://open.feishu.cn/app) and select **Create custom app**. Enter a name and description, choose an icon and select **Create**.
+
+<BotScreenshot name="feishu-create" alt="Enter a name, description and icon for the Feishu app" eager />
+
+Go to **Features → Add Features**, find **Bot** and select **Add**.
+
+<BotScreenshot name="feishu-bot" alt="Add the Bot feature to the app" />
+
+## Grant app permissions
+
+Open **Permissions & Scopes** and request the three app permissions below under tenant access token scopes. Search for each identifier separately. Comate currently handles only Feishu direct messages, so you can skip the group permissions shown in Feishu’s example.
+
+| Scope | Purpose |
+| --- | --- |
+| `im:message.p2p_msg:readonly` | [Receive direct messages](https://open.feishu.cn/document/server-docs/im-v1/message/events/receive?lang=en-US) |
+| `im:message:send_as_bot` | [Send messages as the bot](https://open.feishu.cn/document/server-docs/im-v1/message/create?lang=en-US) |
+| `cardkit:card:write` | [Create cards](https://open.feishu.cn/document/cardkit-v1/card/create?lang=en-US) and [stream replies](https://open.feishu.cn/document/cardkit-v1/card-element/content?lang=en-US) |
+
+<BotScreenshot name="feishu-scope" alt="Search for the send permission and check its status" />
+
+**Optional member details.** To display names in Comate, request `contact:user.basic_profile:readonly`. Add `contact:user.employee_id:readonly` if you also need the organization’s `user_id` field. See [Feishu’s user lookup reference](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/contact-v3/user/basic_batch?lang=en-US).
+
+## Connect Comate
+
+1. Under **Credentials & Basic Info** in Feishu, locate the **App ID** and **App Secret**. Keep the secret out of chats.
+2. Check that you can chat in the target [workspace](/comate/en/usage/#workspace). In Comate, open **Settings → Bots → Create Bot** or select an existing bot. Under **General**, name the bot and choose its **Active workspace**.
+
+<BotScreenshot name="botnew" alt="Choose which workspace handles requests in Comate" />
+
+3. Under **Channels**, enable **Feishu** and enter the App ID and App Secret. Leave **Server URL** blank for the official Feishu service.
+4. Select **Save** and wait for the Feishu channel to show **Connected**.
+
+> **Keep Comate running.** Feishu checks for a live connection when you save each subscription method. Comate handles the connection, so you can skip deploying a separate server.
+
+## Subscribe to messages
+
+Back in the Feishu Developer Console, open **Events & Callbacks → Event Configuration**. Choose **Receive events through persistent connection** and save.
+
+<BotScreenshot name="feishu-event" alt="Select a persistent connection for incoming events" />
+
+Select **Add Event** and search for the **Receive message** event below. Add it so Comate receives direct messages.
+
+```text
+im.message.receive_v1
+```
+
+If you configured a custom menu with event actions, add the [bot menu event](https://open.feishu.cn/document/client-docs/bot-v3/events/menu?lang=en-US) `application.bot.menu_v6` here as well. You can skip this for typed commands.
+
+## Enable card callbacks
+
+Go to **Events & Callbacks → Callback Configuration**. Choose **Receive callbacks through persistent connection** and save.
+
+<BotScreenshot name="feishu-callback" alt="Save the persistent connection for callbacks separately" />
+
+Select **Add Callback** and add the [card interaction callback](https://open.feishu.cn/document/feishu-cards/card-callback-communication?lang=en-US) below. This lets Comate receive session selections, answers and approval decisions from card buttons.
+
+```text
+card.action.trigger
+```
+
+## Publish and test
+
+> **Limit the first release to the intended owner.** If this Feishu channel has no owner in Comate, the first person to message the bot directly becomes its owner.
+
+Under **Version Management & Release**, select **Create a version**. Enter the release details, set who can use the app, save and submit it for release. Wait for any required approval and for the version to go live.
+
+<BotScreenshot name="feishu-publish" alt="Create a version that includes your new settings" />
+
+1. Have the intended owner send a direct message asking the bot to reply with just “Connected”. Check that the reply appears in a card.
+2. Send `/resume` and select the session you just created. Confirm that the bot responds to the selection.
+3. In Comate, check the account and role under **Members**. Review **Role permissions** and available Skills before widening access in Feishu. See [Chat with a Bot](/comate/en/usage/bot-chat/).
+
+## Troubleshooting
+
+- **Feishu won’t save the connection method.** Keep Comate online and check that the App ID matches your Feishu app.
+- **The bot doesn’t reply.** Check both messaging scopes, the receive message event and the active release. Verify that the workspace and Provider work in Comate.
+- **Cards fail to appear or update.** Check that the active version has the `cardkit:card:write` permission.
+- **Card buttons don’t respond.** Check that `card.action.trigger` is listed under **Callback Configuration** and the connection is live.

@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 
 const pages = [
   { path: '/comate/zh/usage/', lang: 'zh-CN', navigation: '主导航' },
+  { path: '/comate/zh/usage/bot-feishu/', lang: 'zh-CN', navigation: '主导航' },
+  { path: '/comate/en/usage/bot-wecom/', lang: 'en', navigation: 'Primary navigation' },
   { path: '/comate/en/usage/bot-send/', lang: 'en', navigation: 'Primary navigation' },
   { path: '/comate/zh/', lang: 'zh-CN', navigation: '主导航' },
   { path: '/comate/en/features/', lang: 'en', navigation: 'Primary navigation' },

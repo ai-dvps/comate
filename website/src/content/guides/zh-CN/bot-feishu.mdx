@@ -1,0 +1,87 @@
+---
+title: 配置飞书机器人
+description: 从飞书开放平台创建应用，开通三项权限，再连接 Comate。完成后，你可以在飞书私聊里接收流式回复、切换会话和处理审批。
+---
+
+import BotScreenshot from '../../../components/BotScreenshot.astro';
+
+## 创建企业自建应用
+
+登录[飞书开发者后台](https://open.feishu.cn/app)，点击 **创建企业自建应用**。填写名称和描述，设置图标，点击 **创建**。
+
+<BotScreenshot name="feishu-create" alt="填写飞书企业自建应用的名称、描述和图标" eager />
+
+进入 **应用能力 → 添加应用能力**，找到 **机器人**，点击 **添加**。
+
+<BotScreenshot name="feishu-bot" alt="在应用能力列表中添加机器人" />
+
+## 开通应用权限
+
+进入 **权限管理 → 开通权限**，选择 **应用身份权限**，逐项搜索并开通下面三项。Comate 当前只处理飞书私聊，官方示例中的建群和读取群消息权限可以跳过。
+
+| 权限标识 | 用途 |
+| --- | --- |
+| `im:message.p2p_msg:readonly` | [接收用户私聊消息](https://open.feishu.cn/document/server-docs/im-v1/message/events/receive?lang=zh-CN) |
+| `im:message:send_as_bot` | [以机器人身份发消息](https://open.feishu.cn/document/server-docs/im-v1/message/create?lang=zh-CN) |
+| `cardkit:card:write` | [创建卡片](https://open.feishu.cn/document/cardkit-v1/card/create?lang=zh-CN)并[更新流式回复](https://open.feishu.cn/document/cardkit-v1/card-element/content?lang=zh-CN) |
+
+<BotScreenshot name="feishu-scope" alt="按标识搜索发送消息权限，确认开通状态" />
+
+**可选的成员信息权限**　如果希望 Comate 显示成员姓名，可申请 `contact:user.basic_profile:readonly`。需要读取企业内的 `user_id` 时，再增加 `contact:user.employee_id:readonly`。详见[飞书成员信息接口](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/contact-v3/user/basic_batch?lang=zh-CN)。
+
+## 连接 Comate
+
+1. 在飞书应用的 **凭证与基础信息** 中找到 **App ID** 和 **App Secret**。请勿把密钥发到聊天里。
+2. 确认目标[工作区](/comate/zh/usage/#workspace)能正常对话。在 Comate 打开 **设置 → 机器人 → 创建机器人**，或选中已有机器人。在 **通用** 里填写名称，选择 **活动工作区**。
+
+<BotScreenshot name="botnew" alt="在 Comate 为机器人选择处理请求的工作区" />
+
+3. 在 **渠道** 中启用 **飞书**，填入 App ID 和 App Secret。使用飞书官方服务时，**服务端 URL** 留空。
+4. 点击 **保存**，等飞书渠道显示 **已连接**。
+
+> **保持 Comate 运行。** 飞书保存事件和回调的订阅方式时，都会检查长连接是否在线。Comate 已负责建立连接，无需另外部署接收服务。
+
+## 订阅消息事件
+
+回到飞书开发者后台，打开 **事件与回调 → 事件配置**，选择 **使用长连接接收事件** 并保存。
+
+<BotScreenshot name="feishu-event" alt="事件配置中选择「使用长连接接收事件」" />
+
+点击 **添加事件**，搜索并添加 **接收消息**。这一步让 Comate 收到用户发来的私聊。
+
+```text
+im.message.receive_v1
+```
+
+如果还使用了事件型的自定义菜单，在这里加上[机器人自定义菜单事件](https://open.feishu.cn/document/client-docs/bot-v3/events/menu?lang=zh-CN) `application.bot.menu_v6`。直接输入命令可以跳过这项。
+
+## 配置卡片回调
+
+切到 **事件与回调 → 回调配置**，选择 **使用长连接接收回调** 并保存。
+
+<BotScreenshot name="feishu-callback" alt="回调配置中单独保存长连接订阅方式" />
+
+点击 **添加回调**，搜索并添加[卡片回传交互](https://open.feishu.cn/document/feishu-cards/card-callback-communication?lang=zh-CN)。这样用户在卡片上选择会话、回答问题或批准操作时，Comate 才能收到选择。
+
+```text
+card.action.trigger
+```
+
+## 发布并验证
+
+> **首次发布建议只向预定的所有者开放。** 如果这个飞书渠道还没有所有者，Comate 会把第一位私聊机器人的用户设为该渠道的所有者。
+
+进入 **版本管理与发布**，点击 **创建版本**。填写版本信息，设置 **可用范围**，保存后按企业流程提交发布。等审核通过、版本生效后再测试。
+
+<BotScreenshot name="feishu-publish" alt="在版本管理与发布页创建包含上述配置的新版本" />
+
+1. 用预定所有者的账号在飞书私聊机器人，发送「请只回复‘连接正常’」。确认收到回复卡片。
+2. 发送 `/resume`，在卡片上选择刚创建的会话，验证按钮能否响应。
+3. 在 Comate 的 **成员** 中核对身份和角色，检查 **角色权限** 和可用 Skills，再按需扩大飞书应用的可用范围。参阅[用 Bot 对话](/comate/zh/usage/bot-chat/)。
+
+## 排查连接问题
+
+- **长连接无法保存**　确认 Comate 仍在线，填写的 App ID 与当前飞书应用一致。
+- **机器人没有回复**　核对私聊和发送权限、接收消息事件及最新版本的发布状态，再检查活动工作区和服务商。
+- **卡片无法创建或更新**　确认当前版本的 `cardkit:card:write` 权限已经生效。
+- **卡片按钮没有反应**　检查 **回调配置** 下是否已订阅 `card.action.trigger`，并确认长连接在线。
