@@ -17,9 +17,50 @@ test('desktop navigation exposes one visible, uniquely labelled language control
 test('locale switch preserves the equivalent route', async ({ page }) => {
   await page.goto('/comate/zh/features/');
 
-  await page.locator('[data-language-picker]:visible').selectOption({ label: 'English' });
+  await page.getByLabel('切换语言').filter({ visible: true }).click();
+  await page.getByRole('link', { name: 'English', exact: true }).click();
   await expect(page).toHaveURL(/\/comate\/en\/features\/$/);
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+});
+
+test('the language menu supports keys, cancellation and outside clicks', async ({ page }) => {
+  await page.goto('/comate/en/download/');
+  const picker = page.locator('[data-language-menu]:visible');
+  const trigger = picker.locator('summary');
+  const current = picker.getByRole('link', { name: 'English' });
+  const chinese = picker.getByRole('link', { name: '中文' });
+  await expect(page.getByRole('banner').locator('select')).toHaveCount(0);
+  await trigger.press('ArrowUp');
+  await expect(current).toBeFocused();
+  await expect(current).toHaveAttribute('aria-current', 'true');
+  await current.press('ArrowDown');
+  await expect(chinese).toBeFocused();
+  await chinese.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(chinese).toBeHidden();
+  await trigger.click();
+  await current.click();
+  await expect(chinese).toBeHidden();
+  await trigger.click();
+  await page.getByRole('heading', { level: 1 }).click();
+  await expect(chinese).toBeHidden();
+  await trigger.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/comate\/zh\/download\/$/);
+});
+
+test('mobile language choices fit the screen and close when navigation opens', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/comate/en/faq/#platforms');
+  const picker = page.locator('[data-language-menu]:visible');
+  await picker.locator('summary').click();
+  await expect(picker.getByRole('link', { name: '中文' })).toBeInViewport({ ratio: 1 });
+  await page.locator('#mobile-nav-toggle').click();
+  await expect(picker.getByRole('link', { name: '中文' })).toBeHidden();
+  await picker.locator('summary').click();
+  await expect(page.locator('#mobile-nav-panel')).toBeHidden();
+  await picker.getByRole('link', { name: '中文' }).click();
+  await expect(page).toHaveURL(/\/comate\/zh\/faq\/#platforms$/);
 });
 
 test('theme state is valid before interaction and persists across reloads', async ({ page }) => {

@@ -114,7 +114,7 @@ test('Provider disclosure is adjacent and trust answers remain paired with priva
 
   for (const locale of ['zh', 'en']) {
     await page.goto(`/comate/${locale}/faq/`);
-    await expect(page.locator('details')).toHaveCount(10);
+    await expect(page.locator('main details')).toHaveCount(10);
     await expect(page.locator('#analytics-privacy')).toBeAttached();
     await expect(page.locator('#change-analytics-preference')).toBeAttached();
     await expect(page.locator('[data-analytics-preferences]')).toBeVisible();
