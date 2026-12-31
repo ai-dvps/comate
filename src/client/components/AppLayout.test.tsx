@@ -109,9 +109,10 @@ vi.mock('../components/CustomTitlebar', () => ({
   ),
 }))
 vi.mock('../components/AgentCommandCenter', () => ({
-  default: ({ onOpenTodos, onNewChat }: { onOpenTodos: () => void; onNewChat: () => void }) => (
+  default: ({ onOpenTodos, onNewChat }: { onOpenTodos: () => void; onNewChat: (workspaceId?: string) => void }) => (
     <div data-testid="agent-command-center">
-      <button onClick={onNewChat}>New chat</button>
+      <button onClick={() => onNewChat()}>New chat</button>
+      <button onClick={() => onNewChat('ws-2')}>New chat in Tools</button>
       <button onClick={onOpenTodos}>Open Todos</button>
     </div>
   ),
@@ -362,6 +363,41 @@ describe('App layout', () => {
         { text: 'Fix redirects', images: [] },
       )
     })
+  })
+
+  it('opens the same composer for an unopened workspace and waits for its first prompt to create a session', async () => {
+    mockWorkspaceStore.workspaces = [
+      { id: 'ws-1', name: 'Comate', folderPath: '/comate' },
+      { id: 'ws-2', name: 'Tools', folderPath: '/tools' },
+    ]
+    mockWorkspaceStore.activeWorkspaceId = 'ws-1'
+    mockWorkspaceStore.openWorkspaceIds = ['ws-1']
+    mockChatStore.createSession.mockResolvedValue({
+      ok: true,
+      session: { id: 'session-tools', workspaceId: 'ws-2', name: 'Check scripts' },
+    })
+
+    renderWithI18n(<App />)
+    const shortcut = await screen.findByRole('button', { name: 'New chat in Tools' })
+    fireEvent.click(shortcut)
+    const selector = await screen.findByRole('button', { name: 'Workspace' })
+    expect(selector).toHaveTextContent('Tools')
+    expect(mockChatStore.createSession).not.toHaveBeenCalled()
+    expect(mockWorkspaceStore.openWorkspace).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    expect(selector).toHaveTextContent('Comate')
+    fireEvent.click(shortcut)
+    expect(selector).toHaveTextContent('Tools')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Prompt' }), { target: { value: 'Check scripts' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+    await waitFor(() => expect(mockChatStore.sendMessage).toHaveBeenCalledWith(
+      'ws-2', 'session-tools', { text: 'Check scripts', images: [] },
+    ))
+    expect(mockWorkspaceStore.openWorkspace).toHaveBeenCalledWith('ws-2')
+    expect(mockChatStore.createSession).toHaveBeenCalledTimes(1)
+    expect(mockChatStore.createSession).toHaveBeenCalledWith('ws-2', expect.objectContaining({ initialPrompt: 'Check scripts' }))
   })
 
   it('opens New Chat from the titlebar shortcut when the left panel is collapsed', async () => {

@@ -129,16 +129,19 @@ function App() {
     setPendingDestination(undefined)
     setSettingsWorkspaceTargetId(null)
   }, [pendingDestination])
-  const openNewChat = useCallback(() => {
-    setNewChatError(null)
-    setNewChatWorkspaceId(null)
-    requestDestination('new-chat')
+  const openNewChat = useCallback((workspaceId?: string) => {
+    requestDestination('new-chat', () => {
+      setNewChatError(null)
+      setNewChatWorkspaceId(workspaceId ?? null)
+      if (workspaceId) {
+        const sessionId = newChatDraftSessionId(workspaceId)
+        requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('comate:focus-prompt', { detail: { sessionId } })))
+      }
+    })
   }, [requestDestination])
   const openSkillInstall = useCallback((workspaceId: string, text: string, invocationName: string) => {
-    const sessionId = prepareSkillInstallDraft(workspaceId, text, invocationName)
-    openNewChat()
-    setNewChatWorkspaceId(workspaceId)
-    requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('comate:focus-prompt', { detail: { sessionId } })))
+    prepareSkillInstallDraft(workspaceId, text, invocationName)
+    openNewChat(workspaceId)
   }, [openNewChat])
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [headingHost, setHeadingHost] = useState<HTMLDivElement | null>(null)
@@ -687,7 +690,7 @@ function App() {
             if (!activeWorkspaceId) return
             setShowContextMenu((open) => !open)
           }}
-          onNewChat={openNewChat}
+          onNewChat={() => openNewChat()}
           onToggleLeft={handleToggleLeft}
           onToggleRight={handleToggleRight}
           isMac={isMac}
@@ -759,6 +762,7 @@ function App() {
             }}
             onCreateWorkspace={() => setShowCreateModal(true)}
             onNewChat={openNewChat}
+            newChatWorkspaceId={newChatVisible ? fileWorkspaceId : null}
             onOpenTodos={() => openPanel('todos')}
             onOpenAnalytics={() => openPanel('analytics')}
             onOpenSettings={() => openPanel('settings')}

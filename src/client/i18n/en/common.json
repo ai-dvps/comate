@@ -3,6 +3,7 @@
   "fileReloadFailed": "Unable to reload file. Showing the last loaded contents; retrying automatically.",
   "newChat": {
     "title": "New chat",
+    "inWorkspace": "New chat in {{workspace}}",
     "description": "Start with a prompt and Comate will create the session for you.",
     "workspace": "Workspace",
     "promptPlaceholder": "What do you want to build?",

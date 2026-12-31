@@ -66,7 +66,8 @@ interface AgentCommandCenterProps {
   width: number
   onWidthChange: (width: number) => void
   onCreateWorkspace: () => void
-  onNewChat?: () => void
+  onNewChat?: (workspaceId?: string) => void
+  newChatWorkspaceId?: string | null
   onOpenTodos: () => void
   onOpenAnalytics: () => void
   onOpenSettings: () => void
@@ -239,6 +240,7 @@ export default function AgentCommandCenter({
   onWidthChange,
   onCreateWorkspace,
   onNewChat = () => {},
+  newChatWorkspaceId,
   accountHost,
   navigationHost,
   onOpenTodos,
@@ -265,7 +267,6 @@ export default function AgentCommandCenter({
   const lastActivityAt = useChatStore((state) => state.lastActivityAt)
   const workspaceLastTurnStartedAt = useChatStore((state) => state.workspaceLastTurnStartedAt)
   const setActiveSession = useChatStore((state) => state.setActiveSession)
-  const createSession = useChatStore((state) => state.createSession)
   const renameSession = useChatStore((state) => state.renameSession)
   const deleteSession = useChatStore((state) => state.deleteSession)
   const forkSession = useChatStore((state) => state.forkSession)
@@ -294,8 +295,6 @@ export default function AgentCommandCenter({
   // listeners and clears an armed debounce before it can fire.
   const expandedRef = useRef(expanded)
   const [visibleSessionCounts, setVisibleSessionCounts] = useState<Record<string, number>>({})
-  const [creatingWorkspaceId, setCreatingWorkspaceId] = useState<string | null>(null)
-  const [newSessionName, setNewSessionName] = useState('')
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
   const [editingSessionName, setEditingSessionName] = useState('')
   const [contextMenu, setContextMenu] = useState<
@@ -313,8 +312,6 @@ export default function AgentCommandCenter({
   const searchInputRef = useRef<HTMLInputElement>(null)
   const userButtonRef = useRef<HTMLButtonElement>(null)
   const userMenuRef = useRef<HTMLDivElement>(null)
-  const newSessionInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
-  const newSessionTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({})
 
   useEffect(() => {
     setExpanded((current) => {
@@ -407,10 +404,6 @@ export default function AgentCommandCenter({
   useEffect(() => endDrag, [endDrag])
 
   useEffect(() => {
-    if (creatingWorkspaceId) newSessionInputRefs.current[creatingWorkspaceId]?.focus()
-  }, [creatingWorkspaceId])
-
-  useEffect(() => {
     if (!contextMenu) return
     const close = () => setContextMenu(null)
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -481,19 +474,6 @@ export default function AgentCommandCenter({
     if (!openWorkspaceIds.includes(workspaceId)) await openWorkspace(workspaceId)
     else if (activeWorkspaceId !== workspaceId) setActiveWorkspace(workspaceId)
     setActiveSession(workspaceId, sessionId)
-  }
-
-  const closeNewSessionForm = (workspaceId: string) => {
-    newSessionTriggerRefs.current[workspaceId]?.focus()
-    setCreatingWorkspaceId(null)
-    setNewSessionName('')
-  }
-
-  const createWorkspaceSession = async (workspaceId: string, fallbackCount: number) => {
-    if (!openWorkspaceIds.includes(workspaceId)) await openWorkspace(workspaceId)
-    const name = newSessionName.trim() || tc('newSessionDefaultName', { count: fallbackCount })
-    await createSession(workspaceId, { name })
-    closeNewSessionForm(workspaceId)
   }
 
   const startRename = (session: ChatSession) => {
@@ -625,7 +605,7 @@ export default function AgentCommandCenter({
     <aside aria-label={t('shell.commandCenter')} className="desk-rail" style={{ width }}>
       <nav className="rail-nav" aria-label={t('shell.managementDestinations')}>
         {navigation.map(({ id, label, icon: Icon, action }) => (
-          <button key={id} type="button" onClick={action} aria-label={label} title={label}
+          <button key={id} type="button" onClick={() => action?.()} aria-label={label} title={label}
             aria-current={activeDestination === id ? 'page' : undefined}>
             <i><Icon aria-hidden="true" /></i>
             <span className="max-w-full truncate">{label}</span>
@@ -685,9 +665,10 @@ export default function AgentCommandCenter({
             const visibleSessions = matchingSessions.slice(0, visibleCount)
             const hasMoreSessions = visibleSessions.length < matchingSessions.length
             const isExpanded = filtering ? !collapsedMatches.has(workspace.id) : expanded.has(workspace.id)
-            const isCreatingSession = creatingWorkspaceId === workspace.id
-            const isWorkspaceActive = activeWorkspaceId === workspace.id
-              && !activeSessionIds[workspace.id]
+            const isWorkspaceActive = activeDestination === 'new-chat'
+              ? newChatWorkspaceId === workspace.id
+              : activeWorkspaceId === workspace.id && !activeSessionIds[workspace.id]
+            const newChatLabel = t('newChat.inWorkspace', { workspace: workspace.name })
             const WorkspaceFolderIcon = isExpanded ? FolderOpen : Folder
             const needsUser = workspaceSessions.filter(
               (session) => (sessionStatus[session.id]?.pendingCount ?? 0) > 0,
@@ -735,6 +716,7 @@ export default function AgentCommandCenter({
                     type="button"
                     onClick={() => toggleWorkspace(workspace.id)}
                     aria-expanded={isExpanded}
+                    aria-current={isWorkspaceActive ? 'true' : undefined}
                     className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-medium text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     <WorkspaceFolderIcon
@@ -758,18 +740,11 @@ export default function AgentCommandCenter({
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                   <button
-                    ref={(button) => {
-                      newSessionTriggerRefs.current[workspace.id] = button
-                    }}
                     type="button"
-                    onClick={() => {
-                      setExpanded((current) => new Set(current).add(workspace.id))
-                      setCreatingWorkspaceId(workspace.id)
-                      setNewSessionName('')
-                    }}
+                    onClick={() => onNewChat(workspace.id)}
                     className="rail-action flex h-6 w-6 items-center justify-center rounded text-text-tertiary opacity-0 hover:bg-surface-hover hover:text-text-primary group-hover:opacity-100 focus:opacity-100 focus-visible:ring-2 focus-visible:ring-accent"
-                    aria-label={`New session in ${workspace.name}`}
-                    title={`New session in ${workspace.name}`}
+                    aria-label={newChatLabel}
+                    title={newChatLabel}
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -786,57 +761,6 @@ export default function AgentCommandCenter({
                 >
                   <div className="min-h-0 overflow-hidden">
                     <div className="ml-3 pl-1.5">
-                      <div
-                        data-testid={`new-session-form-${workspace.id}`}
-                        className={cn(
-                          'grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out motion-reduce:transition-none',
-                          isCreatingSession
-                            ? 'mb-1 grid-rows-[1fr] opacity-100'
-                            : 'mb-0 grid-rows-[0fr] opacity-0',
-                        )}
-                        aria-hidden={!isCreatingSession}
-                        {...(!isCreatingSession ? { inert: '' } : {})}
-                      >
-                        <div className="min-h-0 overflow-hidden">
-                          <div className="rounded-md border border-border bg-bg p-2">
-                            <input
-                              ref={(input) => {
-                                newSessionInputRefs.current[workspace.id] = input
-                              }}
-                              value={isCreatingSession ? newSessionName : ''}
-                              onChange={(event) => setNewSessionName(event.target.value)}
-                              onKeyDown={(event) => {
-                                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                                  event.preventDefault()
-                                  void createWorkspaceSession(workspace.id, workspaceSessions.length + 1)
-                                } else if (event.key === 'Escape') {
-                                  closeNewSessionForm(workspace.id)
-                                }
-                              }}
-                              aria-keyshortcuts="Meta+Enter Control+Enter"
-                              aria-label={tc('sessionNamePlaceholder')}
-                              placeholder={tc('sessionNamePlaceholder')}
-                              className="h-7 w-full rounded border border-border bg-surface px-2 text-[11px] text-text-primary outline-none placeholder:text-text-tertiary focus:border-accent"
-                            />
-                            <div className="mt-1.5 flex justify-end gap-1">
-                              <button
-                                type="button"
-                                onClick={() => closeNewSessionForm(workspace.id)}
-                                className="rounded px-2 py-1 text-[10px] text-text-tertiary hover:bg-surface-hover hover:text-text-primary"
-                              >
-                                {tc('cancel')}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void createWorkspaceSession(workspace.id, workspaceSessions.length + 1)}
-                                className="rounded bg-accent px-2 py-1 text-[10px] font-medium text-accent-foreground hover:bg-accent/90"
-                              >
-                                {tc('create')}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
                     {visibleSessions.map((session) => {
                       const status = sessionStatus[session.id]
                       const activityCount = sessionActivity[session.id]?.backgroundTasks.length ?? 0

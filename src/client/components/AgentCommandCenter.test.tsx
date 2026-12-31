@@ -181,6 +181,7 @@ describe('AgentCommandCenter', () => {
     expect(newChatButton.compareDocumentPosition(todosButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(newChatButton)
     expect(onNewChat).toHaveBeenCalledTimes(1)
+    expect(onNewChat).toHaveBeenCalledWith()
     expect(screen.getByText('Comate')).toBeInTheDocument()
     expect(screen.getByText('Needs approval')).toBeInTheDocument()
     expect(screen.getByText('Awaiting approval')).toBeInTheDocument()
@@ -553,12 +554,14 @@ describe('AgentCommandCenter', () => {
     expect(screen.queryByRole('button', { name: 'Show more sessions in Comate' })).not.toBeInTheDocument()
   })
 
-  it('asks for a name before creating a Session', async () => {
+  it('routes workspace shortcuts to New Chat without creating an empty session or expanding the group', () => {
+    const onNewChat = vi.fn()
     renderCommandCenter(
       <AgentCommandCenter
         width={288}
         onWidthChange={vi.fn()}
         onCreateWorkspace={vi.fn()}
+        onNewChat={onNewChat}
         onOpenTodos={vi.fn()}
         onOpenAnalytics={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -566,122 +569,19 @@ describe('AgentCommandCenter', () => {
       />,
     )
 
-    const newSessionButton = screen.getByRole('button', { name: 'New session in Comate' })
-    fireEvent.click(newSessionButton)
-    fireEvent.change(screen.getByRole('textbox', { name: 'Session name' }), {
-      target: { value: 'Release planning' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-
-    expect(chatState.createSession).toHaveBeenCalledWith('ws-1', { name: 'Release planning' })
-    await waitFor(() => expect(newSessionButton).toHaveFocus())
-  })
-
-  it('submits the new session form with Meta+Enter', async () => {
-    renderCommandCenter(
-      <AgentCommandCenter
-        width={288}
-        onWidthChange={vi.fn()}
-        onCreateWorkspace={vi.fn()}
-        onOpenTodos={vi.fn()}
-        onOpenAnalytics={vi.fn()}
-        onOpenSettings={vi.fn()}
-        onOpenCapabilities={vi.fn()}
-      />,
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: 'New session in Comate' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Session name' }), {
-      target: { value: 'Cmd-enter session' },
-    })
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Session name' }), {
-      key: 'Enter',
-      metaKey: true,
-    })
-
-    expect(chatState.createSession).toHaveBeenCalledWith('ws-1', { name: 'Cmd-enter session' })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'New session in Comate' })).toHaveFocus())
-  })
-
-  it('submits the new session form with Control+Enter', async () => {
-    renderCommandCenter(
-      <AgentCommandCenter
-        width={288}
-        onWidthChange={vi.fn()}
-        onCreateWorkspace={vi.fn()}
-        onOpenTodos={vi.fn()}
-        onOpenAnalytics={vi.fn()}
-        onOpenSettings={vi.fn()}
-        onOpenCapabilities={vi.fn()}
-      />,
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: 'New session in Comate' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Session name' }), {
-      target: { value: 'Ctrl-enter session' },
-    })
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Session name' }), {
-      key: 'Enter',
-      ctrlKey: true,
-    })
-
-    expect(chatState.createSession).toHaveBeenCalledWith('ws-1', { name: 'Ctrl-enter session' })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'New session in Comate' })).toHaveFocus())
-  })
-
-  it('does not submit the new session form on plain Enter', () => {
-    renderCommandCenter(
-      <AgentCommandCenter
-        width={288}
-        onWidthChange={vi.fn()}
-        onCreateWorkspace={vi.fn()}
-        onOpenTodos={vi.fn()}
-        onOpenAnalytics={vi.fn()}
-        onOpenSettings={vi.fn()}
-        onOpenCapabilities={vi.fn()}
-      />,
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: 'New session in Comate' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Session name' }), {
-      target: { value: 'Plain enter session' },
-    })
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Session name' }), { key: 'Enter' })
-
+    const workspace = screen.getByRole('button', { name: 'Hidden tools' })
+    fireEvent.click(workspace)
+    expect(workspace).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(screen.getByRole('button', { name: 'New chat in Hidden tools' }))
+    expect(onNewChat).toHaveBeenCalledWith('ws-2')
+    expect(workspace).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(screen.getByRole('button', { name: 'New chat in Comate' }))
+    expect(onNewChat).toHaveBeenLastCalledWith('ws-1')
+    expect(screen.queryByRole('textbox', { name: 'Session name' })).not.toBeInTheDocument()
     expect(chatState.createSession).not.toHaveBeenCalled()
-  })
-
-  it('animates the new Session form when opening and cancelling it', () => {
-    renderCommandCenter(
-      <AgentCommandCenter
-        width={288}
-        onWidthChange={vi.fn()}
-        onCreateWorkspace={vi.fn()}
-        onOpenTodos={vi.fn()}
-        onOpenAnalytics={vi.fn()}
-        onOpenSettings={vi.fn()}
-        onOpenCapabilities={vi.fn()}
-      />,
-    )
-
-    const formRegion = screen.getByTestId('new-session-form-ws-1')
-    expect(formRegion).toHaveClass('grid-rows-[0fr]', 'opacity-0', 'duration-200')
-    expect(formRegion).toHaveAttribute('inert')
-
-    fireEvent.click(screen.getByRole('button', { name: 'New session in Comate' }))
-    expect(screen.getByRole('textbox', { name: 'Session name' })).toHaveFocus()
-    expect(formRegion).toHaveClass('grid-rows-[1fr]', 'opacity-100', 'duration-200')
-    expect(formRegion).not.toHaveAttribute('inert')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(formRegion).toHaveClass('grid-rows-[0fr]', 'opacity-0', 'duration-200')
-    expect(formRegion).toHaveAttribute('aria-hidden', 'true')
-    expect(formRegion).toHaveAttribute('inert')
-    expect(screen.getByRole('button', { name: 'New session in Comate' })).toHaveFocus()
-
-    fireEvent.click(screen.getByRole('button', { name: 'New session in Comate' }))
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Session name' }), { key: 'Escape' })
-    expect(screen.getByRole('button', { name: 'New session in Comate' })).toHaveFocus()
+    expect(workspaceState.openWorkspace).not.toHaveBeenCalled()
+    expect(workspaceState.setActiveWorkspace).not.toHaveBeenCalled()
+    expect(chatState.setActiveSession).not.toHaveBeenCalled()
   })
 
   it('keeps session rows as the workspace navigation boundary', () => {
@@ -859,14 +759,14 @@ describe('AgentCommandCenter workspace context menu', () => {
     })
   })
 
-  it('places Reload Sessions beside New session and refetches only that workspace', () => {
+  it('places Reload Sessions beside New chat and refetches only that workspace', () => {
     renderCenter()
     const reloadButton = screen.getByRole('button', { name: 'Reload Sessions in Hidden tools' })
-    const newSessionButton = screen.getByRole('button', { name: 'New session in Hidden tools' })
+    const newChatButton = screen.getByRole('button', { name: 'New chat in Hidden tools' })
 
-    expect(reloadButton.nextElementSibling).toBe(newSessionButton)
+    expect(reloadButton.nextElementSibling).toBe(newChatButton)
     expect(reloadButton).toHaveAttribute('title', 'Reload Sessions in Hidden tools')
-    expect(newSessionButton).toHaveAttribute('title', 'New session in Hidden tools')
+    expect(newChatButton).toHaveAttribute('title', 'New chat in Hidden tools')
     fireEvent.click(reloadButton)
 
     expect(chatState.fetchSessions).toHaveBeenCalledWith('ws-2')
