@@ -143,6 +143,41 @@ describe('ConversationList streaming scroll', () => {
     chatStoreMock.getState().autoApprovedTools = {}
   })
 
+  it('aligns user messages on the right and Claude replies on the left', () => {
+    chatStoreMock.setMessages('alignment', makeMessages(2))
+    const view = renderWithI18n(
+      <div className="desk-frame" style={{ width: 600 }}>
+        <MessageList sessionId="alignment" workspaceId="ws" />
+      </div>,
+    )
+    const panel = view.getByRole('log').getBoundingClientRect()
+    const middle = panel.left + panel.width / 2
+    const user = view.getByText('User message 0').getBoundingClientRect()
+    const reply = view.getByText('Assistant message 1').getBoundingClientRect()
+    const userLabel = view.getByText(i18n.t('common:shell.you')).getBoundingClientRect()
+    const agentLabel = view.getByText(i18n.t('chat:backend.claude')).getBoundingClientRect()
+    expect(user.left).toBeGreaterThan(middle)
+    expect(userLabel.left).toBeGreaterThan(middle)
+    expect(reply.left).toBeLessThan(middle)
+    expect(agentLabel.left).toBeLessThan(middle)
+  })
+
+  it('wraps long user messages within the right side of a narrow panel', () => {
+    const messages = makeMessages(2)
+    const text = 'LongFilename'.repeat(15)
+    messages[0].parts = [textPart(text)]
+    chatStoreMock.setMessages('narrow', messages)
+    const view = renderWithI18n(
+      <div className="desk-frame" style={{ width: 360 }}>
+        <MessageList sessionId="narrow" workspaceId="ws" />
+      </div>,
+    )
+    const user = view.getByText(text)
+    const reply = view.getByText('Assistant message 1')
+    expect(user.scrollWidth).toBeLessThanOrEqual(user.clientWidth)
+    expect(user.getBoundingClientRect().left).toBeGreaterThan(reply.getBoundingClientRect().left)
+  })
+
   it('continues following the answer after the timeline automatically collapses', async () => {
     const history = makeMessages(31)
     const process: ChatMessage = {

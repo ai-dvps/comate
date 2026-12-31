@@ -186,11 +186,14 @@ body[style*="col-resize"] :is(#agent-command-center-region,.desk-rail,#context-w
 .turn-meta { display: flex; align-items: center; height: 28px; gap: 11px; margin: 0 0 5px -40px; font-size: 13px; color: var(--ink) }
 .turn-meta > div { margin: 0 0 0 auto; opacity: .8; font-size: 11px }
 .turn-meta strong { font-weight: 600 }
+.turn:has(> .is-user) { padding: 0 40px 0 0 }
+.turn:has(> .is-user) > .turn-meta { flex-direction: row-reverse; margin: 0 -40px 5px 0 }
 .turn-user,.turn-agent { width: 28px; height: 28px; display: grid; place-items: center }
 .turn-user { border-radius: 50%; background: #294e47; color: white; font-size: 12px }
 .turn-agent { padding: 2px }
-.turn > :is(.is-user,.is-assistant) { max-width: 100%; margin: 0 }
-.desk-frame .turn .is-user > div:first-child, .turn .is-assistant > div:first-child { margin: 0; border: 0; border-radius: 0; padding: 0; background: transparent; color: var(--ink) }
+.turn > .is-user { max-width: 80%; overflow-wrap: anywhere }
+.turn > .is-assistant { max-width: 100% }
+.desk-frame .turn .is-user > div:first-child, .turn .is-assistant > div:first-child { border: 0; border-radius: 0; padding: 0; background: transparent; color: var(--ink) }
 .conversation-turn, .composer-wrap, [data-approval] { max-width: 810px }
 .conversation-turn { padding: 0 18px 23px }
 .steps-control { padding: 5px 10px; background: var(--chrome); border: 1px solid var(--line) }

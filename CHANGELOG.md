@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Chat** — Your messages now appear on the right, with assistant replies on the left.
+
 ## [0.4.12] - 2026-12-31
 
 ### Changed
