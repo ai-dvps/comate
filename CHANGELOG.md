@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Workspace navigation** — Align the Workspace and Focus indicator with both buttons. Drag the sidebar wider to read long session titles, including when files are open.
 - **Long conversations** — Reuse speaker labels when opening long histories and keep your reading position when you scroll up during a layout change.
 
+### Removed
+
+- **Chat** — Removed the floating Changed files card and its per-session file tracking. Workspace changes remain available in Git Changes.
+
 ## [0.4.11] - 2026-12-29
 
 ### Added

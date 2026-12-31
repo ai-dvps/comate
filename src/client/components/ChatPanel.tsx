@@ -10,7 +10,6 @@ import PromptInput from './PromptInput'
 import ApprovalSurface, { CHAT_ABOUT_THIS_MESSAGE } from './ApprovalSurface'
 import DetailDrawer from './DetailDrawer'
 import type { DrawerView } from './detail-drawer-view'
-import ChangedFilesPanel from './ChangedFilesPanel'
 import MessageSearchBar from './MessageSearchBar'
 import WorkflowFloatingPanel from './WorkflowFloatingPanel'
 
@@ -401,12 +400,11 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
           ) : null}
 
           {activeSessionId && (
-            <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2 pointer-events-none">
+            <div className="absolute top-4 right-4 z-20 pointer-events-none">
               <WorkflowFloatingPanel
                 sessionId={activeSessionId}
                 onOpenWorkflow={(runId: string) => handleOpenDrawerView({ kind: 'workflow', runId })}
               />
-              <ChangedFilesPanel sessionId={activeSessionId} />
             </div>
           )}
 

@@ -80,7 +80,7 @@ A session is bound to the backend selected at its first message and cannot switc
 由远程 IM 入口（WeCom、feishu）创建的会话，判定依据是会话来源（source 为 `wecom`/`feishu`，即 `isBotSession`），与 GUI 会话和定时执行会话在权限派生、可用工具面与消息呈现路径上分流。新 Bot 会话使用创建时设置中选定的默认 Agent，并在首个回合锁定该后端；修改默认 Agent 不会改变已有 Bot 会话，用户创建新的 Bot 会话后才会使用新默认值。
 
 ### 子代理事件通道 (subagent event channel)
-由 Task 工具派生的子代理所产生的 SDK 消息因携带 parent_tool_use_id 而被服务端分流，不进入主会话的 tool_use 事件流；而是经独立的 subagent_delta 事件送达客户端，并在历史加载时由专门的重建逻辑还原。派生会话级状态（如任务列表、会话变更文件）时，主通道和该通道是两个独立的采集点，漏掉任一都会静默丢失子代理的工具调用。
+由 Task 工具派生的子代理所产生的 SDK 消息因携带 parent_tool_use_id 而被服务端分流，不进入主会话的 tool_use 事件流；而是经独立的 subagent_delta 事件送达客户端，并在历史加载时由专门的重建逻辑还原。派生会话级状态时，主通道和该通道是两个独立的采集点，漏掉任一都会静默丢失子代理的工具调用。
 
 ### Session Activity
 服务端维护的会话工作状态快照，统一表达 foreground turn、pending interaction、SDK background tasks、stopping 和 interruption。它是前端活跃展示、输入锁定与 runtime idle-close 判定的共同真相源；主 agent 的 `result` 只结束 foreground，不单独决定整个 Session 是否结束。
@@ -154,9 +154,6 @@ Agent Command Center 侧栏 Workspace 与 Session 列表的排序契约：列表
 
 ### Git Graph
 归属于 Workspace 的只读 Typed context tab，用真实的父子关系与 refs 展示分支和 commit 拓扑。多仓库语义下，Workspace 是仓库容器，同一 Graph 内选择一个仓库浏览，各仓库保有独立上下文，不合并不同仓库的历史。选中 commit 后的信息与变更文件保留在 Graph 内，只有具体文件 diff 会像普通文件一样打开独立 Diff Tab；Diff 始终绑定打开时的仓库、commit 和文件，不随 Graph 的仓库选择变化。它不推断主分支或已合并状态，也不执行修改仓库的 Git 动作。
-
-### 会话变更文件 (session changed files)
-聊天视图右侧浮动 Task 面板下方的浮动卡片，按会话派生 agent 通过文件工具（Edit/Write/MultiEdit/NotebookEdit）触碰过的文件（新增/修改/删除），供一眼感知与一键打开。它与工作区范围的 Changes tab 是不同表面：不依赖 git 状态、不含 bash 改动、从持久化会话历史重建（重启与历史会话仍可见），且不提供 review/diff 动作。
 
 ### Token 结算条 (token settlement bar)
 每个 assistant 回合完成后归属于对应回复的用量摘要，显示该轮 Token 总量及后端可提供的输入、输出、缓存和推理拆分；准确值直接展示，推导或估算值标注“约”，后续回合不得覆盖既有结算结果。
