@@ -3,12 +3,14 @@ import type { Lang } from '../i18n/utils.js';
 import Icon from './Icon.astro';
 import ProductScreenshot from './ProductScreenshot.astro';
 
-interface Props { locale: Lang; image: string; alt: string; eager?: boolean }
+interface Props { locale: Lang; image: string | ImageMetadata; alt: string; eager?: boolean }
 const { locale, image, alt, eager } = Astro.props;
+const { src, width, height } = typeof image === 'string'
+  ? { src: `/comate/images/guide/${locale}/${image}.webp`, width: 1680, height: 1063 }
+  : image;
 ---
 <button type="button" class="screen" data-zoom aria-label={(locale === 'zh' ? '放大查看 · ' : 'Enlarge · ') + alt}>
-  <ProductScreenshot src={`/comate/images/guide/${locale}/${image}.webp`} alt={alt}
-    width={1680} height={1063} loading={eager ? 'eager' : 'lazy'} />
+  <ProductScreenshot src={src} alt={alt} width={width} height={height} loading={eager ? 'eager' : 'lazy'} />
   <span class="expand"><Icon name="arrows-maximize" /></span>
 </button>
 <style>

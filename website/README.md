@@ -26,6 +26,8 @@ The two languages share the same URLs below `/comate/{zh,en}/usage/`. The seven 
 
 Search runs on the page without a remote service. Use only fictional data in screenshots under `public/images/guide/{zh,en}`. The current examples use the desktop UI with simulated API responses. Run `npm run verify` after edits. Set `PLAYWRIGHT_CHROME=1` to run browser checks against locally installed Chrome.
 
+The WeCom and Feishu walkthroughs use lossless WebP copies of official help screenshots in `src/assets/bots`. Each caption links to the source article through `BotScreenshot.astro`. Choose the matching language in WeCom Help Center or Feishu Open Platform when refreshing them. Both WeCom guides use the connection screenshot from the English article because it conceals the credentials. Check replacement images for exposed secrets before publishing.
+
 ## Consented analytics
 
 Analytics is disabled when `PUBLIC_GA_MEASUREMENT_ID` is unset or invalid. Production receives this public value from the GitHub Actions repository variable with the same name. Do not commit a Measurement ID.

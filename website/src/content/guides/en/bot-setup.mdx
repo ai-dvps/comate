@@ -1,22 +1,20 @@
 ---
-title: Configure a Bot
-description: Route WeCom or Feishu requests to a workspace. First verify that desktop chat works there and obtain approved Bot credentials.
-alt: General, Channels, Members and Role permissions in the Bot configuration
+title: Choose a platform
+description: Pick the chat app your team uses. Each guide starts in that app and walks you through connecting Comate and receiving your first reply.
 ---
 
-## Create and bind
+## WeCom
 
-Open **Settings → Bots → Create Bot**. Under **General**, name the Bot and choose the **Active workspace**. Start with a folder of sample material. This choice determines which project processes incoming requests.
+Create a smart robot in WeCom, choose a long connection in API mode, then enter the Bot ID and Secret in Comate.
 
-## Connect a channel
+[Set up a WeCom bot →](/comate/en/usage/bot-wecom/)
 
-Enable the desired channel under **Channels**. Ask an authorized administrator to prepare a Bot that can receive and send messages and make it available to test users.
+## Feishu
 
-- **WeCom** — Enter the Bot ID and Bot Secret from a long-connection intelligent Bot. Supply the corporate ID and secret if required to resolve member IDs. A group webhook URL cannot substitute for a Bot ID.
-- **Feishu** — Use an app with Bot capability and enter the App ID and App Secret. Configure message events over a long connection, enable sending and make the app available to test members. Add the Encrypt Key and Verification Token if applicable. Leave the server URL blank for the official service.
+Create a custom app in the Feishu Developer Console, add the bot feature and grant three permissions. Then configure message events and card callbacks.
 
-## Save and verify access
+[Set up a Feishu bot →](/comate/en/usage/bot-feishu/)
 
-Save and wait for the selected channel to show **Connected**. Send the Bot a private message, then refresh **Members** and check the member identity and role. Verify any pending identities before resolving them.
+## Already connected
 
-Review permitted actions and mounted Skills under **Role permissions**. Give regular members only what they need and assign admin or owner roles carefully. Keep secrets out of messages. For connection errors, check the channel switch, credentials, network and server URL.
+Keep the computer running Comate online. Learn how to [chat with a bot](/comate/en/usage/bot-chat/) or [send messages and files through WeCom](/comate/en/usage/bot-send/).

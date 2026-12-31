@@ -1,0 +1,41 @@
+---
+import Screen from './Screen.astro';
+
+const locale = Astro.params.lang === 'en' ? 'en' : 'zh';
+const zh = locale === 'zh';
+const wecom = 'https://work.weixin.qq.com/help?doc_id=21657';
+const feishu = (path: string) => `https://open.feishu.cn/document/${path}?lang=${zh ? 'zh-CN' : 'en-US'}`;
+const create = feishu('home/message-development-tutorial/turn-on-app-permissions');
+const sources = {
+  'wecom-create': wecom,
+  'wecom-api': wecom,
+  'wecom-connection': wecom,
+  'wecom-permission': 'https://work.weixin.qq.com/help?doc_id=21669',
+  'feishu-create': create,
+  'feishu-bot': create,
+  'feishu-scope': create,
+  'feishu-event': feishu('server-docs/event-subscription-guide/event-subscription-configure-/request-url-configuration-case'),
+  'feishu-callback': feishu('event-subscription-guide/callback-subscription/step-1-choose-a-subscription-mode/configure-callback-request-address'),
+  'feishu-publish': feishu('best-practices/intro-to-custom-app-review'),
+};
+interface Props { name: keyof typeof sources | 'botnew'; alt: string; eager?: boolean }
+const { name, alt, eager } = Astro.props;
+const assets = import.meta.glob<{ default: ImageMetadata }>('../assets/bots/*.webp', { eager: true });
+// Only WeCom's English help page conceals the example secret. Use that image for both locales.
+const file = name === 'wecom-connection' ? name : `${locale}-${name}`;
+const image = name === 'botnew' ? name : assets[`../assets/bots/${file}.webp`].default;
+const source = name === 'botnew' ? null : sources[name];
+const provider = name.startsWith('wecom-') ? (zh ? '企业微信帮助中心' : 'WeCom Help Center') : (zh ? '飞书开放平台' : 'Feishu Open Platform');
+---
+<figure>
+  <Screen locale={locale} image={image} alt={alt} eager={eager} />
+  <figcaption>
+    <span>{alt}</span>
+    {source && <a href={source} target="_blank" rel="noopener noreferrer">{provider} ↗</a>}
+  </figcaption>
+</figure>
+<style>
+  figure { margin-block: 20px 28px; }
+  figcaption { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; font-size: 13px; line-height: 1.55; color: var(--color-text-tertiary); }
+  figcaption a { color: var(--color-accent); white-space: nowrap; }
+</style>

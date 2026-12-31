@@ -66,12 +66,12 @@ if (current) {
   if (current.offsetTop > scroller.clientHeight) scroller.scrollTop = current.offsetTop - scroller.clientHeight / 2;
 }
 
-for (const pre of document.querySelectorAll('.lesson pre')) {
-  const code = pre.querySelector('code');
-  if (!code) continue;
+for (const code of document.querySelectorAll('.lesson pre > code, .lesson td:first-child > code:only-child')) {
+  const container = code.parentElement!;
   const button = document.createElement('button');
   const label = zh ? '复制' : 'Copy';
   button.textContent = label;
+  if (container.tagName === 'TD') button.setAttribute('aria-label', label + ' ' + code.textContent);
   button.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(code.textContent ?? '');
@@ -85,6 +85,6 @@ for (const pre of document.querySelectorAll('.lesson pre')) {
     }
     setTimeout(() => { button.textContent = label; }, 2200);
   });
-  pre.append(button);
+  container.append(button);
 }
 export {};
