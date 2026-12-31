@@ -187,6 +187,43 @@ describe('SettingsPanel navigation and workspace preferences', () => {
     vi.restoreAllMocks();
   });
 
+  it('opens localized feedback drafts from About and keeps the WeChat code inline in Chinese', async () => {
+    const user = userEvent.setup();
+    const previousLanguage = i18n.language;
+    await i18n.changeLanguage('en');
+    try {
+      renderWithI18n(<SettingsPanel onClose={vi.fn()} />);
+      await user.click(screen.getByRole('button', { name: 'About' }));
+      expect(await screen.findByText('Version 0.0.1')).toBeInTheDocument();
+      const issue = (name: string) => {
+        const link = screen.getByRole('link', { name });
+        expect(link).toHaveAttribute('target', '_blank');
+        const url = new URL(link.getAttribute('href')!);
+        expect(url.origin + url.pathname).toBe('https://github.com/ai-dvps/comate/issues/new');
+        return url.searchParams;
+      };
+      expect(issue('Report a bug').get('body')).toContain('Comate version: 0.0.1');
+      expect(issue('Suggest a feature').get('body')).toContain('Use case');
+      expect(screen.queryByRole('button', { name: '微信交流群' })).not.toBeInTheDocument();
+
+      await act(async () => { await i18n.changeLanguage('zh-CN'); });
+      expect(issue('问题反馈').get('body')).toContain('Comate 版本：0.0.1');
+      expect(issue('功能建议').get('body')).toContain('使用场景');
+      const toggle = screen.getByRole('button', { name: '微信交流群' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await user.click(toggle);
+      expect(screen.getByRole('img', { name: 'Comate 微信群管理员的个人二维码' })).toHaveAttribute('src', expect.stringContaining('wechat-contact.png'));
+      expect(screen.getByText(/管理员会邀请你入群/)).toBeVisible();
+      await user.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await user.click(screen.getByRole('button', { name: '通用' }));
+      expect(screen.getByRole('button', { name: '检查更新' })).toBeInTheDocument();
+    } finally {
+      cleanup();
+      await i18n.changeLanguage(previousLanguage);
+    }
+  });
+
   it('closes General without a save prompt after changing preferences', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

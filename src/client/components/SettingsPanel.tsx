@@ -1,5 +1,5 @@
 import ManagementNavigation from './ManagementNavigation'
-import { Settings, Palette, Folder, Server, Plug, MessagesSquare } from 'lucide-react'
+import { Settings, Palette, Folder, Server, Plug, MessagesSquare, Info } from 'lucide-react'
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -29,6 +29,7 @@ import type { Workspace } from '../stores/workspace-store'
 import ProviderSection, { type ProviderSectionHandle } from './ProviderSection'
 import ConfirmDialog from './ConfirmDialog'
 import BackendSection from './BackendSection'
+import AboutSettingsPage from './AboutSettingsPage'
 import McpSettingsPage, { type McpSettingsPageHandle } from './McpSettingsPage'
 import DeleteWorkspaceDialog from './DeleteWorkspaceDialog'
 import BotManagementPage, { type BotManagementPageHandle } from './BotManagementPage'
@@ -241,7 +242,7 @@ interface SettingsPanelProps {
   initialWorkspaceId?: string
 }
 
-type SettingsTab = 'general' | 'appearance' | 'workspace' | 'backend' | 'providers' | 'bots' | 'mcp'
+type SettingsTab = 'general' | 'appearance' | 'workspace' | 'backend' | 'providers' | 'bots' | 'mcp' | 'about'
 
 type WorkspaceSection = 'general' | 'bot' | 'security' | 'danger'
 
@@ -290,6 +291,7 @@ export default function SettingsPanel({
       activeTab !== 'backend' &&
       activeTab !== 'providers' &&
       activeTab !== 'mcp' &&
+      activeTab !== 'about' &&
       activeTab !== 'bots'
     ) {
       setActiveTab('workspace')
@@ -403,9 +405,10 @@ export default function SettingsPanel({
     { id: 'providers', label: t('tabs.providers') },
     { id: 'mcp', label: 'MCP' },
     { id: 'bots', label: t('tabs.bots') },
+    { id: 'about', label: t('tabs.about') },
   ]
 
-  const tabIcons = { general: Settings, appearance: Palette, workspace: Folder, backend: Bot, providers: Server, mcp: Plug, bots: MessagesSquare }
+  const tabIcons = { general: Settings, appearance: Palette, workspace: Folder, backend: Bot, providers: Server, mcp: Plug, bots: MessagesSquare, about: Info }
   const isWorkspaceTab = activeTab === 'workspace'
 
   return (
@@ -464,6 +467,7 @@ export default function SettingsPanel({
             {activeTab === 'mcp' && <McpSettingsPage ref={mcpPageRef} />}
 
             {activeTab === 'bots' && <BotManagementPage ref={botPageRef} />}
+            {activeTab === 'about' && <AboutSettingsPage />}
 
             {isWorkspaceTab && (
               <WorkspaceTabShell

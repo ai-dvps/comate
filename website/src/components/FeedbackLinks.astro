@@ -1,0 +1,20 @@
+---
+import { feedbackLinks } from '../../../src/shared/feedback/links';
+import { useTranslations, type Lang } from '../i18n/utils.js';
+import Icon from './Icon.astro';
+
+interface Props { locale: Lang; footer?: boolean }
+const { locale, footer = false } = Astro.props;
+const t = useTranslations(locale);
+const links = feedbackLinks(locale);
+---
+{(['bug', 'feature'] as const).map(kind => (
+  <a href={links[kind]} target="_blank" rel="noopener noreferrer"
+    class={footer
+      ? 'inline-flex min-h-9 items-center gap-1.5 text-sm text-text-secondary no-underline hover:text-accent'
+      : 'link-arrow min-h-10'}>
+    <Icon name={kind === 'bug' ? 'bug' : 'bulb'} size={footer ? 17 : 19} />
+    {t(`feedback.${kind}`)}
+    <Icon name="arrow-up-right" size={footer ? 13 : 16} />
+  </a>
+))}

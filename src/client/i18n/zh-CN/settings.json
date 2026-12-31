@@ -96,7 +96,21 @@
     "workspace": "工作区",
     "providers": "服务商",
     "bots": "机器人",
-    "backend": "智能体"
+    "backend": "智能体",
+    "about": "关于"
+  },
+  "about": {
+    "website": "官方网站",
+    "feedback": "反馈与交流",
+    "bug": "问题反馈",
+    "bugHint": "告诉我们遇到了什么问题，以及如何复现。",
+    "feature": "功能建议",
+    "featureHint": "说说你想完成什么，哪些地方可以改进。",
+    "privacy": "反馈会在 GitHub 上公开。提交前请移除密钥、个人信息和私有项目内容。",
+    "wechat": "微信交流群",
+    "wechatHint": "查看群管理员的微信二维码",
+    "invite": "扫码添加群管理员，备注 Comate。\n好友申请通过后，管理员会邀请你入群。",
+    "qrAlt": "Comate 微信群管理员的个人二维码"
   },
   "general": {
     "archiveThresholdDays": "归档阈值（天）",

@@ -2,6 +2,7 @@
 import type { Lang } from '../i18n/utils.js';
 import { getRelativeLocaleUrl } from 'astro:i18n';
 import Icon from './Icon.astro';
+import FeedbackLinks from './FeedbackLinks.astro';
 interface Props { locale: Lang }
 const { locale } = Astro.props;
 const zh = locale === 'zh';
@@ -19,8 +20,15 @@ const zh = locale === 'zh';
   </section>
   <section>
     <h2 class="display">{zh ? '参与开源项目' : 'Contribute to Comate'}</h2>
-    <p>{zh ? '项目采用 Apache License 2.0。你可以在 GitHub 查看源码、阅读发布说明，或提交带复现步骤的问题。提交前请移除日志和截图中的凭据与个人资料。' : 'Comate is available under Apache License 2.0. Browse the source and releases on GitHub or file an issue with reproduction steps. Remove credentials and personal information from logs and screenshots first.'}</p>
+    <p>{zh ? 'Comate 采用 Apache License 2.0 开源。你可以在 GitHub 查看源码和发布说明，也可以改进代码或文档。' : 'Comate is available under Apache License 2.0. Browse the source and releases on GitHub, or contribute code and documentation.'}</p>
     <a class="link-arrow" href="https://github.com/ai-dvps/comate"><Icon name="brand-github"/>GitHub<Icon name="arrow-up-right"/></a>
+  </section>
+  <section id="feedback">
+    <h2 class="display">{zh ? '反馈与建议' : 'Feedback'}</h2>
+    <p>{zh ? '遇到问题时，请附上复现步骤。提出建议时，可以说说你想完成什么。反馈会在 GitHub 上公开，请先移除密钥和个人信息。' : 'For bugs, tell us how to reproduce the issue. For feature requests, describe what you want to do. GitHub issues are public, so remove secrets and personal information first.'}</p>
+    <div class="flex flex-wrap gap-x-6 md:flex-col md:items-start">
+      <FeedbackLinks locale={locale} />
+    </div>
   </section>
   {zh && (
     <section>

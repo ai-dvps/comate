@@ -96,7 +96,17 @@
     "workspace": "Workspace",
     "providers": "Providers",
     "bots": "Bots",
-    "backend": "Agent"
+    "backend": "Agent",
+    "about": "About"
+  },
+  "about": {
+    "website": "Website",
+    "feedback": "Feedback",
+    "bug": "Report a bug",
+    "bugHint": "Tell us what went wrong and how to reproduce it.",
+    "feature": "Suggest a feature",
+    "featureHint": "Describe what you want to do and what would help.",
+    "privacy": "GitHub issues are public. Remove secrets, personal information and private project data before posting."
   },
   "general": {
     "archiveThresholdDays": "Archive Threshold (days)",

@@ -2,6 +2,7 @@
 import { getRelativeLocaleUrl } from 'astro:i18n';
 import { useTranslations, type Lang, type UIKey } from '../i18n/utils.js';
 import BrandLogo from './BrandLogo.astro';
+import FeedbackLinks from './FeedbackLinks.astro';
 import WeChatCommunity from './WeChatCommunity.astro';
 
 const locale = (Astro.currentLocale ?? 'zh') as Lang;
@@ -28,7 +29,7 @@ const legalLinks = [
 
 <footer class="border-t border-border bg-surface">
   <div class="mx-auto max-w-6xl px-4 py-12">
-    <div class="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
+    <div class="grid gap-8 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_1fr]">
       <div class="space-y-4">
         <a
           href={getRelativeLocaleUrl(locale, '/')}
@@ -82,8 +83,15 @@ const legalLinks = [
               </li>
             ))
           }
-          {locale === 'zh' && <li><WeChatCommunity /></li>}
         </ul>
+      </div>
+
+      <div>
+        <h2 class="text-sm font-semibold uppercase tracking-wide text-text-primary">{t('footer.community')}</h2>
+        <div class="mt-2.5 flex flex-col items-start">
+          <FeedbackLinks locale={locale} footer />
+          {locale === 'zh' && <WeChatCommunity />}
+        </div>
       </div>
 
       <div>
