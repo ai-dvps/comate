@@ -27,6 +27,7 @@ export const topics = [
   { id: 'schedule', section: 3, icon: 'calendar-time', image: 'once' },
   { id: 'bot-setup', section: 4, icon: 'robot', image: '' },
   { id: 'bot-wecom', section: 4, icon: 'plug', image: '' },
+  { id: 'wecom-tools', section: 4, icon: 'messages', image: '' },
   { id: 'bot-feishu', section: 4, icon: 'plug', image: '' },
   { id: 'bot-chat', section: 4, icon: 'messages', image: '' },
   { id: 'bot-send', section: 4, icon: 'send', image: '' },

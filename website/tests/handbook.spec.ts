@@ -69,8 +69,9 @@ test('local full text search, empty recovery and copyable examples', async ({ pa
   await expect(page.locator('.chapter a:visible')).toHaveCount(1);
   await input.press('Enter');
   await expect(page).toHaveURL(/usage\/bot-send\/$/);
-  await page.locator('.lesson pre button').click();
-  await expect(page.locator('.lesson pre button')).toHaveText('已复制');
+  const copyMessage = page.locator('.lesson pre').filter({ hasText: '/send-wecom-msg' }).getByRole('button');
+  await copyMessage.click();
+  await expect(copyMessage).toHaveText('已复制');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('/send-wecom-msg');
   await input.fill('cardkit:card:write');
   await input.press('Enter');
