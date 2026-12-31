@@ -3,22 +3,22 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 const consentKey = 'comate-analytics-consent';
 const releaseUrl = 'https://github.com/ai-dvps/comate/releases';
 
-async function forceMeasurementId(context: BrowserContext, value: string) {
-  await context.addInitScript(({ measurementId }) => {
+async function forceProjectId(context: BrowserContext, value: string) {
+  await context.addInitScript(({ clarityId }) => {
     const observer = new MutationObserver(() => {
       const consent = document.querySelector<HTMLElement>('#analytics-consent');
       if (!consent) return;
-      consent.dataset.measurementId = measurementId;
+      consent.dataset.clarityId = clarityId;
       observer.disconnect();
     });
     observer.observe(document, { childList: true, subtree: true });
-  }, { measurementId: value });
+  }, { clarityId: value });
 }
 
-async function googleRequests(page: Page) {
+async function clarityRequests(page: Page) {
   const requests: string[] = [];
   page.on('request', (request) => {
-    if (/google-analytics\.com|googletagmanager\.com/.test(request.url())) requests.push(request.url());
+    if (/clarity\.ms|googletagmanager\.com/.test(request.url())) requests.push(request.url());
   });
   return requests;
 }
@@ -46,8 +46,9 @@ for (const locale of ['zh', 'en'] as const) {
   }
 }
 
-test('no choice shows preferences and makes no Google request', async ({ page }) => {
-  const requests = await googleRequests(page);
+test('no choice shows preferences and makes no analytics request', async ({ page, context }) => {
+  await forceProjectId(context, 'mock123xyz');
+  const requests = await clarityRequests(page);
   await page.goto('/comate/en/');
 
   await expect(page.locator('#analytics-consent')).toBeVisible();
@@ -57,32 +58,37 @@ test('no choice shows preferences and makes no Google request', async ({ page })
 });
 
 test('accept then revise to reject persists denial and clears site-owned state', async ({ context, page }) => {
-  await forceMeasurementId(context, 'G-TEST123');
-  await page.route('https://www.googletagmanager.com/**', (route) => route.fulfill({ body: '' }));
-  const requests = await googleRequests(page);
+  await forceProjectId(context, 'mock123xyz');
+  await page.route('https://www.clarity.ms/**', (route) => route.fulfill({ body: '' }));
+  const requests = await clarityRequests(page);
   await page.goto('/comate/en/');
 
   await page.locator('[data-analytics-choice="accept"]').click();
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), consentKey)).toContain('granted');
-  expect(requests.some((url) => url.includes('googletagmanager.com/gtag/js'))).toBe(true);
+  expect(requests.some((url) => url.includes('clarity.ms/tag/mock123xyz'))).toBe(true);
 
   await page.evaluate(() => {
     localStorage.setItem('comate-analytics-temporary', 'remove-me');
-    document.cookie = '_ga=test; Path=/; SameSite=Lax';
+    document.cookie = '_clck=test; Path=/; SameSite=Lax';
   });
   await page.locator('[data-analytics-preferences]').first().click();
   await expect(page.locator('#analytics-consent')).toBeVisible();
-  await page.locator('[data-analytics-choice="reject"]').click();
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.locator('[data-analytics-choice="reject"]').click(),
+  ]);
+  expect(requests).toHaveLength(1);
 
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), consentKey)).toContain('denied');
   expect(await page.evaluate(() => localStorage.getItem('comate-analytics-temporary'))).toBeNull();
-  expect(await page.evaluate(() => document.cookie)).not.toContain('_ga=');
+  expect(await page.evaluate(() => document.cookie)).not.toContain('_clck=');
 });
 
-test('missing Measurement ID remains a consented no-op', async ({ context, page }) => {
-  await forceMeasurementId(context, '');
-  const requests = await googleRequests(page);
+test('missing project ID remains a consented no-op', async ({ context, page }) => {
+  await forceProjectId(context, '');
+  const requests = await clarityRequests(page);
   await page.goto('/comate/en/');
+  await page.locator('[data-analytics-preferences]').click();
   await page.locator('[data-analytics-choice="accept"]').click();
 
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), consentKey)).toContain('granted');
@@ -91,8 +97,8 @@ test('missing Measurement ID remains a consented no-op', async ({ context, page 
 });
 
 test('blocked analytics never blocks the official Releases navigation', async ({ context, page }) => {
-  await forceMeasurementId(context, 'G-TEST123');
-  await page.route('https://www.googletagmanager.com/**', (route) => route.abort());
+  await forceProjectId(context, 'mock123xyz');
+  await page.route('https://www.clarity.ms/**', (route) => route.abort());
   await page.route(releaseUrl, (route) => route.fulfill({ contentType: 'text/html', body: '<title>Releases</title>' }));
   await page.goto('/comate/en/download/');
   await page.locator('[data-analytics-choice="accept"]').click();

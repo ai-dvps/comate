@@ -18,6 +18,54 @@ const locales = [
 ] as const;
 
 for (const expected of locales) {
+  test(`${expected.locale} WeCom examples switch with mouse and keyboard and lead to local guides`, async ({ page }) => {
+    const base = `/comate/${expected.locale}/`;
+    await page.goto(base);
+    const section = page.locator('[data-wecom-spotlight]');
+    const examples = section.getByRole('radio');
+    await expect(examples).toHaveCount(4);
+    await expect(section.getByRole('radio', { name: /独立会话|Sessions/ })).toBeChecked();
+    const sessions = section.locator('#wecom-sessions');
+    await expect(sessions).toBeVisible();
+    await expect(sessions.getByRole('listitem')).toContainText(
+      expected.locale === 'zh' ? ['林悦 · 项目周报', '陈浩 · 版本发布'] : ['Lin · Weekly report', 'Chen · Release planning'],
+    );
+    await examples.nth(1).click();
+    await expect(sessions).toBeHidden();
+    const draft = section.getByText(/消息预览|Awaiting confirmation/);
+    await expect(draft).toBeVisible();
+    await expect(section.getByText(/^(收件人|To) · linyue/)).toBeVisible();
+    await examples.nth(2).click();
+    await expect(draft).toBeHidden();
+    await expect(section.getByText(/定时任务已完成|Task complete/)).toBeVisible();
+    await examples.nth(2).press('ArrowRight');
+    await expect(section.getByText(/Excel (工作簿|workbook) · 3/)).toBeVisible();
+    await expect(section.locator(`a[href="${base}usage/bot-wecom/"]`)).toBeVisible();
+    await section.locator(`a[href="${base}usage/bot-send/"]`).click();
+    await expect(page.locator('.lesson pre button')).toHaveCount(3);
+    await expect(page.locator('.lesson pre')).toContainText(['/send-wecom-msg', 'reports/weekly.md', '/send-wecom-file']);
+    await expect(page.locator('.lesson')).toContainText(/已排队|Queued/);
+    await expect(page.locator('.lesson')).toContainText('comate-wecom');
+    await expect(page.locator('.lesson')).toContainText('OpenCode');
+    await page.locator(`.lesson a[href="${base}usage/wecom-tools/"]`).click();
+    await expect(page.locator('.lesson pre button')).toHaveCount(3);
+  });
+
+  test(`${expected.locale} shared bot example links to per-member session controls`, async ({ page }) => {
+    const base = `/comate/${expected.locale}/`;
+    await page.setViewportSize({ width: 320, height: 760 });
+    await page.goto(base);
+    await expect(page.locator('#wecom-sessions')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.locator(`[data-wecom-spotlight] a[href="${base}usage/bot-chat/"]`).click();
+    await expect(page.locator('.lesson')).toContainText(/林悦|Lin/);
+    await expect(page.locator('.lesson')).toContainText(/陈浩|Chen/);
+    await expect(page.locator('.lesson')).toContainText('/new');
+    await expect(page.locator('.lesson')).toContainText('/resume');
+    await expect(page.locator('.lesson')).toContainText('/status');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+
   test(`${expected.locale} home communicates category, control, and asynchronous delivery`, async ({ page }) => {
     await page.goto(`/comate/${expected.locale}/`);
 

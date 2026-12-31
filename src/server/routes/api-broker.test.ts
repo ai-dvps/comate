@@ -24,7 +24,7 @@ describe('POST /api/broker/request', () => {
     const app = express();
     app.use(express.json());
     app.use(createLoopbackAuthMiddleware({
-      resolveSessionToken: (token) => capabilities.resolveForAudience(token, 'wecom-cli'),
+      resolveSessionToken: () => null,
       resolveApiBrokerToken: (token) => capabilities.resolveForAudience(token, 'api-broker'),
       getDesktopToken: () => 'desktop-token',
     }));
@@ -73,7 +73,7 @@ describe('POST /api/broker/request', () => {
   it('rejects WeCom, desktop, missing, and revoked credentials', async () => {
     const wecom = capabilities.mintForSession({
       sessionId: 'task-1', workspaceId: 'workspace-1', botId: 'bot-1',
-      kind: 'wecom', audiences: ['wecom-cli'], runtimeGeneration: 'wecom-generation',
+      kind: 'wecom', audiences: ['wecom-mcp'], runtimeGeneration: 'wecom-generation',
     }).token;
     assert.equal((await post(wecom, {})).status, 401);
     assert.equal((await post('desktop-token', {})).status, 403);

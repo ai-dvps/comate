@@ -54,7 +54,7 @@ import { diagLog } from '../../utils/diag-logger.js';
  *
  * Absent Origin (truly no header) means a non-browser local client: the Tauri
  * shell's reqwest calls (e.g. POST /shutdown), wecom plugin/skill scripts
- * (POST /api/wecom/resolve-user), the wecom CLI, curl. Browsers always attach
+ * (POST /api/wecom/resolve-user), or curl. Browsers always attach
  * Origin to cross-site fetch POSTs and WS upgrades, so this cannot be a
  * passing-by page. Conservative rule (sanctioned by the plan): allow only when
  * the Host is whitelisted AND Sec-Fetch-Site is absent or not `cross-site`.

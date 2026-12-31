@@ -11,6 +11,7 @@ import workspaceRoutes from './routes/workspaces.js';
 import fileRoutes from './routes/files.js';
 import chatRoutes from './routes/chat.js';
 import backendRoutes from './routes/backends.js';
+import { createWecomMcpRouter } from './services/wecom-mcp.js';
 import { createBrowserMcpHttpRouter } from './services/browser-mcp-http.js';
 import { createMcpRouter } from './routes/mcp.js';
 import { managedMcpGateway } from './services/managed-mcp-gateway.js';
@@ -25,10 +26,6 @@ import gitChangesRoutes from './routes/git-changes.js';
 import gitGraphRoutes from './routes/git-graph.js';
 import wecomBridgeRoutes from './routes/wecom-bridge.js';
 import wecomQueueRoutes from './routes/wecom-queue.js';
-import wecomSendRoutes from './routes/wecom-send.js';
-import wecomSendFileRoutes from './routes/wecom-send-file.js';
-import wecomDocRoutes from './routes/wecom-doc.js';
-import wecomSmartsheetExportRoutes from './routes/wecom-smartsheet-export.js';
 import systemRoutes from './routes/system.js';
 import todoRoutes from './routes/todos.js';
 import githubRoutes from './routes/github.js';
@@ -157,6 +154,11 @@ app.use('/provider-route', createProviderRouteHttpRouter({
 app.use(hostHeaderGuard());
 // U6: HTTP-hosted browser MCP for both agent backends (Bearer token auth,
 // loopback; no browser Origin — mount ahead of the CORS/origin guards).
+app.use('/mcp/wecom', createWecomMcpRouter(async (sessionId, tool, input, signal) => {
+  const runtime = chatService.getRuntimeIfExists(sessionId);
+  if (!runtime) throw new Error('WeCom session unavailable');
+  await runtime.authorizeWecomMcpTool(tool, input, signal);
+}));
 app.use('/mcp/browser', createBrowserMcpHttpRouter((sessionId) => chatService.resolveBrowserMcpDeps(sessionId)));
 // U7: HTTP-hosted scheduled-task MCP (Bearer token auth, loopback; same
 // pre-guard mount rationale as the browser MCP).
@@ -176,9 +178,8 @@ app.use(express.json());
 // the middleware). Exemptions are the explicit list in loopback-auth.ts.
 app.use(
   createLoopbackAuthMiddleware({
-    // The generic loopback route set is the WeCom CLI audience. GUI task
-    // capabilities are deliberately limited to browser MCP + API broker.
-    resolveSessionToken: (token) => sessionCapabilityService.resolveForAudience(token, 'wecom-cli'),
+    // Bot MCP capabilities never authorize general REST endpoints.
+    resolveSessionToken: () => null,
     resolveApiBrokerToken: (token) => sessionCapabilityService.resolveForAudience(token, 'api-broker'),
     getDesktopToken: () => sessionCapabilityService.getDesktopToken(),
     // U6 (KTD-22): promote auth rejections from diagLog to the bot audit
@@ -214,10 +215,6 @@ app.use('/api/github', githubRoutes);
 app.use('/api/scheduled-tasks', scheduledTasksRoutes);
 app.use('/api/workspaces/:id/scheduled-tasks', scheduledTasksRoutes);
 app.use('/api/workspaces/:id/wecom-queue', wecomQueueRoutes);
-app.use('/api/workspaces/:workspaceId/wecom/send', wecomSendRoutes);
-app.use('/api/workspaces/:workspaceId/wecom/send-file', wecomSendFileRoutes);
-app.use('/api/workspaces/:workspaceId/wecom/doc/:tool', wecomDocRoutes);
-app.use('/api/workspaces/:workspaceId/wecom/smartsheet-export', wecomSmartsheetExportRoutes);
 app.use('/api/wecom', wecomBridgeRoutes);
 app.use('/api/system', systemRoutes);
 app.use('/api/providers', providerRoutes);

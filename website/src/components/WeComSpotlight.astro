@@ -1,0 +1,163 @@
+---
+import { getRelativeLocaleUrl } from 'astro:i18n';
+import type { Lang } from '../i18n/utils.js';
+import BrandLogo from './BrandLogo.astro';
+import Icon from './Icon.astro';
+
+interface Props { locale: Lang }
+const { locale } = Astro.props;
+const zh = locale === 'zh';
+const sessions = [
+  {
+    member: zh ? '林悦' : 'Lin',
+    topic: zh ? '项目周报' : 'Weekly report',
+    reply: zh ? '补齐风险项，再把周报发给项目组。' : 'Add the open risks, then share the report with the team.',
+  },
+  {
+    member: zh ? '陈浩' : 'Chen',
+    topic: zh ? '版本发布' : 'Release planning',
+    reply: zh ? '先在测试环境验证安装包，再安排发布。' : 'Test the installer in staging before scheduling the release.',
+  },
+];
+const examples = [
+  {
+    icon: 'send',
+    label: zh ? '通知同事' : 'Notify',
+    request: zh ? '提醒 linyue 周五前补齐周报风险项，先给我看草稿。' : 'Draft a reminder for linyue to add the risks to our weekly report by Friday.',
+    status: zh ? '消息预览 · 等你确认' : 'Preview · Awaiting confirmation',
+    title: zh ? '收件人 · linyue' : 'To · linyue',
+    detail: zh ? '麻烦在周五前补齐周报里的风险项，谢谢！' : 'Could you add the missing risks to the weekly report by Friday? Thanks!',
+  },
+  {
+    icon: 'calendar-time',
+    label: zh ? '定时推送' : 'Schedule',
+    request: zh ? '每周五下午五点读一下项目周报，把还没解决的风险发给我。' : 'Every Friday at 5 pm, read the weekly report and send me the open risks.',
+    status: zh ? '周五 17:00 · 定时任务已完成' : 'Friday, 5 pm · Task complete',
+    title: zh ? '本周还有 2 项风险' : 'Two risks remain this week',
+    detail: zh ? '测试环境还没就绪，客户也未确认验收时间。' : 'The test environment is not ready and the client has yet to confirm a review date.',
+  },
+  {
+    icon: 'file-excel',
+    label: zh ? '回传文件' : 'Files',
+    request: zh ? '把项目周报的所有子表导出成一个 Excel 文件，只发给我。' : 'Export all sheets in the weekly report to one Excel workbook. Send it only to me.',
+    status: zh ? '已批准导出和发送' : 'Export and delivery approved',
+    title: zh ? '项目周报' : 'Weekly report',
+    detail: zh ? 'Excel 工作簿 · 3 个工作表' : 'Excel workbook · 3 sheets',
+  },
+] as const;
+---
+<section class="site-wrap spotlight" aria-labelledby="wecom" data-wecom-spotlight>
+  <div class="copy">
+    <h2 id="wecom" class="display section-title">{zh ? '一个机器人，各自的会话' : 'One bot, separate conversations'}</h2>
+    <p>
+      {zh ? '团队共用一个企业微信机器人，Comate 按成员隔离对话上下文。每条私聊消息都会进入发送人当前的会话。你可以随时' : 'Share one WeCom bot across your team. Comate routes each direct message to the sender’s active session. You can '}
+      <a href={getRelativeLocaleUrl(locale, '/usage/bot-chat/')}>{zh ? '新建或切换会话' : 'start or switch sessions'}</a>{zh ? '，同事的对话不受影响。' : ' without changing anyone else’s conversation.'}
+    </p>
+    <p>{zh ? '你可以让机器人主动提醒同事，也可以让它把文件发回自己的私聊。即使切换了会话，定时任务的结果仍会发给任务发起人。' : 'Review a reminder before the bot sends it to a teammate, or ask for a file in your own chat. Scheduled updates still go to the person who requested them, even after they switch sessions.'}</p>
+    <div class="links">
+      <a class="link-arrow" href={getRelativeLocaleUrl(locale, '/usage/bot-send/')}>{zh ? '查看发消息示例' : 'Messaging examples'}<Icon name="arrow-right" size={17}/></a>
+      <a class="link-arrow" href={getRelativeLocaleUrl(locale, '/usage/bot-wecom/')}>{zh ? '连接企业微信机器人' : 'Connect a WeCom bot'}<Icon name="arrow-right" size={17}/></a>
+    </div>
+  </div>
+  <figure>
+    <figcaption>
+      <BrandLogo size={30}/> Comate
+      <span>{zh ? '企微对话示例' : 'Sample WeCom chat'}</span>
+    </figcaption>
+    <fieldset>
+      <legend class="sr-only">{zh ? '选择企微对话示例' : 'Choose a WeCom example'}</legend>
+      <label>
+        <input type="radio" name="wecom-example" checked aria-controls="wecom-sessions"/>
+        {zh ? '独立会话' : 'Sessions'}
+      </label>
+      <div id="wecom-sessions" class="conversation">
+        <p class="request">{zh ? '两位同事分别问机器人「下一步做什么？」' : 'Two teammates each ask the bot “What’s next?”'}</p>
+        <ul>
+          {sessions.map(({ member, topic, reply }) => (
+            <li>
+              <span aria-hidden="true">{member[0]}</span>
+              <div>
+                {zh ? '回复' : 'To '}<strong>{member}</strong> · {topic}
+                <p>{reply}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {examples.map((example, i) => (
+        <>
+          <label>
+            <input type="radio" name="wecom-example" aria-controls={`wecom-example-${i}`}/>
+            {example.label}
+          </label>
+          <div id={`wecom-example-${i}`} class="conversation">
+            <p class="request">{example.request}</p>
+            <p class="status"><Icon name="shield-check" size={16}/>{example.status}</p>
+            <div class="reply">
+              <Icon name={example.icon} size={31} />
+              <p><strong>{example.title}</strong>{example.detail}</p>
+            </div>
+          </div>
+        </>
+      ))}
+    </fieldset>
+  </figure>
+</section>
+<style>
+  .spotlight {
+    display: grid; grid-template-columns: 1.05fr 1fr; gap: 7%; align-items: center;
+    border-top: 1px solid var(--color-border); padding-block: clamp(56px, 7vw, 104px);
+  }
+  .section-title { font-size: clamp(30px, 3.4vw, 44px); }
+  .copy p { margin-top: 18px; color: var(--color-text-secondary); line-height: 1.85; text-wrap: pretty; }
+  .copy p a { text-decoration: underline; }
+  .links { display: flex; flex-wrap: wrap; gap: 12px 26px; margin-top: 26px; }
+  figure {
+    grid-column: 1; grid-row: 1; background: var(--color-surface); border: 1px solid var(--color-border);
+    border-radius: 18px; box-shadow: 0 16px 44px -22px #133d3836;
+    padding: clamp(16px, 2.2vw, 32px);
+  }
+  figcaption { display: flex; gap: 10px; align-items: center; font-weight: 600; margin-bottom: 14px; }
+  figcaption span { margin-left: auto; font-size: 13px; color: var(--color-text-tertiary); font-weight: 400; }
+  fieldset { display: grid; grid-template-columns: repeat(4, 1fr); min-width: 0; }
+  label {
+    text-align: center; position: relative; padding-block: 12px; border-bottom: 2px solid var(--color-border);
+    cursor: pointer; font-size: 14px; color: var(--color-text-secondary);
+  }
+  input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  label:hover, label:has(:checked) { color: var(--color-accent); border-color: currentColor; }
+  label:has(:checked) { font-weight: 600; }
+  label:has(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  .conversation {
+    grid-column: 1 / -1; grid-row: 2; display: flex; flex-direction: column;
+    justify-content: space-between; gap: 20px; padding-top: 26px; font-size: 15px; line-height: 1.65;
+  }
+  label:not(:has(:checked)) + .conversation { visibility: hidden; }
+  li { display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--color-text-secondary); }
+  li + li { border-top: 1px solid var(--color-border); margin-top: 14px; padding-top: 14px; }
+  li span {
+    display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%;
+    background: var(--color-surface-active); color: var(--color-accent); font-weight: 600;
+  }
+  li:last-child span { background: var(--color-surface-hover); color: var(--color-text-secondary); }
+  li p { color: var(--color-text-primary); font-size: 15px; margin-top: 2px; }
+  .request { align-self: end; background: var(--color-surface-active); border-radius: 14px 3px 14px 14px; padding: 12px 16px; max-width: 86%; }
+  .status, .reply { display: flex; align-items: center; }
+  .status { align-self: center; gap: 6px; font-size: 13px; color: var(--color-text-tertiary); }
+  .reply {
+    align-self: start; gap: 14px; padding: 14px 16px; max-width: 95%; color: var(--color-accent);
+    background: var(--color-surface-hover); border-radius: 3px 14px 14px 14px;
+  }
+  .reply p { font-size: 14px; color: var(--color-text-secondary); }
+  .reply strong { display: block; font-size: 16px; font-weight: 600; color: var(--color-text-primary); }
+  @media (max-width: 850px) {
+    .spotlight { grid-template-columns: 1fr; gap: 32px; }
+    figure { grid-row: auto; }
+  }
+  @media (max-width: 480px) {
+    .section-title { font-size: clamp(26px, 8.15vw, 30px); }
+    .request, .reply { max-width: 100%; }
+    .links { column-gap: 18px; font-size: 14px; }
+    label { font-size: 13px; }
+  }
+</style>

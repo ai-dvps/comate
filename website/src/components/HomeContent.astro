@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import { getLocalizedEntries, type Lang } from '../i18n/utils.js';
 import HeroSection from './HeroSection.astro';
 import ControlPillars from './ControlPillars.astro';
+import WeComSpotlight from './WeComSpotlight.astro';
 import FinanceWorkflow from './FinanceWorkflow.astro';
 import CTASection from './CTASection.astro';
 
@@ -13,6 +14,7 @@ const [entry] = getLocalizedEntries(await getCollection('home'), locale);
 <main>
   <HeroSection locale={locale} data={entry.data} />
   <ControlPillars locale={locale} />
+  <WeComSpotlight locale={locale} />
   <FinanceWorkflow locale={locale} />
   <CTASection locale={locale} />
 </main>

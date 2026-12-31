@@ -21,7 +21,7 @@ import {
  *    smartsheet-export, chat sessions) are rejected (401).
  *  - The declared-exempt liveness route still works with no credential.
  *  - The desktop credential passes everywhere (GUI functionality preserved).
- *  - A session capability token passes ONLY the enrolled CLI route set, and
+ *  - A session capability token passes ONLY the enrolled route set, and
  *    only for its bound workspace/session (403 everywhere else — including a
  *    brand-new route that did not exist when the template list was written,
  *    which is the open-set regression proof).
@@ -42,6 +42,7 @@ function makeApp(): express.Express {
   app.use(
     createLoopbackAuthMiddleware({
       getDesktopToken: () => DESKTOP_TOKEN,
+      sessionRoutes: ['POST /api/workspaces/:workspaceId/probe', 'GET /api/workspaces/:workspaceId/sessions/:sessionId/probe'],
       resolveSessionToken: (token) => {
         if (token === SESSION_TOKEN) return SESSION;
         if (token === OTHER_SESSION_TOKEN) return OTHER_SESSION;
@@ -52,16 +53,16 @@ function makeApp(): express.Express {
 
   // Representative previously-unauthenticated routes.
   app.get('/api/workspaces/:id/files/content', (_req, res) => res.json({ ok: true, route: 'files/content' }));
-  app.post('/api/workspaces/:workspaceId/wecom/smartsheet-export', (_req, res) =>
+  app.post('/api/workspaces/:workspaceId/export', (_req, res) =>
     res.json({ ok: true, route: 'smartsheet-export', auth: getLoopbackAuth(_req) ?? null }),
   );
   app.get('/api/workspaces/:id/sessions', (_req, res) => res.json({ ok: true, route: 'sessions' }));
   app.get('/api/system/tray-status', (_req, res) => res.json({ ok: true, route: 'tray-status' }));
-  app.post('/api/workspaces/:workspaceId/wecom/send', (_req, res) =>
-    res.json({ ok: true, route: 'wecom/send', auth: getLoopbackAuth(_req) ?? null }),
+  app.post('/api/workspaces/:workspaceId/probe', (_req, res) =>
+    res.json({ ok: true, route: 'probe', auth: getLoopbackAuth(_req) ?? null }),
   );
-  app.get('/api/workspaces/:id/sessions/:sessionId/wecom-user', (_req, res) =>
-    res.json({ ok: true, route: 'wecom-user', auth: getLoopbackAuth(_req) ?? null }),
+  app.get('/api/workspaces/:id/sessions/:sessionId/probe', (_req, res) =>
+    res.json({ ok: true, route: 'probe', auth: getLoopbackAuth(_req) ?? null }),
   );
 
   // A route that did not exist when SESSION_ROUTE_TEMPLATES was written:
@@ -138,7 +139,7 @@ describe('loopback-auth middleware (route matrix)', { concurrency: false }, () =
   });
 
   it('rejects unauthenticated requests to smartsheet-export', async () => {
-    const res = await request(port, 'POST', '/api/workspaces/ws-1/wecom/smartsheet-export', { body: { docid: 'd' } });
+    const res = await request(port, 'POST', '/api/workspaces/ws-1/export', { body: { docid: 'd' } });
     assert.strictEqual(res.status, 401);
   });
 
@@ -182,8 +183,8 @@ describe('loopback-auth middleware (route matrix)', { concurrency: false }, () =
       ['GET', '/api/workspaces/ws-1/files/content?path=x'],
       ['GET', '/api/workspaces/ws-1/sessions'],
       ['GET', '/api/workspaces/ws-1/future-feature'],
-      ['GET', '/api/workspaces/ws-1/sessions/sess-2/wecom-user'],
-      ['POST', '/api/workspaces/ws-2/wecom/send'],
+      ['GET', '/api/workspaces/ws-1/sessions/sess-2/probe'],
+      ['POST', '/api/workspaces/ws-2/probe'],
     ] as const) {
       const res = await request(port, method, path, { token: DESKTOP_TOKEN, body: method === 'POST' ? {} : undefined });
       assert.strictEqual(res.status, 200, `${method} ${path} should pass with the desktop credential`);
@@ -191,7 +192,7 @@ describe('loopback-auth middleware (route matrix)', { concurrency: false }, () =
   });
 
   it('lets a valid session token call an enrolled route and stamps the bound identity', async () => {
-    const res = await request(port, 'POST', '/api/workspaces/ws-1/wecom/send', {
+    const res = await request(port, 'POST', '/api/workspaces/ws-1/probe', {
       token: SESSION_TOKEN,
       body: { toUser: 'alice', message: 'hi' },
     });
@@ -213,7 +214,7 @@ describe('loopback-auth middleware (route matrix)', { concurrency: false }, () =
   });
 
   it('rejects a session token used against another workspace', async () => {
-    const res = await request(port, 'POST', '/api/workspaces/ws-2/wecom/send', {
+    const res = await request(port, 'POST', '/api/workspaces/ws-2/probe', {
       token: SESSION_TOKEN,
       body: {},
     });
@@ -221,22 +222,22 @@ describe('loopback-auth middleware (route matrix)', { concurrency: false }, () =
   });
 
   it('rejects a session token used against another session in the path', async () => {
-    const res = await request(port, 'GET', '/api/workspaces/ws-1/sessions/sess-2/wecom-user', { token: SESSION_TOKEN });
+    const res = await request(port, 'GET', '/api/workspaces/ws-1/sessions/sess-2/probe', { token: SESSION_TOKEN });
     assert.strictEqual(res.status, 403);
   });
 
-  it('accepts a session token on the enrolled wecom-user route for its own session', async () => {
-    const res = await request(port, 'GET', '/api/workspaces/ws-1/sessions/sess-1/wecom-user', { token: SESSION_TOKEN });
+  it('accepts a session token on the enrolled probe route for its own session', async () => {
+    const res = await request(port, 'GET', '/api/workspaces/ws-1/sessions/sess-1/probe', { token: SESSION_TOKEN });
     assert.strictEqual(res.status, 200);
   });
 
   it('rejects expired/revoked/unknown tokens', async () => {
-    const res = await request(port, 'POST', '/api/workspaces/ws-1/wecom/send', { token: EXPIRED_TOKEN, body: {} });
+    const res = await request(port, 'POST', '/api/workspaces/ws-1/probe', { token: EXPIRED_TOKEN, body: {} });
     assert.strictEqual(res.status, 401);
   });
 
   it('keeps the desktop credential distinct from session tokens (workspace binding does not apply)', async () => {
-    const res = await request(port, 'POST', '/api/workspaces/ws-2/wecom/send', { token: OTHER_SESSION_TOKEN, body: {} });
+    const res = await request(port, 'POST', '/api/workspaces/ws-2/probe', { token: OTHER_SESSION_TOKEN, body: {} });
     assert.strictEqual(res.status, 200);
     const body = JSON.parse(res.body) as { auth: { workspaceId: string } };
     assert.strictEqual(body.auth.workspaceId, 'ws-2');
@@ -244,12 +245,7 @@ describe('loopback-auth middleware (route matrix)', { concurrency: false }, () =
 
   it('ships a closed session-route template set (regression anchor)', () => {
     assert.deepStrictEqual([...SESSION_ROUTE_TEMPLATES].sort(), [
-      'GET /api/workspaces/:workspaceId/sessions/:sessionId/wecom-user',
       'POST /api/broker/request',
-      'POST /api/workspaces/:workspaceId/wecom/doc/:tool',
-      'POST /api/workspaces/:workspaceId/wecom/send',
-      'POST /api/workspaces/:workspaceId/wecom/send-file',
-      'POST /api/workspaces/:workspaceId/wecom/smartsheet-export',
     ]);
   });
 
@@ -276,6 +272,7 @@ describe('loopback-auth rejection audit hook (U6, KTD-22)', { concurrency: false
     app.use(
       createLoopbackAuthMiddleware({
         getDesktopToken: () => DESKTOP_TOKEN,
+        sessionRoutes: ['POST /api/workspaces/:workspaceId/probe', 'GET /api/workspaces/:workspaceId/sessions/:sessionId/probe'],
         resolveSessionToken: (token) => (token === SESSION_TOKEN ? SESSION : null),
         onAuthRejected: (rejection) => {
           rejections.push(rejection);
@@ -283,7 +280,7 @@ describe('loopback-auth rejection audit hook (U6, KTD-22)', { concurrency: false
       }),
     );
     app.get('/api/workspaces/:id/files/content', (_req, res) => res.json({ ok: true }));
-    app.post('/api/workspaces/:workspaceId/wecom/send', (_req, res) => res.json({ ok: true }));
+    app.post('/api/workspaces/:workspaceId/probe', (_req, res) => res.json({ ok: true }));
     app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
     server = app.listen(0, '127.0.0.1');
     await new Promise<void>((resolve) => server.once('listening', resolve));
@@ -305,7 +302,7 @@ describe('loopback-auth rejection audit hook (U6, KTD-22)', { concurrency: false
   });
 
   it('reports invalid-token rejections without bot attribution', async () => {
-    const res = await request(port, 'POST', '/api/workspaces/ws-1/wecom/send', { token: EXPIRED_TOKEN, body: {} });
+    const res = await request(port, 'POST', '/api/workspaces/ws-1/probe', { token: EXPIRED_TOKEN, body: {} });
     assert.strictEqual(res.status, 401);
     const r = rejections.find((x) => x.reason === 'invalid-token');
     assert.ok(r);
@@ -322,7 +319,7 @@ describe('loopback-auth rejection audit hook (U6, KTD-22)', { concurrency: false
   });
 
   it('reports workspace-mismatch rejections with the token binding', async () => {
-    const res = await request(port, 'POST', '/api/workspaces/ws-2/wecom/send', { token: SESSION_TOKEN, body: {} });
+    const res = await request(port, 'POST', '/api/workspaces/ws-2/probe', { token: SESSION_TOKEN, body: {} });
     assert.strictEqual(res.status, 403);
     const r = rejections.find((x) => x.reason === 'workspace-mismatch');
     assert.ok(r);
@@ -332,7 +329,7 @@ describe('loopback-auth rejection audit hook (U6, KTD-22)', { concurrency: false
 
   it('does not report accepted requests', async () => {
     const before = rejections.length;
-    const res = await request(port, 'POST', '/api/workspaces/ws-1/wecom/send', { token: SESSION_TOKEN, body: {} });
+    const res = await request(port, 'POST', '/api/workspaces/ws-1/probe', { token: SESSION_TOKEN, body: {} });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(rejections.length, before);
   });

@@ -40,7 +40,7 @@ Comate is a desktop AI workspace that wraps Claude Code in a native Electron app
 - **Backend** (`src/server/`): Express API routes, service layer, SQLite storage via `better-sqlite3`.
 - **Desktop shell** (`electron/`): Electron main process + preload, sidecar Node binary lifecycle, native browser views (WebContentsView), tray, updater.
 - **Plugins** (`claude-code-plugin/`): Built-in local plugin marketplace shipped with the app bundle.
-- **WeCom CLI** (`packages/wecom-cli/`): Workspace-packaged oclif-style CLI for WeChat Work integration.
+- **WeCom MCP** (`src/server/services/wecom-mcp.ts`) provides session-bound bot tools for Claude Code, OpenCode and Codex.
 
 ## Project Conventions
 
@@ -136,10 +136,9 @@ Comate is a desktop AI workspace that wraps Claude Code in a native Electron app
 ## WeCom Integration
 
 - WeChat Work bot support is a first-class feature.
-- Bot settings, isolation policies, and tool permissions live in workspace settings.
+- Bot credentials are stored on the bot channel. Check session ownership and workspace isolation on each call.
 - Server-side WeCom services: `wecom-bot-service.ts`, `wecom-user-resolver.ts`, `wecom-queue-worker.ts`.
-- CLI package: `packages/wecom-cli/`.
-- Built-in skill: `claude-code-plugin/plugins/wecom/`.
+- `wecom-official-cli.ts` runs the pinned `@wecom/cli` binary in a private working directory. Built-in skills live in `skills/wecom/.claude/skills/`.
 
 ## Claude SDK
 

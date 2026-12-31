@@ -4,16 +4,17 @@ import { useTranslations, type Lang } from '../i18n/utils.js';
 
 const locale = (Astro.currentLocale ?? 'zh') as Lang;
 const t = useTranslations(locale);
-const measurementId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID ?? '';
+const projectId = import.meta.env.PUBLIC_CLARITY_PROJECT_ID?.trim() ?? '';
+if (projectId && !/^[a-z0-9]{5,32}$/.test(projectId)) throw new Error('Invalid Clarity project ID');
 ---
 
 <aside
   id="analytics-consent"
-  data-measurement-id={measurementId}
+  data-clarity-id={projectId}
   data-locale={locale}
   hidden
   aria-labelledby="analytics-consent-title"
-  class="mx-auto my-6 w-[90%] max-w-6xl rounded-xl border border-border bg-surface p-5"
+  class="sticky bottom-3 z-30 mx-auto my-4 max-h-[45dvh] w-[94%] max-w-4xl overflow-auto rounded-xl border border-border bg-surface p-4 shadow-lg"
 >
   <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div class="max-w-xl">
@@ -44,15 +45,20 @@ const measurementId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID ?? '';
 </aside>
 
 <script>
-  import { createAnalytics, createBrowserEnvironment, type AnalyticsPayload } from '../lib/analytics';
+  import { createAnalytics, createBrowserEnvironment, CONSENT_STORAGE_KEY, readConsent, type AnalyticsPayload } from '../lib/analytics';
 
   function startAnalytics() {
     const consent = document.querySelector<HTMLElement>('#analytics-consent');
     if (!consent || consent.dataset.initialized === 'true') return;
     consent.dataset.initialized = 'true';
 
-    const analytics = createAnalytics(consent.dataset.measurementId ?? '', createBrowserEnvironment());
+    const env = createBrowserEnvironment();
+    const analytics = createAnalytics(consent.dataset.clarityId ?? '', env);
     analytics.bootstrap();
+    window.addEventListener('storage', (event) => {
+      if ((event.key === CONSENT_STORAGE_KEY || !event.key) && analytics.consent === 'granted'
+          && readConsent(env.storage) !== 'granted') analytics.revoke();
+    });
 
     const showPreferences = (moveFocus = true) => {
       consent.hidden = false;
@@ -62,20 +68,18 @@ const measurementId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID ?? '';
       consent.hidden = true;
     };
 
-    if (analytics.consent === 'unknown') showPreferences(false);
+    if (consent.dataset.clarityId && analytics.consent === 'unknown') showPreferences(false);
 
     consent.addEventListener('click', (event) => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-analytics-choice]');
       if (!button) return;
       if (button.dataset.analyticsChoice === 'accept') {
         analytics.grant();
-      } else if (analytics.consent === 'granted') {
-        analytics.revoke();
       } else {
-        analytics.deny();
+        analytics.revoke();
       }
       hidePreferences();
-      document.querySelector<HTMLElement>('[data-analytics-preferences]')?.focus();
+      document.querySelector<HTMLElement>('[data-analytics-preferences]')?.focus({ preventScroll: true });
     });
 
     document.addEventListener('click', (event) => {
@@ -94,7 +98,7 @@ const measurementId = import.meta.env.PUBLIC_GA_MEASUREMENT_ID ?? '';
         destination_stage: link.dataset.analyticsStage,
       } as AnalyticsPayload;
       if (link.dataset.analyticsEvent === 'release_download_click') {
-        analytics.trackReleaseDownload(payload);
+        analytics.trackReleaseDownload(payload, link.getAttribute('download') ?? undefined);
       } else if (link.dataset.analyticsEvent === 'download_cta_click') {
         analytics.trackDownloadCta(payload);
       }

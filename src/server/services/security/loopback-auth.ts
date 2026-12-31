@@ -12,9 +12,7 @@
  *     token. New routes are protected by default; exemption requires editing
  *     the explicit EXEMPT_PATHS list in this file.
  *  2. Session capability tokens only reach a CLOSED, explicitly enrolled set
- *     of route templates. WeCom routes resolve the `wecom-cli` audience; the
- *     single broker route resolves `api-broker`. A token presented anywhere
- *     else — including routes that do not exist yet — gets 403.
+ *     of route templates. Only the broker accepts the api-broker audience.
  *  3. Identity flows from the token: enrolled templates capture
  *     `:workspaceId` (and `:sessionId` where present) and the middleware
  *     rejects any mismatch against the token's binding, so a stolen token
@@ -99,11 +97,6 @@ export const EXEMPT_PATHS: readonly string[] = ['/api/health'];
  */
 export const SESSION_ROUTE_TEMPLATES: readonly string[] = [
   'POST /api/broker/request',
-  'POST /api/workspaces/:workspaceId/wecom/send',
-  'POST /api/workspaces/:workspaceId/wecom/send-file',
-  'POST /api/workspaces/:workspaceId/wecom/doc/:tool',
-  'POST /api/workspaces/:workspaceId/wecom/smartsheet-export',
-  'GET /api/workspaces/:workspaceId/sessions/:sessionId/wecom-user',
 ];
 
 const AUTH_CONTEXT_KEY = 'loopbackAuth';

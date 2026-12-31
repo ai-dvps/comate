@@ -28,6 +28,7 @@ import type {
 import type { BackendDriver } from './backend-driver.js';
 import type { EffectiveProviderConfiguration } from './provider-resolver.js';
 import { BROWSER_MCP_SERVER_KEY } from './browser-mcp.js';
+import { WECOM_MCP_KEY, WECOM_MCP_AUTH_ENV, WECOM_TOOL_TIMEOUT_MS } from './wecom-mcp-config.js';
 import { MANAGED_MCP_SERVER_KEY, MANAGED_MCP_AUTH_ENV } from './managed-mcp-gateway.js';
 import { getSidecarBaseUrl } from '../utils/self-port.js';
 import { buildBrowserMcpClientConnection } from './browser-mcp-client-config.js';
@@ -141,16 +142,27 @@ export function buildServeConfig(
   };
 }
 
-/** Per-session serve additions that depend on the Comate session id (the
- * browser MCP binds to the session's embedded browser via its URL, KTD-6). */
-function buildSessionMcpConfig(comateSessionId: string, taskToken: string): Record<string, unknown> {
-  return {
-    [BROWSER_MCP_SERVER_KEY]: {
-      type: 'remote',
-      ...buildBrowserMcpClientConnection(getSidecarBaseUrl(), comateSessionId, taskToken),
-      oauth: false,
-    },
-  };
+/** Use session-local URLs. Managed and WeCom credentials are environment references. */
+function buildSessionMcpConfig(comateSessionId: string, taskToken?: string, servers?: Options['mcpServers']): Record<string, unknown> {
+  const base = getSidecarBaseUrl();
+  const config: Record<string, unknown> = {};
+  if (taskToken) {
+    config[BROWSER_MCP_SERVER_KEY] = {
+      type: 'remote', oauth: false, ...buildBrowserMcpClientConnection(base, comateSessionId, taskToken),
+    };
+  }
+  for (const [key, route, env] of [
+    [WECOM_MCP_KEY, 'wecom', WECOM_MCP_AUTH_ENV],
+    [MANAGED_MCP_SERVER_KEY, 'managed', MANAGED_MCP_AUTH_ENV],
+  ] as const) {
+    if (!servers?.[key]) continue;
+    config[key] = {
+      type: 'remote', oauth: false, url: `${base}/mcp/${route}/${comateSessionId}`,
+      ...(key === WECOM_MCP_KEY ? { timeout: WECOM_TOOL_TIMEOUT_MS } : {}),
+      headers: { Authorization: `{env:${env}}` },
+    };
+  }
+  return config;
 }
 
 type OpencodePromptPart =
@@ -380,15 +392,7 @@ export class OpencodeBackendDriver implements BackendDriver {
         config: {
           ...buildServeConfig({ ...this.deps.provider, model: this.modelID }, this.deps.providerName),
           skills: { paths: builtinSkillRoots(options.env?.COMATE_BUILTIN_SKILLS?.split(',')) },
-          mcp: {
-            ...(browserEnabled ? buildSessionMcpConfig(this.deps.comateSessionId, taskToken!) : {}),
-            ...(options.mcpServers?.[MANAGED_MCP_SERVER_KEY] ? {
-              [MANAGED_MCP_SERVER_KEY]: { type: 'remote', oauth: false,
-                url: `${getSidecarBaseUrl()}/mcp/managed/${this.deps.comateSessionId}`,
-                headers: { Authorization: `{env:${MANAGED_MCP_AUTH_ENV}}` },
-              },
-            } : {}),
-          },
+          mcp: buildSessionMcpConfig(this.deps.comateSessionId, taskToken, options.mcpServers),
         },
         env: this.deps.env,
       },

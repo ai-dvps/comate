@@ -79,72 +79,47 @@ test('every platform stays visible in stable order while detection only highligh
   }
 });
 
-test('consented release click emits one allowlisted event and navigates immediately', async ({ browser }) => {
-  const context = await browser.newContext();
-  await context.addInitScript(({ key }) => {
-    localStorage.setItem(key, JSON.stringify({ version: 1, choice: 'granted' }));
-    const layer: unknown[][] = [];
-    const nativePush = layer.push;
-    layer.push = function (...commands: unknown[][]) {
-      for (const command of commands) console.log(`COMATE_ANALYTICS:${JSON.stringify(command)}`);
-      return nativePush.apply(this, commands);
-    };
-    (window as typeof window & { dataLayer: unknown[][] }).dataLayer = layer;
-    const observer = new MutationObserver(() => {
-      const consent = document.querySelector<HTMLElement>('#analytics-consent');
-      if (!consent) return;
-      consent.dataset.measurementId = 'G-TEST123';
-      observer.disconnect();
+for (const choice of ['granted', 'denied'] as const) {
+  test(`package click with ${choice} consent keeps native navigation`, async ({ context, page }) => {
+    await context.addInitScript(({ key, choice }) => {
+      localStorage.setItem(key, JSON.stringify({ version: 2, choice }));
+      const observer = new MutationObserver(() => {
+        const consent = document.querySelector<HTMLElement>('#analytics-consent');
+        if (!consent) return;
+        consent.dataset.clarityId = 'mock123xyz';
+        observer.disconnect();
+      });
+      observer.observe(document, { childList: true, subtree: true });
+    }, { key: consentKey, choice });
+    const commands: string[][] = [];
+    page.on('console', message => {
+      if (message.text().startsWith('TEST_CLARITY:')) {
+        commands.push(JSON.parse(message.text().slice('TEST_CLARITY:'.length)));
+      }
     });
-    observer.observe(document, { childList: true, subtree: true });
-  }, { key: consentKey });
-  await context.route('https://www.googletagmanager.com/**', (route) => route.fulfill({ body: '' }));
-  await context.route(releaseUrl, (route) => route.fulfill({ contentType: 'text/html', body: '<title>Releases</title>' }));
-  const page = await context.newPage();
-  const events: unknown[][] = [];
-  page.on('console', (message) => {
-    if (!message.text().startsWith('COMATE_ANALYTICS:')) return;
-    const command = JSON.parse(message.text().slice('COMATE_ANALYTICS:'.length)) as unknown[];
-    if (command[0] === 'event' && command[1] === 'release_download_click') events.push(command);
+    await context.route('https://www.clarity.ms/**', route => route.fulfill({
+      contentType: 'application/javascript',
+      body: `const queue = window.clarity.q;
+        window.clarity = (...args) => console.log("TEST_CLARITY:" + JSON.stringify(args));
+        for (const args of queue) window.clarity(...args);`,
+    }));
+    await context.route(releaseUrl, route => route.fulfill({ contentType: 'text/html', body: '<title>Releases</title>' }));
+    await page.goto('/comate/en/download/');
+    if (choice === 'granted') await expect.poll(() => commands.length).toBeGreaterThan(0);
+    await clickPackage(page, 'linux');
+    if (choice === 'denied') {
+      expect(commands).toEqual([]);
+      return;
+    }
+    expect(commands[0]).toEqual(['consentv2', { analytics_Storage: 'granted', ad_Storage: 'denied' }]);
+    expect(commands.filter(([name]) => name === 'event')).toEqual([
+      ['event', direct ? 'installer_download_click' : 'github_release_click'],
+    ]);
+    expect(commands).toContainEqual(['set', 'platform', 'linux']);
+    expect(commands).toContainEqual(['set', 'destination_stage', direct ? 'direct_download' : 'github_releases']);
+    if (direct) expect(commands).toContainEqual(['set', 'package', 'linux-x86_64.AppImage']);
   });
-
-  await page.goto('/comate/en/download/');
-  await clickPackage(page, 'linux');
-
-  expect(events).toHaveLength(1);
-  expect(events[0]?.[1]).toBe('release_download_click');
-  expect(events[0]?.[2]).toMatchObject({
-    locale: 'en',
-    cta_location: 'download_secondary',
-    platform: 'linux',
-    destination_stage: direct ? 'direct_download' : 'github_releases',
-  });
-  await context.close();
-});
-
-test('denied consent emits no event and never blocks release navigation', async ({ browser }) => {
-  const context = await browser.newContext();
-  await context.addInitScript(({ key }) => {
-    localStorage.setItem(key, JSON.stringify({ version: 1, choice: 'denied' }));
-    const layer: unknown[][] = [];
-    const nativePush = layer.push;
-    layer.push = function (...commands: unknown[][]) {
-      for (const command of commands) console.log(`COMATE_ANALYTICS:${JSON.stringify(command)}`);
-      return nativePush.apply(this, commands);
-    };
-    (window as typeof window & { dataLayer: unknown[][] }).dataLayer = layer;
-  }, { key: consentKey });
-  await context.route(releaseUrl, (route) => route.fulfill({ contentType: 'text/html', body: '<title>Releases</title>' }));
-  const page = await context.newPage();
-  const events: string[] = [];
-  page.on('console', (message) => {
-    if (message.text().includes('COMATE_ANALYTICS:["event"')) events.push(message.text());
-  });
-  await page.goto('/comate/zh/download/');
-  await clickPackage(page, 'macos');
-  expect(events).toEqual([]);
-  await context.close();
-});
+}
 
 test('Provider disclosure is adjacent and trust answers remain paired with privacy controls', async ({ page }) => {
   await page.goto('/comate/en/download/');

@@ -39,7 +39,6 @@ import { createDefaultBotRolePolicy } from './bot-access-policy.js';
 import { __setSandboxProbeForTesting, ensureSandboxProbe } from './sandbox-probe.js';
 import {
   SESSION_TOKEN_ENV,
-  WECOM_CONTEXT_FILE_ENV,
   sessionCapabilityService,
 } from './session-capability-service.js';
 import { browserService } from './browser-service.js';
@@ -3374,51 +3373,35 @@ describe('chat-service bot sandbox permission model (U3)', { concurrency: false 
 
   // ------------------------------------------------------- U12 capability
 
-  it('injects the per-session capability token and wecom context into the bot session env (U12)', async () => {
+  function wecomToken(options: Options) {
+    const config = options.mcpServers?.['comate-wecom'];
+    assert.ok(config?.type === 'http');
+    assert.match(config.url, /^http:\/\/127\.0\.0\.1:\d+\/mcp\/wecom\//);
+    const token = config.headers?.Authorization?.slice(7);
+    assert.ok(token);
+    return token;
+  }
+
+  it('binds WeCom MCP to a bot session without shell credentials or context files', async () => {
     const { options, folderPath, sessionId, workspaceId, botId } = await setupBotSession();
-    const env = options.env as Record<string, string>;
-
-    // Capability token: 48-hex, resolvable, bound to this session/workspace/bot.
-    const token = env[SESSION_TOKEN_ENV];
-    assert.ok(token, 'COMATE_SESSION_TOKEN must be injected into the bot session env');
-    assert.match(token, /^[0-9a-f]{48}$/);
-    const resolved = sessionCapabilityService.resolve(token);
-    assert.deepStrictEqual(resolved, { sessionId, workspaceId, botId });
-
-    // The token must stay visible to the session's own sandboxed commands —
-    // it must NOT be swept into the sandbox credentials.envVars deny set.
-    const envVars = (options.sandbox?.credentials as { envVars: Array<{ name: string; mode: string }> }).envVars;
-    assert.ok(
-      !envVars.some((entry) => entry.name === SESSION_TOKEN_ENV && entry.mode === 'deny'),
-      'session token must not be denied inside its own sandbox',
-    );
-
-    // Context relocation: per-session file under data/<user>/.runtime, env-passed.
-    const contextPath = env[WECOM_CONTEXT_FILE_ENV];
-    assert.ok(contextPath, 'COMATE_WECOM_CONTEXT_FILE must be injected for wecom sessions');
-    assert.strictEqual(contextPath, path.join(folderPath, 'data', 'user-1', '.runtime', 'wecom-context.json'));
-    const parsed = JSON.parse(fs.readFileSync(contextPath, 'utf-8')) as Record<string, string>;
-    assert.strictEqual(parsed.workspaceId, workspaceId);
-    assert.strictEqual(parsed.botId, botId);
-    assert.match(parsed.serverUrl, /^http:\/\/127\.0\.0\.1:\d+$/);
-    const stat = fs.statSync(contextPath);
-    assert.strictEqual(stat.mode & 0o777, 0o600, 'context file must be owner-only');
-
-    // Legacy workspace-root discovery file must NOT be (re)created.
-    assert.ok(!fs.existsSync(path.join(folderPath, '.claude', 'wecom-context.json')));
+    const token = wecomToken(options);
+    assert.deepStrictEqual(sessionCapabilityService.resolve(token), { sessionId, workspaceId, botId });
+    assert.ok(sessionCapabilityService.resolveForAudience(token, 'wecom-mcp'));
+    assert.equal(sessionCapabilityService.resolveForAudience(token, 'api-broker'), null);
+    assert.equal(options.env?.[SESSION_TOKEN_ENV], undefined);
+    assert.equal(options.env?.COMATE_WECOM_MCP_AUTH, undefined);
+    assert.ok(!fs.existsSync(path.join(folderPath, 'data', 'user-1', '.runtime', 'wecom-context.json')));
   });
 
-  it('mints a capability token for kill-switch (legacy model) bot sessions too (U12)', async () => {
-    const { options, sessionId } = await setupBotSession({ killSwitch: true });
-    const env = options.env as Record<string, string>;
-    const token = env[SESSION_TOKEN_ENV];
-    assert.ok(token, 'legacy-model bot sessions still need their loopback credential');
-    assert.strictEqual(sessionCapabilityService.resolve(token)?.sessionId, sessionId);
+  it('registers WeCom only for WeCom participants including scheduled and legacy sessions', async () => {
+    assert.ok(wecomToken((await setupBotSession({ killSwitch: true })).options));
+    assert.ok(wecomToken((await setupBotSession({ scheduled: true })).options));
+    assert.equal((await setupBotSession({ source: 'feishu' })).options.mcpServers?.['comate-wecom'], undefined);
   });
 
   it('revokes the capability token when the runtime closes (U12)', async () => {
     const { options, sessionId } = await setupBotSession();
-    const token = (options.env as Record<string, string>)[SESSION_TOKEN_ENV];
+    const token = wecomToken(options);
     assert.ok(sessionCapabilityService.resolve(token), 'token must be live while the runtime is');
     await service.closeRuntime(sessionId);
     assert.strictEqual(sessionCapabilityService.resolve(token), null, 'close must revoke the token');
@@ -3426,14 +3409,14 @@ describe('chat-service bot sandbox permission model (U3)', { concurrency: false 
 
   it('rotates the capability token on runtime rebuild (U12)', async () => {
     const { options, sessionId, workspaceId, openCalls } = await setupBotSession();
-    const firstToken = (options.env as Record<string, string>)[SESSION_TOKEN_ENV];
+    const firstToken = wecomToken(options);
 
     // Rebuild = close + recreate (performRebuild's shape).
     await service.closeRuntime(sessionId);
     await service.getOrCreateRuntime(sessionId, workspaceId, true, undefined, 'user-1');
 
     assert.strictEqual(openCalls.length, 2, 'a fresh runtime must have been created');
-    const rebuiltToken = ((openCalls[1].env ?? {}) as Record<string, string>)[SESSION_TOKEN_ENV];
+    const rebuiltToken = wecomToken(openCalls[1]);
     assert.ok(rebuiltToken, 'the rebuilt runtime must carry a token');
     assert.notStrictEqual(rebuiltToken, firstToken, 'rebuild must rotate the token');
     assert.strictEqual(sessionCapabilityService.resolve(firstToken), null, 'rotated-out token must die');
@@ -4421,6 +4404,23 @@ describe('chat-service bot sandbox permission model (U3)', { concurrency: false 
   });
 
   // ---------------------------------------------------- U9 MCP classification
+
+  it('protects shared account queries and writes even when the backend exposes no MCP annotations', async () => {
+    const { canUseTool, approvalCalls, botId } = await setupBotSession({ role: 'normal' });
+    botService.addMember(botId, { channelKey: 'wecom', channelUserId: 'owner-1', roleKey: 'owner' });
+    for (const tool of ['current_user', 'discover']) {
+      assert.equal((await canUseTool('mcp__comate-wecom__' + tool, {})).behavior, 'allow');
+    }
+    assert.equal(approvalCalls.length, 0);
+    await canUseTool('mcp__comate-wecom__query', { method: 'mail.get' });
+    await canUseTool('mcp__comate-wecom__execute', { method: 'doc.create' });
+    assert.deepEqual(approvalCalls.map(call => call.options?.audience), ['admins', 'admins']);
+    const admin = await setupBotSession({ role: 'admin' });
+    await admin.canUseTool('mcp__comate-wecom__query', { method: 'mail.get' });
+    assert.equal(admin.approvalCalls.length, 0);
+    await admin.canUseTool('mcp__comate-wecom__send', { message: 'test' });
+    assert.equal(admin.approvalCalls[0].options?.audience, 'self');
+  });
 
   it('U9 (R10/KTD-20): an annotated read-only MCP tool passes for normal — no approval card', async () => {
     const { canUseTool, approvalCalls } = await setupBotSession({

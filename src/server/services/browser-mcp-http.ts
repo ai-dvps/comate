@@ -19,7 +19,7 @@ import {
   buildBrowserToolDefinitions,
   type BrowserMcpDeps,
 } from './browser-mcp.js';
-import { createStatelessMcpHttpRouter } from './mcp-http-router.js';
+import { createStatelessMcpHttpRouter, isLoopbackRequest } from './mcp-http-router.js';
 import {
   sessionCapabilityService,
   type SessionCapabilityService,
@@ -51,26 +51,6 @@ interface BrowserMcpAuthorization {
   isInvocationCurrent: () => boolean;
 }
 
-function isLoopbackHost(rawHost: string | undefined): boolean {
-  if (!rawHost || rawHost.includes(',')) return false;
-  try {
-    const hostname = new URL(`http://${rawHost}`).hostname.toLowerCase();
-    return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '[::1]';
-  } catch {
-    return false;
-  }
-}
-
-function originAllowed(origin: string | undefined, host: string | undefined): boolean {
-  if (!origin) return true;
-  try {
-    const parsed = new URL(origin);
-    return parsed.protocol === 'http:' && parsed.host.toLowerCase() === host?.toLowerCase();
-  } catch {
-    return false;
-  }
-}
-
 export function createBrowserMcpHttpRouter(
   depsFor: (sessionId: string) => Promise<BrowserMcpHttpDeps | null>,
   options?: { capabilities?: SessionCapabilityService },
@@ -82,7 +62,7 @@ export function createBrowserMcpHttpRouter(
     instructions: BROWSER_MCP_INSTRUCTIONS,
     logTag: 'browser-mcp-http',
     authorizeRequest: (req, sessionId) => {
-      if (!isLoopbackHost(req.headers.host) || !originAllowed(req.headers.origin, req.headers.host)) {
+      if (!isLoopbackRequest(req)) {
         return { ok: false, status: 403, error: 'Invalid loopback origin' };
       }
       const match = /^Bearer ([^\s]+)$/.exec(req.headers.authorization ?? '');

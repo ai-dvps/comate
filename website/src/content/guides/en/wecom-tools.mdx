@@ -1,0 +1,42 @@
+---
+title: Built-in WeCom tools
+description: Export an Excel workbook, find a meeting or pull decisions from a document. Try these three prompts in a direct message to your WeCom bot.
+---
+
+## Connect once and switch Agents
+
+[Set up a WeCom bot](/comate/en/usage/bot-wecom/), have the intended owner test it in a direct message and keep the computer running Comate online. Check the active workspace’s model settings and choose Claude Code, OpenCode or Codex.
+
+For this bot’s WeCom conversations and scheduled tasks started from them, Comate automatically connects the selected Agent to its built-in `comate-wecom` MCP server. For [messages and files](/comate/en/usage/bot-send/), Comate identifies the requester from the session, checks the recipient and enforces file permissions. It uses the bundled official WeCom CLI to look up meetings, read documents and perform other general operations. You can skip CLI installation and per-Agent MCP configuration. Ordinary desktop chats do not inherit the bot’s identity.
+
+## Export a smart sheet to Excel
+
+Replace `DOC_ID` with the smart sheet’s document ID. Start with a test document you can share and check that the bot can read all its sheets.
+
+```text
+Export all sheets in WeCom smart sheet DOC_ID to one Excel workbook. Tell me where you saved it. Wait for my confirmation before sending it back only to this chat.
+```
+
+Comate saves one `.xlsx` file in your personal directory in the workspace, with a worksheet for each smart sheet in the document. Check the path and recipient, then reply “Confirmed, send me the workbook.” Review any export and delivery approval requests separately. To share with a colleague, [verify the recipient](/comate/en/usage/bot-send/) first.
+
+## Find a meeting
+
+```text
+Search the WeCom schedules you can access for tomorrow’s weekly project meeting. List the start time, end time and room for every match. Leave the calendar unchanged.
+```
+
+If there are no results, check the meeting name and date, then verify that the bot has access to that schedule.
+
+## Extract decisions from a document
+
+Replace `DOC_ID` with the document ID of the review notes.
+
+```text
+Read WeCom document DOC_ID. List the pilot owner, follow-up actions and deadlines. Mark missing information as “To confirm”. Reply here only. Do not edit the document or create tasks.
+```
+
+## Check access and approvals
+
+- **WeCom grants** determine which services and resources the bot can access. Alongside documents, smart sheets and calendars, these can include contacts, chats, Drive, mail, media, meetings, spreadsheets, smart pages, tasks and slides. A reply confirms that messaging works.
+- **Comate roles** determine who can use tools and approve requests. The bot uses a shared identity, so sensitive queries from members may also need owner or administrator approval. Review the data scope, file and recipient before approving.
+- **If access is denied**, check bot grants and document sharing in WeCom or review member roles and approval requests under **Settings → Bots** in Comate, depending on the error. Keep the bot secret out of chat.

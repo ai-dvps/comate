@@ -275,15 +275,6 @@ export class WeComBotService {
       if (activeWorkspaceId) {
         this.workspaceIdToBotId.set(activeWorkspaceId, bot.id);
       }
-      const ws = activeWorkspaceId ? await workspaceStore.get(activeWorkspaceId) : null;
-      if (ws) {
-        // U12: the CLI context moved to per-session `.runtime/` dirs (written
-        // by chat-service at session creation); remove any legacy
-        // workspace-root file so stale/pre-upgrade copies cannot be used.
-        this.removeContextFile(ws.id).catch((err) => {
-          console.warn(`Failed to remove legacy WeCom context file for workspace ${activeWorkspaceId}:`, err);
-        });
-      }
       // U8 (KTD-16): the connection just became ready — flush any queued
       // boot-recovery expiry notifications for this bot.
       this.flushEscalationExpiryNotifications(bot.id);
@@ -389,9 +380,6 @@ export class WeComBotService {
     this.connections.delete(botId);
     this.botIdToWorkspaceId.delete(botId);
     this.workspaceIdToBotId.delete(conn.workspaceId);
-    this.removeContextFile(conn.workspaceId).catch((err) => {
-      console.warn(`Failed to remove WeCom context file for workspace ${conn.workspaceId}:`, err);
-    });
   }
 
   /** Backward-compatible workspace-scoped disconnect (pre-migration). */
@@ -1028,13 +1016,6 @@ export class WeComBotService {
     this.workspaceIdToBotId.set(workspaceId, botId);
 
     const workspace = await workspaceStore.get(workspaceId);
-    if (workspace) {
-      // U12: per-session `.runtime/` context files replace the workspace-root
-      // file; clear any legacy copy on workspace switch.
-      this.removeContextFile(workspaceId).catch((err) => {
-        console.warn(`Failed to remove legacy WeCom context file for workspace ${workspaceId}:`, err);
-      });
-    }
 
     const workspaceName = workspace?.name ?? workspaceId;
     await conn.client.sendMessage(wecomUserId, {
@@ -1272,15 +1253,6 @@ export class WeComBotService {
       this.workspaceIdToBotId.delete(previousWorkspaceId);
     }
     this.workspaceIdToBotId.set(workspaceId, botId);
-
-    const workspace = await workspaceStore.get(workspaceId);
-    if (workspace) {
-      // U12: per-session `.runtime/` context files replace the workspace-root
-      // file; clear any legacy copy on workspace switch.
-      this.removeContextFile(workspaceId).catch((err) => {
-        console.warn(`Failed to remove legacy WeCom context file for workspace ${workspaceId}:`, err);
-      });
-    }
   }
 
   async sendProactiveMessage(botId: string, toUser: string, message: string): Promise<void> {
@@ -1365,9 +1337,10 @@ export class WeComBotService {
     workspaceId: string,
     toUser: string,
     message: string,
+    expectedBotId?: string,
   ): Promise<void> {
     const conn = this.getConnectionForWorkspace(workspaceId);
-    if (!conn || conn.status !== 'connected') {
+    if (!conn || conn.status !== 'connected' || (expectedBotId && conn.botId !== expectedBotId)) {
       throw new Error(`Bot for workspace ${workspaceId} is not connected`);
     }
     // NOTE: The WeCom SDK's sendMessage only supports markdown for proactive sends.
@@ -1425,18 +1398,21 @@ export class WeComBotService {
     }
   }
 
-  async sendFile(workspaceId: string, toUser: string, filePath: string, isAdmin = false): Promise<void> {
+  async sendFile(
+    workspaceId: string, toUser: string, filePath: string, isAdmin = false,
+    recipient?: { botId: string; channelUserId: string },
+  ): Promise<void> {
     const workspace = await workspaceStore.get(workspaceId);
     if (!workspace) {
       throw new Error(`Workspace ${workspaceId} not found`);
     }
 
     const conn = this.getConnectionForWorkspace(workspaceId);
-    if (!conn || conn.status !== 'connected') {
+    if (!conn || conn.status !== 'connected' || (recipient && conn.botId !== recipient.botId)) {
       throw new Error(`Bot for workspace ${workspaceId} is not connected`);
     }
 
-    const encryptedUserId = this.getChannelUserIdByPlaintext(toUser.trim());
+    const encryptedUserId = recipient?.channelUserId ?? this.getChannelUserIdByPlaintext(toUser.trim());
     if (!encryptedUserId) {
       throw new Error(`WeCom user ID has not been decrypted yet. The recipient must send at least one message to the bot first.`);
     }
@@ -2116,38 +2092,11 @@ export class WeComBotService {
     }
   }
 
-  /**
-   * U12: the LEGACY workspace-root context location. The per-session CLI
-   * context now lives in `data/<userDir>/.runtime/wecom-context.json` and is
-   * written by chat-service at session creation; this path remains only for
-   * cleanup of pre-upgrade files.
-   */
+  /** Clean up files left behind by versions that used CLI session contexts. */
   private getLegacyContextFilePath(workspace: Workspace): string {
     return path.join(workspace.folderPath, '.claude', 'wecom-context.json');
   }
 
-  private async removeContextFile(workspaceId: string): Promise<void> {
-    const workspace = await workspaceStore.get(workspaceId);
-    if (!workspace) return;
-    const filePath = this.getLegacyContextFilePath(workspace);
-    const resolvedFile = path.resolve(filePath);
-    const resolvedBase = path.resolve(workspace.folderPath);
-    if (!resolvedFile.startsWith(resolvedBase)) {
-      return;
-    }
-    try {
-      await fsPromises.unlink(filePath);
-    } catch {
-      // ignore
-    }
-  }
-
-  /**
-   * U12 boot sweep: remove every legacy workspace-root context file (they are
-   * no longer the source of truth — the new CLI never reads them) and every
-   * per-session `.runtime/` context file (their tokens are boot-invalidated,
-   * so the files are inert; fresh ones are written at session creation).
-   */
   private async cleanupStaleContextFiles(): Promise<void> {
     const workspaces = await workspaceStore.list();
     for (const ws of workspaces) {

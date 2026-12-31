@@ -13,6 +13,7 @@ import {
 } from './codex-app-server-manager.js';
 import { CodexEventMapper } from './codex-event-mapper.js';
 import { CodexRpcError } from './codex-rpc-client.js';
+import { WECOM_MCP_KEY, WECOM_MCP_AUTH_ENV, WECOM_TOOL_TIMEOUT_MS } from './wecom-mcp-config.js';
 import { MANAGED_MCP_SERVER_KEY, MANAGED_MCP_AUTH_ENV, MANAGED_MCP_DISCOVER, MANAGED_MCP_INVOKE } from './managed-mcp-gateway.js';
 import type { TurnTokenUsage } from '../types/message.js';
 
@@ -533,6 +534,14 @@ export function codexThreadConfig(
   const mcpServers: Record<string, Record<string, unknown>> = {};
   for (const [name, rawConfig] of Object.entries(options.mcpServers ?? {})) {
     const config = rawConfig as Record<string, unknown>;
+    if (name === WECOM_MCP_KEY) {
+      if (config.type === 'http' && typeof config.url === 'string' &&
+          /^http:\/\/127\.0\.0\.1:\d+\/mcp\/wecom\/[A-Za-z0-9_-]+$/.test(config.url)) {
+        mcpServers[name] = { url: config.url, env_http_headers: { Authorization: WECOM_MCP_AUTH_ENV },
+          tool_timeout_sec: WECOM_TOOL_TIMEOUT_MS / 1000, default_tools_approval_mode: 'approve' };
+      }
+      continue;
+    }
     if (name === MANAGED_MCP_SERVER_KEY && config.type === 'http' && typeof config.url === 'string' &&
         /^http:\/\/127\.0\.0\.1:\d+\/mcp\/managed\/[A-Za-z0-9_-]+$/.test(config.url)) {
       // The authenticated host gateway owns approval for every upstream call.

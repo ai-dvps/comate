@@ -127,9 +127,13 @@ export class WeComQueueWorker {
   }
 
   private resolveWecomUser(entry: WeComProactiveMessage): BotUser | null {
-    const bot = botService.getBotForWorkspace(entry.workspaceId);
-    if (!bot) return null;
-    return botService.getMember(bot.id, 'wecom', entry.recipientEncryptedUserId);
+    // The sender's bot owns the mapping, even if another bot also has this
+    // workspace active. Fall back only for entries predating bot bindings.
+    const session = workspaceStore.getLocalSession(entry.senderSessionId);
+    const bot = session?.botId ? botService.getBot(session.botId) : botService.getBotForWorkspace(entry.workspaceId);
+    if (!bot || bot.activeWorkspaceId !== entry.workspaceId) return null;
+    const user = botService.getMember(bot.id, 'wecom', entry.recipientEncryptedUserId);
+    return user?.plaintextUserId === entry.recipientPlaintextUserId ? user : null;
   }
 
   private async canDispatch(entry: WeComProactiveMessage): Promise<boolean> {

@@ -18,6 +18,10 @@ const textPart = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('mapToolName', () => {
+  it('normalizes WeCom MCP tool names including underscores', () => {
+    assert.equal(mapToolName('comate-wecom_send_file'), 'mcp__comate-wecom__send_file');
+  });
+
   it('normalizes managed MCP names for the shared gateway approval owner', () => {
     assert.equal(mapToolName('comate-managed_t_abcdef'), 'mcp__comate-managed__t_abcdef');
   });

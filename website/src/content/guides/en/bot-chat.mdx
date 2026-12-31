@@ -1,6 +1,6 @@
 ---
 title: Chat with a Bot
-description: Start work in WeCom or Feishu, continue an earlier conversation and interrupt a running turn.
+description: Start work in WeCom or Feishu. Learn how one WeCom bot keeps teammates’ sessions separate and how to switch topics or resume a conversation.
 ---
 
 ## Send the first message
@@ -13,15 +13,26 @@ Read only README.md and describe this project in three sentences. If it is missi
 
 Follow up in the same chat with “What needs clarification next?” If a question or approval card appears, inspect the request and respond using its controls.
 
+## How one WeCom bot keeps conversations separate
+
+Comate creates a session when you first message the bot. It uses the sender’s WeCom identity to route each subsequent direct message to that person’s active session. Each teammate can keep multiple sessions, with one active at a time.
+
+Lin is drafting a weekly report and Chen is planning a release. Each sends the same bot a direct message asking “What’s next?” Lin continues the report discussion while Chen continues the release plan. Neither has to include a session ID.
+
+Lin can send `/new Customer follow-up` to switch topics while Chen stays in the release session. When Lin sends `/resume` and selects “Weekly report” from her own list, her next message continues the report. Switching sessions preserves the [recipient of scheduled notifications](/comate/en/usage/bot-send/).
+
+**Separate conversations can share a workspace.** Comate keeps other members’ direct messages out of your conversation history. Access to workspace files and tools still depends on roles, resource permissions and approvals.
+
 ## Manage your sessions
 
 Send each command as a separate message.
 
 - `/new Weekly meeting` starts a named session. `/clear` also starts a fresh conversation and leaves prior sessions available.
 - `/resume` lists sessions so you can select one to continue.
+- `/status` shows the active workspace and session name in WeCom so you can check where the next message will go.
 - `/stop` interrupts the current active turn. It cannot undo completed external actions.
 - `/workspace` lets an owner view or change the active workspace. Consider the effect on other members before switching.
 
 ## Troubleshoot missing replies
 
-On the desktop, check channel status, active workspace, Provider and member permissions. Try a simple question in a new session. To notify a specific colleague, see [Send via Bot](/comate/en/usage/bot-send/).
+On the desktop, check channel status, active workspace, Provider and member permissions. Try a simple question in a new session. For reminders, scheduled updates and file delivery in WeCom, see [Proactive WeCom messages](/comate/en/usage/bot-send/).

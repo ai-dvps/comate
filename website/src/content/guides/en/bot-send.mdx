@@ -1,32 +1,51 @@
 ---
-title: Send via Bot
-description: Both WeCom and Feishu support replies in the current chat. For proactive delivery to a specific person, use the built-in WeCom Skill described here.
+title: Proactive WeCom messages
+description: Ask your Comate bot to remind a teammate, send scheduled updates or return a workspace file to your WeCom chat.
 ---
 
 ## Verify the recipient
 
-1. Check that the [WeCom bot](/comate/en/usage/bot-wecom/) is connected to the active project. Ask the recipient to message that same bot first so they have an active session in this workspace.
-2. Check their plaintext user ID under **Settings → Bots → Members**. Use the verified ID to avoid ambiguous display names or group names.
-3. Type `/` in the corresponding session and look for `send-wecom-msg`. If unavailable, check the installed Skills and selected Agent and start a fresh chat. The bundled Skill requires the matching `wecom` CLI version 1.2.0 or later in the execution environment.
+[Connect a WeCom bot](/comate/en/usage/bot-wecom/) and check the active workspace and model. Start these examples in a direct message to the bot. Comate connects Claude Code, OpenCode and Codex to its built-in `comate-wecom` tools without a separate CLI install or MCP configuration for each Agent.
+
+- **For yourself**, say “send it only to me”. Even when the team shares a WeCom bot, Comate identifies you from [your own session](/comate/en/usage/bot-chat/). You can skip looking up your user ID.
+- **For a teammate**, ask them to message the same bot first so they have an active session in this workspace. Check their plaintext user ID under **Settings → Bots → Members**. Avoid nicknames and group names.
 
 ## Preview before sending
 
-Replace `USERID` with the verified ID. Start with your own test account.
+Replace `USERID` with your teammate’s verified ID. You can ask in plain language or use the built-in `send-wecom-msg` Skill.
 
 ```text
-/send-wecom-msg Preview a WeCom message for USERID saying “This week's report is ready in the project folder.” Show the recipient and body and wait for confirmation before sending.
+/send-wecom-msg Remind WeCom user USERID to complete the risks section of the weekly report by Friday. Show me the recipient and draft. Wait for my confirmation before sending.
 ```
 
-Check the recipient, text and sharing scope. Then reply “Confirmed. Send the reviewed message once to that recipient.” Inspect any tool approval before proceeding.
+Check the recipient, text and sharing scope. Then reply “Confirmed. Send the reviewed message once.” Review any tool approval requests. You can use Markdown lists and bold text to highlight key points.
 
 ## Verify delivery
 
-Delivery to yourself in the same WeCom session can be direct. Other messages may enter a queue. **Queued** means accepted for processing. Check receipt before retrying.
+The bot can message you directly. Text messages to teammates enter a queue and wait for the recipient’s active session to be free. **Queued** confirms that Comate accepted the request. Keep the queue ID and check receipt before retrying.
 
-- `recipient_not_resolved` — Ask the recipient to contact the Bot and verify their plaintext ID is resolved.
-- `recipient_no_session` — Ask the person to start a session in the corresponding workspace.
-- `bot_not_connected` — Check the WeCom channel connection before retrying.
+- `recipient_not_resolved` Ask the recipient to contact the bot and verify their plaintext ID is resolved.
+- `recipient_no_session` Ask them to start a session in the corresponding workspace.
+- `bot_not_connected` Check the WeCom channel connection before retrying.
+
+## Schedule updates
+
+When you schedule a task in WeCom, the bot sends you the start notification and the result or reason for failure, even if you switch sessions with `/new` or `/resume`. The task runs in a separate session and leaves your current chat active. You can leave delivery out of the task instructions.
+
+Replace `reports/weekly.md` with a workspace file the bot can read. Check the time and frequency first. The schedule takes effect on creation.
+
+```text
+Create a recurring task called “Weekly risks”. Every Friday at 5 pm, read reports/weekly.md and summarize open risks, owners and next steps. Leave the file unchanged.
+```
+
+Check the next run time in the reply. Keep the computer awake and Comate online. Ask the same bot for the task status or [manage the schedule](/comate/en/usage/schedule/) on your desktop.
 
 ## Send a file
 
-Use `send-wecom-file` with the intended recipient and a workspace-relative path such as `reports/weekly.pdf`. Verify the file and sharing scope first. These proactive Skills target WeCom. In Feishu, use replies in the original conversation.
+Use `send-wecom-file` with the recipient and a workspace-relative path. This example assumes you can read and share the PDF.
+
+```text
+/send-wecom-file Check reports/weekly.pdf and show me the file path and recipient. After I confirm, send this PDF only to my WeCom chat.
+```
+
+For an [exported workbook](/comate/en/usage/wecom-tools/), use the exact path from the export result. Comate checks the file location and access permissions. Review the file and recipient before confirming. If access is denied, check the path and sharing scope.

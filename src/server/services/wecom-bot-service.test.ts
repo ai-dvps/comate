@@ -2687,7 +2687,7 @@ describe('auto-add bot members on first inbound message', { concurrency: false }
   });
 });
 
-describe('WeComBotService context relocation (U12)', { concurrency: false }, () => {
+describe('WeComBotService legacy context cleanup', { concurrency: false }, () => {
   let tempDir: string;
 
   beforeEach(() => {
@@ -2729,20 +2729,12 @@ describe('WeComBotService context relocation (U12)', { concurrency: false }, () 
     assert.strictEqual(await exists(decoyPath), true, 'unrelated .runtime files must survive');
   });
 
-  it('connect lifecycle never recreates the workspace-root context file', async () => {
-    tempDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'wecom-context-connect-'));
-    const folderPath = tempDir;
-    const ws = await workspaceStore.create({ name: 'Connect WS', folderPath, settings: {} });
-
+  it('does not create workspace or participant context files on a clean boot', async () => {
+    tempDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'wecom-clean-'));
+    await workspaceStore.create({ name: 'New workspace', folderPath: tempDir, settings: {} });
     const service = new WeComBotService();
-    // disconnect is the only lifecycle reachable without a live vendor
-    // connection; it must only ever REMOVE the legacy file.
-    await (service as unknown as { removeContextFile(id: string): Promise<void> }).removeContextFile(ws.id);
-    const exists = await fsPromises
-      .access(path.join(folderPath, '.claude', 'wecom-context.json'))
-      .then(() => true)
-      .catch(() => false);
-    assert.strictEqual(exists, false);
+    await service.initialize();
+    assert.deepEqual(await fsPromises.readdir(tempDir), []);
   });
 });
 

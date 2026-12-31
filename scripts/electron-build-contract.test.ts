@@ -398,8 +398,8 @@ test('the Electron development command rebuilds the server sidecar and CLIs befo
   );
   assert.match(
     sidecarBuildSource,
-    /Bundling self-contained WeCom CLI/,
-    'the sidecar build must not stage only the WeCom CLI entrypoint',
+    /stageNpmPackageFile\(wecomPkg, wecomDeps\[wecomPkg\]/,
+    'the sidecar build must stage the official cross-arch WeCom CLI',
   );
   assert.match(
     sidecarBuildSource,

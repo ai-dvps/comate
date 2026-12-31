@@ -28,8 +28,6 @@ import type { Bot, BotRoleKey, BotRolePolicy } from '../models/bot.js';
 const WS = '/tmp/bot-access-ws';
 const HOME = '/home/tester';
 const COMATE_DATA = '/var/lib/comate-data';
-const CLI_PATH = '/opt/comate/wecom-cli/index.js';
-const CLI_DIR = '/opt/comate/wecom-cli';
 const MARKETPLACE = '/opt/comate/marketplace';
 const CLAUDE_PROJECTS = `${HOME}/.claude/projects`;
 const PLUGIN_CACHE = `${HOME}/.claude/plugins/cache`;
@@ -53,7 +51,6 @@ function makeOptions(overrides: Partial<DeriveBotAccessOptions> = {}): DeriveBot
   return {
     homeDir: HOME,
     comateDataDir: COMATE_DATA,
-    wecomCliPath: CLI_PATH,
     marketplacePath: MARKETPLACE,
     settingsEnv: { ANTHROPIC_API_KEY: 'sk-live-test-value' },
     ...overrides,
@@ -123,7 +120,7 @@ describe('deriveBotAccess role matrix', () => {
       excludedCommands: [],
       filesystem: {
         denyRead: ['~/', '/home', '/Users', COMATE_DATA, CLAUDE_PROJECTS],
-        allowRead: [WS, PLUGIN_CACHE, CLI_DIR],
+        allowRead: [WS, PLUGIN_CACHE],
         denyWrite: [`${WS}/.claude`],
         allowWrite: [`${WS}/.claude/skills`, `${WS}/.claude/agents`],
       },
@@ -181,7 +178,7 @@ describe('deriveBotAccess role matrix', () => {
       excludedCommands: [],
       filesystem: {
         denyRead: ['~/', '/home', '/Users', COMATE_DATA, CLAUDE_PROJECTS, `${WS}/data`],
-        allowRead: [WS, `${WS}/data/alice`, PLUGIN_CACHE, CLI_DIR],
+        allowRead: [WS, `${WS}/data/alice`, PLUGIN_CACHE],
         denyWrite: [WS],
         allowWrite: [`${WS}/data/alice`, `${WS}/data/alice/.runtime`],
       },
@@ -316,7 +313,7 @@ describe('closed public capability-dir set', () => {
     // home itself, other users' roots, the transcript library, and the
     // Comate data dir stay denied.
     assert.deepStrictEqual(fsx.denyRead, ['~/', '/home', '/Users', COMATE_DATA, CLAUDE_PROJECTS]);
-    assert.deepStrictEqual(fsx.allowRead, [WS, PLUGIN_CACHE, CLI_DIR]);
+    assert.deepStrictEqual(fsx.allowRead, [WS, PLUGIN_CACHE]);
     // Rule layer mirrors the same equality: workspace read + capability-dir
     // edits only (no blanket workspace Edit allow, no plugins/ hole).
     assert.deepStrictEqual(out.permissionRules.allow, [
@@ -685,7 +682,6 @@ describe('credentials.envVars computation', () => {
         HOME: HOME,
         LANG: 'en_US.UTF-8',
         TMPDIR: '/tmp',
-        WECOM_CLI_PATH: CLI_PATH,
         GITHUB_TOKEN: 'ghp-example',
         DISGUISED: 'prefix-sk-canary-value-123-suffix',
         BORING: 'hello',
@@ -696,7 +692,7 @@ describe('credentials.envVars computation', () => {
     assert.ok(denied.has('GITHUB_TOKEN'), 'secret-looking name denied');
     assert.ok(denied.has('DISGUISED'), 'value-canary match denied');
     assert.ok(!denied.has('BORING'), 'benign value under threshold not denied');
-    for (const benign of ['PATH', 'HOME', 'LANG', 'TMPDIR', 'WECOM_CLI_PATH']) {
+    for (const benign of ['PATH', 'HOME', 'LANG', 'TMPDIR']) {
       assert.ok(!denied.has(benign), `${benign} stays allowed`);
     }
   });
@@ -718,20 +714,8 @@ describe('credentials.envVars computation', () => {
 // ---------------------------------------------------------------------------
 
 describe('derived plugins', () => {
-  it('uses standard Skills without mounting the old bundled plugin', () => {
-    const out = derive(makeMember('normal'), undefined, { wecomEnabled: true });
-    assert.deepStrictEqual(out.plugins, [
-    ]);
-  });
-
-  it('omits the wecom plugin when the bot is not wecom-enabled', () => {
-    const out = derive(makeMember('normal'));
-    assert.deepStrictEqual(out.plugins, []);
-  });
-
   it('merges the bot-enabled plugin paths and dedupes', () => {
     const out = derive(makeMember('normal'), undefined, {
-      wecomEnabled: true,
       enabledPluginPaths: ['/p/a', '/p/b', '/p/a'],
     });
     assert.deepStrictEqual(out.plugins, [
@@ -744,8 +728,6 @@ describe('derived plugins', () => {
     const out = deriveBotAccess(makeBot(), makeMember('normal'), createDefaultBotRolePolicy('normal'), WS, {
       homeDir: HOME,
       comateDataDir: COMATE_DATA,
-      wecomCliPath: null,
-      wecomEnabled: true,
     });
     assert.deepStrictEqual(out.plugins, []);
   });
