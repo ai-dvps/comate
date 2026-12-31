@@ -243,19 +243,19 @@ body[style*="col-resize"] :is(#agent-command-center-region,.desk-rail,#context-w
 .settings-content > :is(div,section) { max-width: 740px; padding: 14px 0 34px }
 .settings-content :where(input:not([type=checkbox],[type=range]),textarea,select) { border-radius: 8px }
 
-/* Agent list and independently scrolling settings */
-.settings-page[data-settings-tab=backend] .page-head,
-.settings-content > .agent-preferences { width: min(960px,100% - clamp(24px,6cqi,64px)); max-width: none }
-.agent-preferences { container: agent-settings / inline-size }
-.agent-layout { display: grid; grid-template-columns: clamp(200px,24%,228px) minmax(0,1fr); min-height: 0; height: 100% }
-.agent-list { min-height: 0; overflow-y: auto; border-right: 1px solid var(--line); padding-right: 14px }
-.agent-tab { position: relative; width: 100%; display: flex; align-items: center; gap: 11px; padding: 12px; margin-bottom: 4px; border-radius: 10px; text-align: left; font-size: 13px; color: var(--ink); transition: background-color 160ms var(--ease) }
-.agent-tab:hover { background: var(--hover) }
-.agent-tab[aria-selected=true] { background: var(--mint) }
-.agent-tab:focus-visible, .agent-panel:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px }
-.agent-tab-copy { min-width: 0; flex: 1 }
-.agent-default-tag { margin-left: auto; font-weight: 500; color: var(--brand) }
-.agent-panel { min-width: 0; min-height: 0; overflow-y: auto; padding: 10px clamp(6px,1cqi,14px) 18px clamp(18px,3cqi,34px); container-type: inline-size }
+/* Settings lists and independently scrolling detail panels */
+.settings-page:is([data-settings-tab=backend],[data-settings-tab=providers]) .page-head,
+.settings-content > .settings-split { width: min(960px,100% - clamp(24px,6cqi,64px)); max-width: none }
+.settings-split { container: settings-split / inline-size }
+.settings-split-grid { display: grid; grid-template-columns: clamp(200px,24%,228px) minmax(0,1fr); min-height: 0; height: 100% }
+.settings-split-list { min-height: 0; overflow-y: auto; border-right: 1px solid var(--line); padding-right: 14px }
+.settings-choice { position: relative; width: 100%; display: flex; align-items: center; gap: 11px; padding: 12px; margin-bottom: 4px; border-radius: 10px; text-align: left; font-size: 13px; color: var(--ink); transition: background-color 160ms var(--ease) }
+.settings-choice:hover { background: var(--hover) }
+.settings-choice[aria-selected=true] { background: var(--mint) }
+.settings-choice:focus-visible, .settings-detail:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px }
+.settings-choice-copy { min-width: 0; flex: 1 }
+.settings-default-tag { flex: none; margin-left: auto; font-weight: 500; color: var(--brand) }
+.settings-detail { min-width: 0; min-height: 0; overflow-y: auto; padding: 10px clamp(6px,1cqi,14px) 18px clamp(18px,3cqi,34px); container-type: inline-size }
 @container (min-width: 390px) {
   .agent-rate-limits { grid-template-columns: repeat(2,minmax(0,1fr)) }
   .agent-output-style > div { grid-template-columns: minmax(0,1fr) minmax(140px,32%) }
@@ -264,16 +264,40 @@ body[style*="col-resize"] :is(#agent-command-center-region,.desk-rail,#context-w
   .agent-model-settings { grid-template-columns: repeat(3,minmax(0,1fr)) }
   .agent-usage { grid-template-columns: repeat(4,minmax(0,1fr)) }
 }
-@container agent-settings (max-width: 590px) {
-  .agent-layout { grid-template-columns: 158px minmax(0,1fr) }
-  .agent-list { padding-right: 9px }
-  .agent-tab { gap: 8px; padding: 10px 7px }
+@container settings-split (max-width: 590px) {
+  .settings-split-grid { grid-template-columns: 158px minmax(0,1fr) }
+  .settings-split-list { padding-right: 9px }
+  .settings-choice { gap: 8px; padding: 10px 7px }
 }
-@container agent-settings (max-width: 445px) {
-  .agent-layout { grid-template-columns: 54px minmax(0,1fr) }
-  .agent-tab { justify-content: center; padding: 12px 0 }
-  .agent-tab-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-  .agent-tab:has(.agent-default-tag)::after { content: ''; position: absolute; right: 5px; top: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--brand) }
+@container settings-split (max-width: 445px) {
+  .settings-split-grid { grid-template-columns: 54px minmax(0,1fr) }
+  .settings-choice { justify-content: center; padding: 12px 0 }
+  .settings-choice-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .settings-choice:has(.settings-default-tag)::after { content: ''; position: absolute; right: 5px; top: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--brand) }
+}
+
+.provider-settings .settings-choice-copy > :first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.provider-initial { flex: none; display: grid; place-items: center; width: 24px; height: 24px; background: var(--chrome); border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font-weight: 600 }
+.provider-add { width: 100% }
+.provider-settings [role=tablist] { overflow-y: auto; min-height: 0 }
+.provider-detail { display: flex; flex-direction: column; overflow: hidden; padding-block: 0 }
+.provider-detail > header, .provider-detail > footer { flex: none }
+.provider-fields { padding-right: 4px; overflow-wrap: anywhere }
+.provider-fields :is(fieldset, label, input, select, .grid > *) { min-width: 0 }
+.provider-fields .provider-variant { grid-template-columns: minmax(0,1fr) }
+.provider-fields :is(input, select) { max-width: 100% }
+.provider-fields input[type=checkbox] { accent-color: var(--brand) }
+@container (min-width: 480px) {
+  .provider-grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .provider-fields .provider-variant { grid-template-columns: repeat(3,minmax(0,1fr)) auto }
+}
+@container (max-width: 330px) {
+  .provider-fields fieldset { padding-inline: 10px }
+  .provider-fields .flex { flex-wrap: wrap }
+}
+@container settings-split (max-width: 445px) {
+  .provider-add span { display: none }
+  .provider-settings .settings-choice > .bg-attention { left: 3px; top: 4px }
 }
 
 .general-options { padding: 1px 3px 6px }

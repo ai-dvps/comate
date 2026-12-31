@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Provider settings** — Select a provider on the left to review usage and edit its configuration on the right. Switching between providers keeps a separate draft for each one while the page is open.
 - **Agent settings** — Browse agents on the left and edit their settings on the right. Choose “Set as default” to change the agent for new conversations.
 - **Comate workbench** — Use the shared navigation for chats, todos, skills, analytics and settings, or switch to Focus for more space. Search workspaces and sessions with Cmd/Ctrl+K. Reduce motion in Appearance or through the system setting.
 - **Files alongside chat** — Browse folders, search with Cmd/Ctrl+P and read a file while composing. Collapse just the file tree, revisit recent and starred files, insert a workspace-relative @ path or quote selected text.

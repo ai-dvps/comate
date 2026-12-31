@@ -162,7 +162,8 @@
   "providers": {
     "title": "LLM Providers",
     "add": "Add Provider",
-    "edit": "Edit Provider",
+    "draft": "Draft",
+    "unsaved": "Unsaved changes",
     "emptyTitle": "No providers configured",
     "emptyHint": "Add a provider to connect to your LLM service.",
     "createFirst": "Create First Provider",
@@ -250,6 +251,7 @@
       "disabled": "Skipped — endpoint disabled",
       "invalid": "Structurally invalid HTTP(S) URL"
     },
+    "leaveDrafts": "Leaving this page will discard all unsaved provider changes.",
     "discardPresetTitle": "Replace the current draft?",
     "discardPresetMessage": "Applying this preset replaces your unsaved Provider fields.",
     "applyPreset": "Apply preset",

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { I18nextProvider } from 'react-i18next'
 import i18n from '../i18n'
@@ -54,12 +54,20 @@ function kimiProvider(): Provider {
   }
 }
 
+function otherProvider(): Provider {
+  return { ...kimiProvider(), id: 'other', name: 'Other', configuration: customConfiguration }
+}
+
 function renderSection() {
   return render(<I18nextProvider i18n={i18n}><ProviderSection /></I18nextProvider>)
 }
 
 describe('ProviderSection', () => {
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.restoreAllMocks()
+    useProviderStore.setState(useProviderStore.getInitialState(), true)
+    useProviderUsageStore.setState(useProviderUsageStore.getInitialState(), true)
+  })
 
   beforeEach(() => {
     useProviderStore.setState({
@@ -69,7 +77,106 @@ describe('ProviderSection', () => {
       fetchPresets: vi.fn().mockResolvedValue(undefined),
       clearError: vi.fn(),
     })
-    useProviderUsageStore.setState({ usageByProvider: {}, login: null })
+    useProviderUsageStore.setState({ usageByProvider: {}, login: null, fetchUsage: vi.fn().mockResolvedValue(undefined) })
+  })
+
+  it('opens the default provider and switches the editor without changing the default', async () => {
+    const user = userEvent.setup()
+    const setDefaultProvider = vi.fn().mockResolvedValue(undefined)
+    useProviderStore.setState({ providers: [otherProvider(), { ...kimiProvider(), isDefault: true }], setDefaultProvider })
+    renderSection()
+
+    const tab = screen.getByRole('tab', { name: /Kimi/, selected: true })
+    expect(tab).toHaveAttribute('aria-controls', screen.getByRole('tabpanel').id)
+    expect(screen.getByLabelText(/Name/)).toHaveValue('Kimi')
+    tab.focus()
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('tab', { name: /Other/, selected: true })).toHaveFocus()
+    expect(screen.getByLabelText(/Name/)).toHaveValue('Other')
+    expect(setDefaultProvider).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Set as default' }))
+    expect(setDefaultProvider).toHaveBeenCalledWith('other')
+  })
+
+  it('keeps separate unsaved fields and masks credentials when returning to a draft', async () => {
+    const user = userEvent.setup()
+    useProviderStore.setState({ providers: [kimiProvider(), otherProvider()] })
+    renderSection()
+
+    await user.type(screen.getByLabelText(/Name/), ' draft')
+    await user.type(screen.getByPlaceholderText('••••••••'), 'draft-token')
+    await user.click(screen.getByRole('button', { name: 'Show token' }))
+    await user.click(screen.getByRole('tab', { name: /Other/ }))
+    expect(screen.getByPlaceholderText('••••••••')).toHaveValue('')
+    await user.type(screen.getByLabelText(/Name/), ' changed')
+    await user.click(screen.getByRole('tab', { name: /Kimi/ }))
+    expect(screen.getByLabelText(/Name/)).toHaveValue('Kimi draft')
+    expect(screen.getByDisplayValue('draft-token')).toHaveAttribute('type', 'password')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByLabelText(/Name/)).toHaveValue('Kimi')
+    expect(screen.getByPlaceholderText('••••••••')).toHaveValue('')
+    await user.click(screen.getByRole('tab', { name: /Other/ }))
+    expect(screen.getByLabelText(/Name/)).toHaveValue('Other changed')
+  })
+
+  it('drops a revealed credential on switch, including a late reveal response', async () => {
+    const user = userEvent.setup()
+    let finish!: (value: { authToken: string }) => void
+    const revealAuthToken = vi.fn()
+      .mockResolvedValueOnce({ authToken: 'revealed-secret' })
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    useProviderStore.setState({ providers: [kimiProvider(), otherProvider()], revealAuthToken })
+    renderSection()
+    await user.click(screen.getByRole('button', { name: 'Show token' }))
+    expect(await screen.findByDisplayValue('revealed-secret')).toHaveAttribute('type', 'text')
+    await user.click(screen.getByRole('tab', { name: /Other/ }))
+    await user.click(screen.getByRole('button', { name: 'Show token' }))
+    await user.click(screen.getByRole('tab', { name: /Kimi/ }))
+    await act(async () => finish({ authToken: 'other-secret' }))
+    expect(screen.getByPlaceholderText('••••••••')).toHaveValue('')
+    expect(screen.getByPlaceholderText('••••••••')).toHaveAttribute('type', 'password')
+  })
+
+  it('keeps the new draft when browsing and selects the newly saved provider', async () => {
+    const user = userEvent.setup()
+    const createProvider = vi.fn(async () => {
+      const provider = { ...otherProvider(), name: 'New provider' }
+      useProviderStore.setState({ providers: [kimiProvider(), provider] })
+      return { provider }
+    })
+    useProviderStore.setState({ providers: [kimiProvider()], createProvider })
+    renderSection()
+    await user.click(screen.getByRole('button', { name: 'Add Provider' }))
+    await user.type(screen.getByLabelText(/Name/), 'New provider')
+    await user.type(screen.getByPlaceholderText('sk-…'), 'new-token')
+    await user.click(screen.getByRole('tab', { name: /Kimi/ }))
+    await user.click(screen.getByRole('tab', { name: /New provider/ }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(createProvider).toHaveBeenCalledOnce()
+    expect(screen.getByRole('tab', { name: /New provider/, selected: true })).not.toHaveTextContent('Draft')
+    expect(screen.getByPlaceholderText('••••••••')).toHaveValue('')
+    expect(screen.getAllByRole('tab')).toHaveLength(2)
+  })
+
+  it('shows another saved provider after deletion and the empty state after deleting the last one', async () => {
+    const user = userEvent.setup()
+    const deleteProvider = vi.fn(async (id: string) => {
+      useProviderStore.setState((state) => ({ providers: state.providers.filter(p => p.id !== id) }))
+      return { ok: true }
+    })
+    useProviderStore.setState({
+      providers: [kimiProvider(), otherProvider()], deleteProvider,
+      getDeleteImpact: vi.fn().mockResolvedValue({ ok: true, affectedSessionCount: 0 }),
+    })
+    renderSection()
+    for (const name of ['Kimi', 'Other']) {
+      expect(screen.getByLabelText(/Name/)).toHaveValue(name)
+      await user.click(screen.getByRole('button', { name: 'Delete ' + name }))
+      await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    }
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create First Provider' })).toBeVisible())
+    expect(deleteProvider).toHaveBeenCalledTimes(2)
   })
 
   it('copies Kimi documented defaults into an editable multi-protocol draft', async () => {
@@ -91,7 +198,6 @@ describe('ProviderSection', () => {
     const updateProvider = vi.fn().mockResolvedValue({ provider: kimiProvider() })
     useProviderStore.setState({ providers: [kimiProvider()], updateProvider })
     renderSection()
-    await user.click(screen.getByRole('button', { name: 'Edit Provider' }))
     const model = screen.getByLabelText('DeepSeek Harness model')
     await user.clear(model)
     await user.type(model, 'harness-model')
@@ -123,7 +229,6 @@ describe('ProviderSection', () => {
     const provider = kimiProvider()
     useProviderStore.setState({ providers: [provider] })
     renderSection()
-    await user.click(screen.getByRole('button', { name: 'Edit Provider' }))
     await user.click(screen.getByRole('button', { name: 'Advanced' }))
 
     const codexContext = screen.getAllByLabelText('Context window (tokens)')[0]
@@ -144,7 +249,6 @@ describe('ProviderSection', () => {
     const user = userEvent.setup()
     useProviderStore.setState({ providers: [kimiProvider()] })
     const { container } = renderSection()
-    await user.click(screen.getByRole('button', { name: 'Edit Provider' }))
     await user.click(screen.getByRole('button', { name: 'Advanced' }))
 
     expect([...container.querySelectorAll('legend')].slice(-3).map((legend) => legend.textContent)).toEqual([
@@ -163,7 +267,6 @@ describe('ProviderSection', () => {
     const updateProvider = vi.fn().mockResolvedValue({ provider: null })
     useProviderStore.setState({ providers: [provider], updateProvider })
     renderSection()
-    await user.click(screen.getByRole('button', { name: 'Edit Provider' }))
     await user.click(screen.getByRole('button', { name: 'Advanced' }))
     await user.click(screen.getByRole('button', { name: 'Add variant' }))
 
@@ -193,7 +296,6 @@ describe('ProviderSection', () => {
     const updateProvider = vi.fn()
     useProviderStore.setState({ providers: [provider], updateProvider })
     renderSection()
-    await user.click(screen.getByRole('button', { name: 'Edit Provider' }))
     await user.click(screen.getByRole('button', { name: 'Advanced' }))
     await user.type(screen.getAllByLabelText('Context window (tokens)')[1], '100')
     await user.type(screen.getByLabelText('Maximum output (tokens)'), '101')
@@ -216,6 +318,19 @@ describe('ProviderSection', () => {
 
     fireEvent.change(anthropicUrl, { target: { value: 'http://llm.internal:0/v1' } })
     expect(screen.getByText('Structurally invalid HTTP(S) URL')).toBeInTheDocument()
+  })
+
+  it('discards a stale health check after the endpoint changes', async () => {
+    let finish!: (value: { ok: boolean; error: string }) => void
+    const runHealthCheck = vi.fn().mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    useProviderStore.setState({ providers: [kimiProvider()], runHealthCheck })
+    renderSection()
+    await userEvent.click(screen.getAllByRole('button', { name: i18n.t('settings:providers.testEndpoint') })[0])
+    expect(runHealthCheck).toHaveBeenCalledWith('provider-kimi', 'claude')
+    fireEvent.change(screen.getByLabelText('Anthropic endpoint Base URL'), { target: { value: 'https://example.com' } })
+    await act(async () => finish({ ok: false, error: 'Outdated check' }))
+    expect(screen.queryByText('Outdated check')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Not tested')).toHaveLength(2)
   })
 
   it('loads the truthful affected-session count before opening delete confirmation', async () => {
@@ -244,7 +359,6 @@ describe('ProviderSection', () => {
     useProviderStore.setState({ providers: [provider], updateProvider })
 
     renderSection()
-    await user.click(screen.getByRole('button', { name: 'Edit Provider' }))
 
     const tokenInput = screen.getByPlaceholderText('••••••••') as HTMLInputElement
     expect(tokenInput).toHaveValue('')
@@ -285,7 +399,6 @@ describe('ProviderSection', () => {
     useProviderStore.setState({ providers: [provider] })
 
     renderSection()
-    await user.click(screen.getByRole('button', { name: 'Edit Provider' }))
     await user.click(screen.getByRole('button', { name: 'Show token' }))
 
     const tokenInput = screen.getByPlaceholderText('••••••••')

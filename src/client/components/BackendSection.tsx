@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Check,
@@ -17,6 +17,7 @@ import {
   type CodexAccountUsage,
 } from '../stores/backend-store'
 import { cn } from './ui/utils'
+import SettingsTabs from './SettingsTabs'
 import OutputStyleSetting from './OutputStyleSetting'
 import { openUrlInBrowser } from '../lib/open-url'
 import { AgentIcon } from './AgentIcon'
@@ -441,22 +442,6 @@ export default function BackendSection() {
     }
   }, [fetchBackends, backends.length])
 
-  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const last = backends.length - 1
-    let next: number
-    switch (event.key) {
-      case 'ArrowUp': next = index === 0 ? last : index - 1; break
-      case 'ArrowDown': next = index === last ? 0 : index + 1; break
-      case 'Home': next = 0; break
-      case 'End': next = last; break
-      default: return
-    }
-    event.preventDefault()
-    const target = backends[next].id
-    setSelected(target)
-    document.getElementById(`${id}-tab-${target}`)?.focus()
-  }
-
   async function makeDefault(backend: BackendId) {
     if (saving || backend === defaultBackend) return
     setSaving(backend)
@@ -471,7 +456,7 @@ export default function BackendSection() {
   }
 
   return (
-    <section className="agent-preferences flex h-full flex-col" aria-label={t('backend.selectorTitle')}>
+    <section className="settings-split flex h-full flex-col" aria-label={t('backend.selectorTitle')}>
       {loadError && (
         <div role="alert" className="mb-4 rounded-lg border border-destructive/20 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
           {loadError}
@@ -483,39 +468,29 @@ export default function BackendSection() {
           <span className="sr-only">{t('common:loading')}</span>
         </div>
       ) : active ? (
-        <div className="agent-layout">
-          <div role="tablist" aria-orientation="vertical" aria-label={t('backend.selectorTitle')} className="agent-list">
-            {backends.map((backend, index) => {
-              const label = t(BACKEND_LABEL_KEYS[backend.id] ?? backend.id)
-              const available = backend.availability.status === 'available'
-              const isDefault = backend.id === defaultBackend
-              const status = t(available ? 'backend.available' : 'backend.unavailable')
-              return (
-                <button
-                  key={backend.id}
-                  type="button"
-                  role="tab"
-                  id={`${id}-tab-${backend.id}`}
-                  aria-selected={active.id === backend.id}
-                  aria-controls={`${id}-panel-${backend.id}`}
-                  tabIndex={active.id === backend.id ? 0 : -1}
-                  title={[label, status, isDefault && t('backend.isDefault')].filter(Boolean).join(' · ')}
-                  onClick={() => setSelected(backend.id)}
-                  onKeyDown={(event) => navigate(event, index)}
-                  className="agent-tab"
-                >
-                  <AgentIcon backendId={backend.id} className="size-5" />
-                  <span className="agent-tab-copy">
-                    <span className="block font-medium">{label}</span>
-                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-text-tertiary">
-                      <span className={cn('size-1.5 rounded-full', available ? 'bg-accent' : 'bg-text-tertiary/60')} />
-                      {status}
-                      {isDefault && <span className="agent-default-tag">{t('backend.isDefault')}</span>}
-                    </span>
-                  </span>
-                </button>
-              )
-            })}
+        <div className="settings-split-grid">
+          <div className="settings-split-list">
+            <SettingsTabs<BackendId>
+              id={id}
+              label={t('backend.selectorTitle')}
+              selected={active.id}
+              onSelect={setSelected}
+              items={backends.map((backend) => {
+                const name = t(BACKEND_LABEL_KEYS[backend.id] ?? backend.id)
+                const available = backend.availability.status === 'available'
+                const badge = backend.id === defaultBackend ? t('backend.isDefault') : undefined
+                const status = t(available ? 'backend.available' : 'backend.unavailable')
+                return {
+                  id: backend.id, name, badge,
+                  icon: <AgentIcon backendId={backend.id} className="size-5" />,
+                  title: [name, status, badge].filter(Boolean).join(' · '),
+                  subtitle: <>
+                    <span className={cn('size-1.5 rounded-full', available ? 'bg-accent' : 'bg-text-tertiary/60')} />
+                    {status}
+                  </>,
+                }
+              })}
+            />
           </div>
           {/* Keep pending logins, draft keys and saves alive when switching agents. */}
           {backends.map((backend) => {
@@ -529,7 +504,7 @@ export default function BackendSection() {
                 aria-labelledby={`${id}-tab-${backend.id}`}
                 hidden={active.id !== backend.id}
                 tabIndex={0}
-                className="agent-panel page-enter"
+                className="settings-detail page-enter"
               >
                 <header className="flex flex-wrap items-center justify-between gap-3">
                   <h3 className="flex items-center gap-2.5 text-lg font-semibold text-text-primary">

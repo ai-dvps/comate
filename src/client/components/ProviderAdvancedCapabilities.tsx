@@ -16,7 +16,7 @@ function numberValue(value: string): number | undefined {
 }
 
 function GroupHeading({ children }: { children: string }) {
-  return <h4 className="text-[11px] font-semibold uppercase tracking-wide text-text-tertiary sm:col-span-2">{children}</h4>
+  return <h4 className="text-[11px] font-semibold uppercase tracking-wide text-text-tertiary col-span-full">{children}</h4>
 }
 
 function NumberField({ label, value, onChange }: { label: string; value?: number; onChange(value?: number): void }) {
@@ -89,23 +89,23 @@ export default function ProviderAdvancedCapabilities({ configuration, onChange }
   }
 
   return <div className="mb-4 space-y-4">
-    <fieldset className="grid gap-4 rounded-xl border border-border p-4 sm:grid-cols-2">
+    <fieldset className="grid gap-4 rounded-xl border border-border p-4 provider-grid">
       <legend className="px-1 text-xs font-semibold text-text-primary">{t('providers.claudeCapabilities')}</legend>
       {(['defaultOpusModel', 'defaultSonnetModel', 'defaultHaikuModel', 'subagentModel', 'effortLevel'] as const).map((key) => <label key={key} className="text-[11px] font-medium text-text-tertiary">{t(`providers.${key}`)}<input value={configuration.claude[key] ?? ''} onChange={(event) => onChange({ ...configuration, claude: { ...configuration.claude, [key]: event.target.value || undefined } })} className={fieldClass} /></label>)}
     </fieldset>
 
-    <fieldset disabled={!codexModel} className="grid gap-4 rounded-xl border border-border p-4 disabled:opacity-60 sm:grid-cols-2">
+    <fieldset disabled={!codexModel} className="grid gap-4 rounded-xl border border-border p-4 disabled:opacity-60 provider-grid">
       <legend className="px-1 text-xs font-semibold text-text-primary">{t('providers.codexCapabilities')}</legend>
-      <p className="text-xs text-text-tertiary sm:col-span-2">{codexModel ? t('providers.editingModelProfile', { model: codexModel }) : t('providers.capabilitiesNeedModel')}</p>
+      <p className="text-xs text-text-tertiary col-span-full">{codexModel ? t('providers.editingModelProfile', { model: codexModel }) : t('providers.capabilitiesNeedModel')}</p>
       <GroupHeading>{t('providers.modelLimits')}</GroupHeading>
       <NumberField label={t('providers.contextWindow')} value={codexProfile.contextWindow} onChange={(contextWindow) => updateCodex({ contextWindow })} />
       <NumberField label={t('providers.autoCompactTokenLimit')} value={codexProfile.autoCompactTokenLimit} onChange={(autoCompactTokenLimit) => updateCodex({ autoCompactTokenLimit })} />
       <GroupHeading>{t('providers.declaredCapabilities')}</GroupHeading>
       <label className="text-[11px] font-medium text-text-tertiary">{t('providers.thinking')}<select value={codexProfile.thinking ?? ''} onChange={(event) => updateCodex({ thinking: event.target.value || undefined })} className={fieldClass}><option value="">{t('providers.capabilityUnset')}</option>{['required', 'supported', 'unsupported', 'unknown'].map((value) => <option key={value}>{value}</option>)}</select></label>
       <label className="text-[11px] font-medium text-text-tertiary">{t('providers.promptCacheRouting')}<select value={codexProfile.promptCacheRouting ?? ''} onChange={(event) => updateCodex({ promptCacheRouting: event.target.value || undefined })} className={fieldClass}><option value="">{t('providers.capabilityUnset')}</option><option value="auto">auto</option><option value="unsupported">unsupported</option></select></label>
-      <div className="sm:col-span-2">
+      <div className="col-span-full">
         <span className="text-[11px] font-medium text-text-tertiary">{t('providers.supportedEfforts')}</span>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">{EFFORTS.map((effort) => {
+        <div className="mt-2 grid gap-2 provider-grid">{EFFORTS.map((effort) => {
           const supported = codexProfile.supportedEfforts?.includes(effort) ?? false
           return <span key={effort} className="flex items-center gap-2"><label className="inline-flex min-w-20 items-center gap-1.5 text-xs"><input type="checkbox" checked={supported} onChange={(event) => {
             const nextEfforts = event.target.checked ? [...(codexProfile.supportedEfforts ?? []), effort] : codexProfile.supportedEfforts?.filter((value) => value !== effort) ?? []
@@ -121,9 +121,9 @@ export default function ProviderAdvancedCapabilities({ configuration, onChange }
       <label className="text-[11px] font-medium text-text-tertiary">{t('providers.verbosity')}<select value={codexProfile.verbosity ?? ''} onChange={(event) => updateCodex({ verbosity: event.target.value || undefined })} className={fieldClass}><option value="">{t('providers.capabilityUnset')}</option>{['low', 'medium', 'high'].map((value) => <option key={value}>{value}</option>)}</select></label>
     </fieldset>
 
-    <fieldset disabled={!openCodeModel} className="grid gap-4 rounded-xl border border-border p-4 disabled:opacity-60 sm:grid-cols-2">
+    <fieldset disabled={!openCodeModel} className="grid gap-4 rounded-xl border border-border p-4 disabled:opacity-60 provider-grid">
       <legend className="px-1 text-xs font-semibold text-text-primary">{t('providers.openCodeCapabilities')}</legend>
-      <p className="text-xs text-text-tertiary sm:col-span-2">{openCodeModel ? t('providers.editingModelProfile', { model: openCodeModel }) : t('providers.capabilitiesNeedModel')}</p>
+      <p className="text-xs text-text-tertiary col-span-full">{openCodeModel ? t('providers.editingModelProfile', { model: openCodeModel }) : t('providers.capabilitiesNeedModel')}</p>
       <GroupHeading>{t('providers.modelLimits')}</GroupHeading>
       <NumberField label={t('providers.contextWindow')} value={openCodeProfile.contextWindow} onChange={(contextWindow) => updateOpenCode({ contextWindow })} />
       <NumberField label={t('providers.maxOutputTokens')} value={openCodeProfile.maxOutputTokens} onChange={(maxOutputTokens) => updateOpenCode({ maxOutputTokens })} />
@@ -133,13 +133,13 @@ export default function ProviderAdvancedCapabilities({ configuration, onChange }
       <label className="text-[11px] font-medium text-text-tertiary">{t('providers.inputModalities')}<span className="mt-2 flex gap-4">{(['text', 'image'] as const).map((modality) => <span key={modality} className="inline-flex items-center gap-1.5"><input type="checkbox" checked={openCodeProfile.inputModalities?.includes(modality) ?? false} onChange={(event) => updateOpenCode({ inputModalities: event.target.checked ? [...(openCodeProfile.inputModalities ?? []), modality] : openCodeProfile.inputModalities?.filter((value) => value !== modality) || undefined })} />{modality}</span>)}</span></label>
       <label className="text-[11px] font-medium text-text-tertiary">{t('providers.outputModalities')}<span className="mt-2 flex gap-4"><span className="inline-flex items-center gap-1.5"><input type="checkbox" checked={openCodeProfile.outputModalities?.includes('text') ?? false} onChange={(event) => updateOpenCode({ outputModalities: event.target.checked ? ['text'] : undefined })} />text</span></span></label>
       <GroupHeading>{t('providers.runtimeBehavior')}</GroupHeading>
-      {configuration.openCode.protocol === 'openai' && <label className="text-[11px] font-medium text-text-tertiary sm:col-span-2">{t('providers.reasoningField')}<select value={openCodeProfile.reasoningField ?? ''} onChange={(event) => updateOpenCode({ reasoningField: event.target.value || undefined })} className={fieldClass}><option value="">{t('providers.capabilityUnset')}</option>{['reasoning', 'reasoning_content', 'reasoning_details'].map((value) => <option key={value}>{value}</option>)}</select></label>}
-      <div className="sm:col-span-2">
+      {configuration.openCode.protocol === 'openai' && <label className="text-[11px] font-medium text-text-tertiary col-span-full">{t('providers.reasoningField')}<select value={openCodeProfile.reasoningField ?? ''} onChange={(event) => updateOpenCode({ reasoningField: event.target.value || undefined })} className={fieldClass}><option value="">{t('providers.capabilityUnset')}</option>{['reasoning', 'reasoning_content', 'reasoning_details'].map((value) => <option key={value}>{value}</option>)}</select></label>}
+      <div className="col-span-full">
         <div className="mb-2 flex items-center justify-between"><span className="text-[11px] font-medium text-text-tertiary">{t('providers.variants')}</span><button type="button" onClick={addVariant} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs"><Plus className="h-3 w-3" />{t('providers.addVariant')}</button></div>
-        <div className="space-y-2">{Object.entries(openCodeProfile.variants ?? {}).map(([name, variant]) => <div key={name} className="grid gap-2 rounded-lg border border-border p-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+        <div className="space-y-2">{Object.entries(openCodeProfile.variants ?? {}).map(([name, variant]) => <div key={name} className="grid gap-2 rounded-lg border border-border p-2 provider-variant">
           <input defaultValue={name} aria-label={t('providers.variantName')} onBlur={(event) => { const next = event.target.value.trim(); if (!next || (next !== name && openCodeProfile.variants?.[next])) event.currentTarget.value = name; else renameVariant(name, next) }} className="rounded-md border border-border bg-bg px-2 py-1.5 text-xs" />
           {configuration.openCode.protocol === 'anthropic'
-            ? <input type="number" min={1} value={variant.thinkingBudgetTokens ?? ''} aria-label={t('providers.thinkingBudgetTokens')} onChange={(event) => updateVariant(name, { thinkingBudgetTokens: numberValue(event.target.value) })} className="rounded-md border border-border bg-bg px-2 py-1.5 text-xs sm:col-span-2" />
+            ? <input type="number" min={1} value={variant.thinkingBudgetTokens ?? ''} aria-label={t('providers.thinkingBudgetTokens')} onChange={(event) => updateVariant(name, { thinkingBudgetTokens: numberValue(event.target.value) })} className="rounded-md border border-border bg-bg px-2 py-1.5 text-xs col-span-full" />
             : <><input value={variant.reasoningEffort ?? ''} aria-label={t('providers.reasoningEffort')} onChange={(event) => updateVariant(name, { reasoningEffort: event.target.value || undefined })} className="rounded-md border border-border bg-bg px-2 py-1.5 text-xs" /><select value={variant.reasoningSummary ?? ''} aria-label={t('providers.reasoningSummary')} onChange={(event) => updateVariant(name, { reasoningSummary: event.target.value as ProviderOpenCodeVariant['reasoningSummary'] || undefined })} className="rounded-md border border-border bg-bg px-2 py-1.5 text-xs"><option value="">{t('providers.noReasoningSummary')}</option>{['auto', 'concise', 'detailed', 'none'].map((value) => <option key={value}>{value}</option>)}</select></>}
           <button type="button" onClick={() => updateVariant(name)} aria-label={t('providers.removeVariant')} title={t('providers.removeVariant')} className="rounded-md p-1.5 text-text-tertiary hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
         </div>)}</div>

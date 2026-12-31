@@ -26,7 +26,8 @@ import i18n from '../i18n'
 import { clampFontSize, MAX_FONT_SIZE, MIN_FONT_SIZE } from '../lib/font-size'
 import { getLaunchAtLogin, isDesktop, setLaunchAtLogin } from '../lib/desktop-api'
 import type { Workspace } from '../stores/workspace-store'
-import ProviderSection from './ProviderSection'
+import ProviderSection, { type ProviderSectionHandle } from './ProviderSection'
+import ConfirmDialog from './ConfirmDialog'
 import BackendSection from './BackendSection'
 import McpSettingsPage, { type McpSettingsPageHandle } from './McpSettingsPage'
 import DeleteWorkspaceDialog from './DeleteWorkspaceDialog'
@@ -298,6 +299,8 @@ export default function SettingsPanel({
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const botPageRef = useRef<BotManagementPageHandle>(null)
   const mcpPageRef = useRef<McpSettingsPageHandle>(null)
+  const providerPageRef = useRef<ProviderSectionHandle>(null)
+  const [leaveProviders, setLeaveProviders] = useState<SettingsTab | 'close' | null>(null)
   const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null)
 
   // App-level form state
@@ -454,7 +457,7 @@ export default function SettingsPanel({
     return isAppDirty() || workspaceDirty
   }, [activeTab, isAppDirty, workspaceDirty])
 
-  const handleClose = useCallback(() => {
+  const closeSettings = useCallback(() => {
     if (isDirty()) {
       setShowUnsavedDialog(true)
       setPendingClose(true)
@@ -462,6 +465,11 @@ export default function SettingsPanel({
       onClose()
     }
   }, [isDirty, onClose])
+
+  const handleClose = useCallback(() => {
+    if (providerPageRef.current?.hasDrafts()) setLeaveProviders('close')
+    else closeSettings()
+  }, [closeSettings])
 
   const previousCloseRequestToken = useRef(closeRequestToken)
   useEffect(() => {
@@ -473,6 +481,7 @@ export default function SettingsPanel({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (activeTab === 'providers' && !showUnsavedDialog && document.querySelector('[data-modal-overlay]')) return
         if (showUnsavedDialog) {
           setShowUnsavedDialog(false)
           setPendingClose(false)
@@ -484,7 +493,7 @@ export default function SettingsPanel({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [handleClose, onCloseCancelled, showUnsavedDialog])
+  }, [activeTab, handleClose, onCloseCancelled, showUnsavedDialog])
 
   const saveAppSettings = useCallback(() => {
     setReopenLastWorkspace(appReopen)
@@ -724,7 +733,9 @@ export default function SettingsPanel({
                 key={tab.id}
                 aria-pressed={tab.id === activeTab}
                 onClick={() => {
-                  if (activeTab === 'mcp' && tab.id !== 'mcp' && mcpPageRef.current?.isDirty()) {
+                  if (tab.id !== 'providers' && providerPageRef.current?.hasDrafts()) {
+                    setLeaveProviders(tab.id)
+                  } else if (activeTab === 'mcp' && tab.id !== 'mcp' && mcpPageRef.current?.isDirty()) {
                     setPendingTab(tab.id); setPendingClose(false); setShowUnsavedDialog(true)
                   } else setActiveTab(tab.id)
                 }}
@@ -781,7 +792,7 @@ export default function SettingsPanel({
 
             {activeTab === 'backend' && <BackendSection />}
 
-            {activeTab === 'providers' && <ProviderSection />}
+            {activeTab === 'providers' && <ProviderSection ref={providerPageRef} />}
             {activeTab === 'mcp' && <McpSettingsPage ref={mcpPageRef} />}
 
             {activeTab === 'bots' && <BotManagementPage ref={botPageRef} />}
@@ -842,6 +853,22 @@ export default function SettingsPanel({
           </div>
         </div>
 
+      <ConfirmDialog
+        isOpen={leaveProviders !== null}
+        title={t('unsavedDialog.title')}
+        message={t('providers.leaveDrafts')}
+        confirmLabel={t('unsavedDialog.discard')}
+        cancelLabel={t('unsavedDialog.keepEditing')}
+        onConfirm={() => {
+          setLeaveProviders(null)
+          if (leaveProviders === 'close') closeSettings()
+          else if (leaveProviders) setActiveTab(leaveProviders)
+        }}
+        onCancel={() => {
+          setLeaveProviders(null)
+          if (leaveProviders === 'close') onCloseCancelled?.()
+        }}
+      />
       <UnsavedChangesDialog
         isOpen={showUnsavedDialog}
         title={t('unsavedDialog.title')}

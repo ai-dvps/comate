@@ -187,6 +187,28 @@ describe('SettingsPanel workspace tab local footer', () => {
     vi.restoreAllMocks();
   });
 
+  it('protects provider drafts when changing tabs or closing settings', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    renderWithI18n(<SettingsPanel onClose={onClose} />);
+    await user.click(screen.getByRole('button', { name: 'Providers' }));
+    await user.click(await screen.findByRole('button', { name: 'Create First Provider' }));
+    await user.type(screen.getByLabelText(/Name/), 'Internal');
+    await user.click(screen.getByRole('button', { name: 'General' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('discard all unsaved provider changes');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Name/)).toHaveValue('Internal');
+
+    await user.click(screen.getByRole('button', { name: 'Back to chat' }));
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'General' }));
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByRole('button', { name: 'General' })).toHaveAttribute('aria-pressed', 'true');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('edits chat and UI font sizes through controlled number inputs', async () => {
     const user = userEvent.setup();
     await act(async () => {

@@ -162,7 +162,8 @@
   "providers": {
     "title": "LLM 服务商",
     "add": "添加服务商",
-    "edit": "编辑服务商",
+    "draft": "草稿",
+    "unsaved": "未保存",
     "emptyTitle": "尚未配置服务商",
     "emptyHint": "添加一个服务商以连接您的 LLM 服务。",
     "createFirst": "创建第一个服务商",
@@ -250,6 +251,7 @@
       "disabled": "已跳过 — 端点未启用",
       "invalid": "HTTP(S) URL 结构无效"
     },
+    "leaveDrafts": "离开此页将丢弃所有服务商尚未保存的更改。",
     "discardPresetTitle": "替换当前草稿？",
     "discardPresetMessage": "应用此预设会替换尚未保存的服务商字段。",
     "applyPreset": "应用预设",
