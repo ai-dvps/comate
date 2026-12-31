@@ -1,0 +1,63 @@
+---
+import contactCode from '../assets/wechat-contact.png';
+import Icon from './Icon.astro';
+---
+<button type="button" popovertarget="wechat-community"
+  class="inline-flex min-h-9 items-center gap-1.5 text-sm text-text-secondary hover:text-accent">
+  <Icon name="brand-wechat" size={17} />微信交流群
+</button>
+<div id="wechat-community" popover="auto" role="group" aria-labelledby="wechat-heading" data-clarity-mask="true">
+  <div class="flex items-center justify-between gap-2">
+    <h2 id="wechat-heading" class="flex items-center gap-2 font-semibold">
+      <span class="inline-flex text-accent"><Icon name="brand-wechat" size={22}/></span>
+      Comate 微信交流群
+    </h2>
+    <button type="button" aria-label="关闭微信交流群" popovertarget="wechat-community" popovertargetaction="hide"
+      class="grid size-9 place-items-center rounded-lg text-text-secondary hover:bg-surface-hover">
+      <Icon name="x" size={17} />
+    </button>
+  </div>
+  <p class="mt-2 text-sm leading-relaxed text-text-secondary">
+    扫码添加群管理员，备注 <strong class="text-text-primary">Comate</strong>。<br />
+    好友申请通过后，管理员会邀请你入群。
+  </p>
+  <figure class="mt-4 text-center">
+    <img src={contactCode.src} width={contactCode.width} height={contactCode.height}
+      class="mx-auto w-[188px] max-w-full rounded-lg bg-white" loading="lazy"
+      alt="Comate 微信群管理员的个人二维码" />
+    <figcaption class="mt-3 text-xs leading-5 text-text-secondary">
+      <a class="font-medium underline" href={contactCode.src} download="Comate-微信管理员.png">保存二维码</a>，在微信「扫一扫」中从相册选择
+    </figcaption>
+  </figure>
+</div>
+
+<style>
+  #wechat-community {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(308px, 100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    padding: 16px 18px 20px;
+    border: 1px solid var(--color-border);
+    border-radius: 16px;
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+    box-shadow: 0 12px 36px rgb(14 34 29 / 15%), 0 2px 5px rgb(14 34 29 / 6%);
+  }
+  @supports (position-area: top) {
+    @media (min-width: 768px) and (min-height: 620px) {
+      #wechat-community {
+        inset: auto;
+        position-area: top;
+        position-try-fallbacks: flip-block, top span-left, bottom span-left;
+        margin: 8px;
+      }
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #wechat-community:popover-open { animation: reveal 150ms var(--ease-out-expo); }
+  }
+  @keyframes reveal { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+</style>

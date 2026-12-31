@@ -2,6 +2,7 @@
 import { getRelativeLocaleUrl } from 'astro:i18n';
 import { useTranslations, type Lang, type UIKey } from '../i18n/utils.js';
 import BrandLogo from './BrandLogo.astro';
+import WeChatCommunity from './WeChatCommunity.astro';
 
 const locale = (Astro.currentLocale ?? 'zh') as Lang;
 const t = useTranslations(locale);
@@ -81,6 +82,7 @@ const legalLinks = [
               </li>
             ))
           }
+          {locale === 'zh' && <li><WeChatCommunity /></li>}
         </ul>
       </div>
 

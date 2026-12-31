@@ -22,6 +22,15 @@ const zh = locale === 'zh';
     <p>{zh ? '项目采用 Apache License 2.0。你可以在 GitHub 查看源码、阅读发布说明，或提交带复现步骤的问题。提交前请移除日志和截图中的凭据与个人资料。' : 'Comate is available under Apache License 2.0. Browse the source and releases on GitHub or file an issue with reproduction steps. Remove credentials and personal information from logs and screenshots first.'}</p>
     <a class="link-arrow" href="https://github.com/ai-dvps/comate"><Icon name="brand-github"/>GitHub<Icon name="arrow-up-right"/></a>
   </section>
+  {zh && (
+    <section>
+      <h2 class="display">微信交流群</h2>
+      <p>和其他用户聊聊你怎么用 Comate，分享工作流程，或一起解决使用中遇到的问题。</p>
+      <button type="button" class="link-arrow min-h-11" popovertarget="wechat-community">
+        <Icon name="brand-wechat" />添加群管理员
+      </button>
+    </section>
+  )}
 </main>
 <style>
   .landscape { width: 100%; object-fit: cover; object-position: center 75%; height: clamp(170px,22vw,300px); border-radius: 16px; }
