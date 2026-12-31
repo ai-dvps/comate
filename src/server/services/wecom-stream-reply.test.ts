@@ -128,7 +128,7 @@ describe('wecom-stream-reply', () => {
     conn.client.sendMessage = async (userId: string, body: { msgtype?: string; markdown?: { content: string } }) => {
       sentMessages.push({ userId, body });
     };
-    const { handler } = createStreamReply(conn, makeFrame(), 'sess-1', 'user-1');
+    const { handler } = createStreamReply(conn, makeSafeguardFrame('group-1'), 'sess-1', 'user-1');
 
     handler(1, {
       type: 'pending_approval',
@@ -370,15 +370,27 @@ describe('wecom-stream-reply', () => {
   });
 });
 
-function makeSafeguardFrame(): any {
+function makeSafeguardFrame(groupChatId?: string): any {
   return {
     headers: { req_id: 'req-sg' },
-    body: { msgid: 'msg-sg', from: { userid: 'user-1' }, msgtype: 'text', text: { content: 'hi' } },
+    body: {
+      msgid: 'msg-sg',
+      aibotid: 'bot-1',
+      ...(groupChatId === undefined ? { chattype: 'single' } : { chattype: 'group', chatid: groupChatId }),
+      from: { userid: 'user-1' },
+      msgtype: 'text',
+      text: { content: 'hi' },
+    },
   };
 }
 
 function makeTrackingConn(opts: { failSend?: boolean } = {}) {
-  const calls: Array<{ method: 'replyStream' | 'replyStreamNonBlocking' | 'sendMessage'; text: string; finish?: boolean }> = [];
+  const calls: Array<{
+    method: 'replyStream' | 'replyStreamNonBlocking' | 'sendMessage';
+    text: string;
+    finish?: boolean;
+    chatId?: string;
+  }> = [];
   const conn: StreamReplyConnection = {
     client: {
       replyStream: async (_frame, _streamId, text, finish) => {
@@ -387,9 +399,10 @@ function makeTrackingConn(opts: { failSend?: boolean } = {}) {
       replyStreamNonBlocking: async (_frame, _streamId, text, finish) => {
         calls.push({ method: 'replyStreamNonBlocking', text, finish });
       },
-      sendMessage: async (_userId, body) => {
+      sendMessage: async (chatId, body) => {
         calls.push({
           method: 'sendMessage',
+          chatId,
           text: (body as { markdown?: { content?: string } })?.markdown?.content ?? '',
         });
         if (opts.failSend) throw new Error('send failed');
@@ -487,9 +500,9 @@ describe('wecom-stream-reply long-reply safeguard', { concurrency: false }, () =
     assert.strictEqual(calls.filter((c) => c.method === 'sendMessage').length, 0, 'no notice after cleanup');
   });
 
-  it('delivers an oversized result as split proactive messages after the safeguard (AE2)', async () => {
+  it('sends the safeguard notice and every oversized result chunk to the original group (AE2)', async () => {
     const { conn, calls } = makeTrackingConn();
-    const { handler } = createStreamReply(conn, makeSafeguardFrame(), 'sess-1', 'user-1');
+    const { handler } = createStreamReply(conn, makeSafeguardFrame('group-1'), 'sess-1', 'user-1');
     handler(1, { type: 'assistant_start', messageId: 'm1' } as SseEvent);
     handler(1, { type: 'text_delta', messageId: 'm1', text: 'a'.repeat(30000) } as SseEvent);
     await new Promise((r) => setTimeout(r, 80)); // safeguard fires
@@ -498,6 +511,7 @@ describe('wecom-stream-reply long-reply safeguard', { concurrency: false }, () =
 
     const sends = calls.filter((c) => c.method === 'sendMessage');
     assert.strictEqual(sends.length, 3, '1 notice + 2 result chunks');
+    assert.deepStrictEqual(sends.map((c) => c.chatId), ['group-1', 'group-1', 'group-1']);
     const chunks = sends.slice(1);
     assert.strictEqual(chunks.length, 2);
     for (const c of chunks) {
@@ -517,17 +531,17 @@ describe('wecom-stream-reply long-reply safeguard', { concurrency: false }, () =
     handler.cleanup();
   });
 
-  it('retries a failed proactive chunk once and does not throw', async () => {
+  it('retries a failed proactive chunk once in the original group', async () => {
     const { conn, calls } = makeTrackingConn({ failSend: true });
-    const { handler } = createStreamReply(conn, makeSafeguardFrame(), 'sess-1', 'user-1');
+    const { handler } = createStreamReply(conn, makeSafeguardFrame('group-2'), 'sess-1', 'user-1');
     handler(1, { type: 'assistant_start', messageId: 'm1' } as SseEvent);
     handler(1, { type: 'text_delta', messageId: 'm1', text: 'a'.repeat(30000) } as SseEvent);
     await new Promise((r) => setTimeout(r, 80)); // safeguard fires
     handler(1, { type: 'result' } as SseEvent);
     await new Promise((r) => setTimeout(r, 60));
-    // Some sendMessage attempts occurred (notice + chunk attempts); completing
-    // without an unhandled rejection is the no-throw signal.
-    assert.ok(calls.filter((c) => c.method === 'sendMessage').length >= 1);
+    const sends = calls.filter((c) => c.method === 'sendMessage');
+    assert.deepStrictEqual(sends.map((c) => c.chatId), ['group-2', 'group-2', 'group-2']);
+    assert.strictEqual(sends[2].text, sends[1].text, 'the retry repeats the failed chunk');
     handler.cleanup();
   });
 
@@ -592,14 +606,15 @@ describe('wecom-stream-reply multi-result delivery', { concurrency: false }, () 
 
     const sends = calls.filter((c) => c.method === 'sendMessage');
     assert.strictEqual(sends.length, 1, 'second result delivered proactively');
+    assert.strictEqual(sends[0].chatId, 'user-1', 'single chat still targets the sender');
     assert.ok(sends[0].text.includes('second'), 'proactive chunk carries new content');
     assert.ok(!sends[0].text.includes('first'), 'proactive chunk does not re-paste the bubble content');
     handler.cleanup();
   });
 
-  it('delivers the main-agent follow-up after a sub-agent and never sends sub-agent events (AE2)', async () => {
+  it('delivers only the main-agent follow-up to the original group after a sub-agent (AE2)', async () => {
     const { conn, calls } = makeTrackingConn();
-    const { handler } = createStreamReply(conn, makeSafeguardFrame(), 'sess-1', 'user-1');
+    const { handler } = createStreamReply(conn, makeSafeguardFrame('group-1'), 'sess-1', 'user-1');
     handler(1, { type: 'assistant_start', messageId: 'm1' } as SseEvent);
     handler(1, { type: 'text_delta', messageId: 'm1', text: 'intro' } as SseEvent);
     handler(1, { type: 'assistant_done', messageId: 'm1' } as SseEvent);
@@ -623,9 +638,40 @@ describe('wecom-stream-reply multi-result delivery', { concurrency: false }, () 
 
     const sends = calls.filter((c) => c.method === 'sendMessage');
     assert.strictEqual(sends.length, 1, 'follow-up result delivered proactively');
+    assert.strictEqual(sends[0].chatId, 'group-1');
     assert.ok(sends[0].text.includes('follow-up'), 'proactive chunk carries the follow-up');
     assert.ok(!sends[0].text.includes('intro'), 'proactive chunk does not re-paste the bubble content');
     handler.cleanup();
+  });
+
+  it('keeps concurrent follow-ups from the same sender bound to each incoming chat', async () => {
+    const { conn, calls } = makeTrackingConn();
+    const single = makeSafeguardFrame();
+    single.body.chatid = 'ignore-in-single-chat';
+    const frames = [makeSafeguardFrame('group-1'), makeSafeguardFrame('group-2'), single, makeSafeguardFrame(' ')];
+    const handlers = frames.map((frame, i) => createStreamReply(conn, frame, `sess-${i}`, 'user-1').handler);
+    for (const handler of handlers) {
+      handler(1, { type: 'assistant_start', messageId: 'm1' } as SseEvent);
+      handler(2, { type: 'text_delta', messageId: 'm1', text: 'intro' } as SseEvent);
+      handler(3, { type: 'result' } as SseEvent);
+    }
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    handlers.forEach((handler, i) => {
+      handler(4, { type: 'assistant_start', messageId: 'm2' } as SseEvent);
+      handler(5, { type: 'text_delta', messageId: 'm2', text: `answer-${i}` } as SseEvent);
+      handler(6, { type: 'result' } as SseEvent);
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    for (const handler of handlers) handler.cleanup();
+
+    const sends = calls.filter((c) => c.method === 'sendMessage');
+    assert.deepStrictEqual(sends.map((c) => [c.text, c.chatId]).sort(), [
+      ['answer-0', 'group-1'],
+      ['answer-1', 'group-2'],
+      ['answer-2', 'user-1'],
+      ['answer-3', 'user-1'],
+    ]);
   });
 
   it('delivers an error result proactively with the failure suffix after the bubble is finished (AE4)', async () => {
@@ -678,31 +724,16 @@ describe('wecom-stream-reply multi-result delivery', { concurrency: false }, () 
 
   it('falls back with the bubble snapshot when the final frame fails after a later result grew the buffer', async () => {
     let rejectFinal: ((err: Error) => void) | null = null;
-    const calls: Array<{ method: string; text: string; finish?: boolean }> = [];
-    const conn: StreamReplyConnection = {
-      client: {
-        replyStream: async (_frame, _streamId, text, finish) => {
-          calls.push({ method: 'replyStream', text, finish });
-          if (finish) {
-            // Hold the final frame unsettled so the second turn can grow the buffer first.
-            await new Promise((_resolve, reject) => {
-              rejectFinal = reject;
-            });
-          }
-        },
-        replyStreamNonBlocking: async (_frame, _streamId, text, finish) => {
-          calls.push({ method: 'replyStreamNonBlocking', text, finish });
-        },
-        sendMessage: async (_userId, body) => {
-          calls.push({
-            method: 'sendMessage',
-            text: (body as { markdown?: { content?: string } })?.markdown?.content ?? '',
-          });
-        },
-      },
-      sendTemplateCard: async () => {},
+    const { conn, calls } = makeTrackingConn();
+    conn.client.replyStream = async (_frame, _streamId, _text, finish) => {
+      if (finish) {
+        // Hold the final frame unsettled so the second turn can grow the buffer first.
+        await new Promise((_resolve, reject) => {
+          rejectFinal = reject;
+        });
+      }
     };
-    const { handler } = createStreamReply(conn, makeSafeguardFrame(), 'sess-1', 'user-1');
+    const { handler } = createStreamReply(conn, makeSafeguardFrame('group-1'), 'sess-1', 'user-1');
     handler(1, { type: 'assistant_start', messageId: 'm1' } as SseEvent);
     handler(1, { type: 'text_delta', messageId: 'm1', text: 'first' } as SseEvent);
     handler(1, { type: 'assistant_done', messageId: 'm1' } as SseEvent);
@@ -719,6 +750,7 @@ describe('wecom-stream-reply multi-result delivery', { concurrency: false }, () 
 
     const sends = calls.filter((c) => c.method === 'sendMessage');
     assert.strictEqual(sends.length, 2, 'proactive second result plus snapshot fallback');
+    assert.deepStrictEqual(sends.map((c) => c.chatId), ['group-1', 'group-1']);
     assert.ok(sends[0].text.includes('second'), 'second result delivered proactively');
     assert.ok(sends[1].text.includes('first'), 'fallback carries the first result snapshot');
     assert.ok(!sends[1].text.includes('second'), 'fallback does not re-send the later result');
