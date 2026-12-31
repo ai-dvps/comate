@@ -16,6 +16,14 @@ function renderSection() {
   )
 }
 
+function enableOpenCode() {
+  useBackendStore.setState((state) => ({
+    backends: state.backends.map((backend) => backend.id === 'opencode'
+      ? { ...backend, availability: { status: 'available' as const } }
+      : backend),
+  }))
+}
+
 describe('BackendSection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -54,37 +62,25 @@ describe('BackendSection', () => {
     vi.unstubAllGlobals()
   })
 
-  it('exposes agent choices as a single-select group', () => {
+  it('opens the default agent with a separate list and settings panel', () => {
     renderSection()
 
-    expect(screen.getByRole('radiogroup', { name: 'Agent' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /Claude Code/ })).toBeChecked()
-    expect(screen.getByRole('radio', { name: /Open Code/ })).not.toBeChecked()
-    expect(document.querySelector('[data-backend-option="claude"] [data-agent-icon="claude"]')).toBeInTheDocument()
-    expect(document.querySelector('[data-backend-option="opencode"] [data-agent-icon="opencode"]')).toBeInTheDocument()
+    expect(screen.getByRole('tablist', { name: 'Agent' })).toHaveAttribute('aria-orientation', 'vertical')
+    const claude = screen.getByRole('tab', { name: /Claude Code/, selected: true })
+    const openCode = screen.getByRole('tab', { name: /Open Code/, selected: false })
+    expect(claude.querySelector('[data-agent-icon="claude"]')).toBeInTheDocument()
+    expect(openCode.querySelector('[data-agent-icon="opencode"]')).toBeInTheDocument()
+    const panel = screen.getByRole('tabpanel', { name: /Claude Code/ })
+    expect(claude).toHaveAttribute('aria-controls', panel.id)
+    expect(panel).toContainElement(screen.getByRole('combobox', { name: 'Output style' }))
+    expect(panel).toHaveTextContent('Default for new chats')
   })
 
-  it('exposes output style as a Claude Code-only agent setting', () => {
+  it('falls back to the first agent if the configured default is missing', () => {
+    useBackendStore.setState({ defaultBackend: 'codex' })
     renderSection()
-
-    const claudeOption = screen.getByRole('radio', { name: /Claude Code/ })
-      .closest('[data-backend-option="claude"]')
-
-    expect(claudeOption).toContainElement(screen.getByRole('combobox', { name: 'Output style' }))
-  })
-
-  it('shows Agent settings by default and lets users collapse them', async () => {
-    const user = userEvent.setup()
-    renderSection()
-
-    const collapseSettings = screen.getByRole('button', { name: 'Collapse Claude Code settings' })
-    expect(collapseSettings).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('combobox', { name: 'Output style' })).toBeVisible()
-
-    await user.click(collapseSettings)
-
-    expect(screen.getByRole('button', { name: 'Expand Claude Code settings' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('combobox', { name: 'Output style' })).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Claude Code/, selected: true })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Set as default' })).toBeEnabled()
     expect(setDefaultBackend).not.toHaveBeenCalled()
   })
 
@@ -106,62 +102,69 @@ describe('BackendSection', () => {
     })
   })
 
-  it('prevents selecting an unavailable agent', async () => {
+  it('shows the reason an agent is unavailable without allowing it as the default', async () => {
     renderSection()
+    await userEvent.click(screen.getByRole('tab', { name: /Open Code/ }))
 
-    const unavailableAgent = screen.getByRole('radio', { name: /Open Code/ })
-    expect(unavailableAgent).toBeDisabled()
-    await userEvent.click(unavailableAgent)
+    expect(screen.getByRole('tabpanel', { name: /Open Code/ })).toHaveTextContent('Runtime missing')
+    expect(screen.queryByRole('combobox', { name: 'Output style' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Set as default' })).toBeDisabled()
     expect(setDefaultBackend).not.toHaveBeenCalled()
   })
 
-  it('selects an available non-default agent', async () => {
-    useBackendStore.setState((state) => ({
-      backends: state.backends.map((backend) => (
-        backend.id === 'opencode'
-          ? { ...backend, availability: { status: 'available' as const } }
-          : backend
-      )),
-    }))
+  it('keeps DeepSeek a per-chat choice even when available', () => {
+    useBackendStore.setState({ backends: [
+      { id: 'deepseek', availability: { status: 'available' }, capabilities: {} },
+    ] })
     renderSection()
-
-    await userEvent.click(screen.getByRole('radio', { name: /Open Code/ }))
-
-    expect(setDefaultBackend).toHaveBeenCalledWith('opencode')
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('COMATE_DEEPSEEK_RUNTIME_DIR')
+    expect(screen.queryByRole('button', { name: 'Set as default' })).not.toBeInTheDocument()
   })
 
-  it('uses native radio keyboard behavior for agent selection', async () => {
-    useBackendStore.setState((state) => ({
-      backends: state.backends.map((backend) => (
-        backend.id === 'opencode'
-          ? { ...backend, availability: { status: 'available' as const } }
-          : backend
-      )),
-    }))
+  it('changes the default only on explicit confirmation and marks it in the list', async () => {
+    enableOpenCode()
+    setDefaultBackend.mockImplementationOnce(async (backend) => useBackendStore.setState({ defaultBackend: backend }))
     renderSection()
+    await userEvent.click(screen.getByRole('tab', { name: /Open Code/ }))
+    expect(setDefaultBackend).not.toHaveBeenCalled()
+    expect(screen.getByRole('tab', { name: /Claude Code/ })).toHaveTextContent('Default')
 
-    const defaultAgent = screen.getByRole('radio', { name: /Claude Code/ })
-    defaultAgent.focus()
-    await userEvent.keyboard('{ArrowDown}')
-
-    expect(screen.getByRole('radio', { name: /Open Code/ })).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: 'Set as default' }))
     expect(setDefaultBackend).toHaveBeenCalledWith('opencode')
+    expect(screen.getByRole('tab', { name: /Open Code/, selected: true })).toHaveTextContent('Default')
+    expect(screen.getByRole('tab', { name: /Claude Code/ })).not.toHaveTextContent('Default')
   })
 
-  it('reports a selection error', async () => {
+  it('navigates with arrow keys, Home and End without changing the default', async () => {
+    enableOpenCode()
+    const user = userEvent.setup()
+    renderSection()
+
+    const claude = screen.getByRole('tab', { name: /Claude Code/ })
+    const openCode = screen.getByRole('tab', { name: /Open Code/ })
+    claude.focus()
+    await user.keyboard('{ArrowDown}')
+    expect(openCode).toHaveFocus()
+    expect(screen.getByRole('tabpanel', { name: /Open Code/ })).toBeVisible()
+    await user.keyboard('{ArrowDown}')
+    expect(claude).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(openCode).toHaveFocus()
+    await user.keyboard('{Home}')
+    expect(claude).toHaveFocus()
+    expect(setDefaultBackend).not.toHaveBeenCalled()
+  })
+
+  it('keeps a failed save on the affected panel and allows retry', async () => {
     setDefaultBackend.mockRejectedValueOnce(new Error('Could not switch agent'))
-    useBackendStore.setState((state) => ({
-      backends: state.backends.map((backend) => (
-        backend.id === 'opencode'
-          ? { ...backend, availability: { status: 'available' as const } }
-          : backend
-      )),
-    }))
+    enableOpenCode()
     renderSection()
-
-    await userEvent.click(screen.getByRole('radio', { name: /Open Code/ }))
-
+    await userEvent.click(screen.getByRole('tab', { name: /Open Code/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Set as default' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not switch agent')
+    expect(screen.getByRole('button', { name: 'Set as default' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('tab', { name: /Claude Code/ }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('offers native ChatGPT and API-key login for Codex', async () => {
@@ -187,9 +190,13 @@ describe('BackendSection', () => {
     const user = userEvent.setup()
     renderSection()
 
-    expect(document.querySelector('[data-backend-option="codex"] [data-agent-icon="codex"]')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /Codex/ }))
     expect(await screen.findByRole('button', { name: 'Sign in with ChatGPT' })).toBeInTheDocument()
     await user.type(screen.getByLabelText('OpenAI API key'), 'sk-secret')
+    await user.click(screen.getByRole('tab', { name: /Claude Code/ }))
+    expect(screen.queryByRole('button', { name: 'Use API key' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /Codex/ }))
+    expect(screen.getByLabelText('OpenAI API key')).toHaveValue('sk-secret')
     await user.click(screen.getByRole('button', { name: 'Use API key' }))
 
     await waitFor(() => {
@@ -208,6 +215,7 @@ describe('BackendSection', () => {
         ...state.backends,
         { id: 'codex', availability: { status: 'available' as const }, capabilities: {} },
       ],
+      defaultBackend: 'codex',
       codexAccount: { type: 'chatgpt', email: 'user@example.com', planType: 'plus' },
       codexModels: [{
         id: 'model-1',
@@ -251,6 +259,7 @@ describe('BackendSection', () => {
         ...state.backends,
         { id: 'codex', availability: { status: 'available' as const }, capabilities: {} },
       ],
+      defaultBackend: 'codex',
       codexAccount: { type: 'chatgpt', email: 'user@example.com', planType: 'plus' },
       codexModels: [],
       codexUsage: {

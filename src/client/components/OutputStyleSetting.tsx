@@ -81,18 +81,18 @@ export default function OutputStyleSetting() {
   }
 
   return (
-    <div className="px-4 py-2.5 sm:pl-16 sm:pr-5">
-      <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_12rem] sm:items-center sm:gap-5">
+    <div className="agent-output-style">
+      <div className="grid items-center gap-3">
         <div className="min-w-0">
           <label htmlFor="claude-output-style" className="text-sm font-medium text-text-primary">
             {t('outputStyle.selectorTitle')}
           </label>
-          <p id="claude-output-style-description" className="mt-0.5 max-w-lg text-xs leading-4 text-text-tertiary">
+          <p id="claude-output-style-description" className="mt-1 max-w-lg text-xs leading-5 text-text-tertiary">
             {t('outputStyle.description')}
           </p>
         </div>
 
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_1rem] items-center gap-2">
+        <div className="flex min-w-0 items-center">
           <Select
             value={effective}
             onValueChange={(value) => void handleChange(value)}
@@ -114,7 +114,7 @@ export default function OutputStyleSetting() {
             </SelectContent>
           </Select>
           <span
-            className="flex h-4 w-4 items-center justify-center"
+            className="ml-2 flex h-4 w-4 items-center justify-center empty:hidden"
             role={isSaving ? 'status' : undefined}
             aria-label={isSaving ? t('outputStyle.saving') : undefined}
           >

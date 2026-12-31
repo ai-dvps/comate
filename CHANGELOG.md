@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Agent settings** — Browse agents on the left and edit their settings on the right. Choose “Set as default” to change the agent for new conversations.
 - **Comate workbench** — Use the shared navigation for chats, todos, skills, analytics and settings, or switch to Focus for more space. Search workspaces and sessions with Cmd/Ctrl+K. Reduce motion in Appearance or through the system setting.
 - **Files alongside chat** — Browse folders, search with Cmd/Ctrl+P and read a file while composing. Collapse just the file tree, revisit recent and starred files, insert a workspace-relative @ path or quote selected text.
 - **Conversation controls** — Expand process steps and subagent activity inline. Review pending questions and approvals in distinct cards. Inspect progress and usage in popovers and rename a session in the title bar.

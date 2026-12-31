@@ -699,7 +699,7 @@ export default function SettingsPanel({
 
   return (
     <>
-      <div className="settings-page relative w-full h-full flex flex-col overflow-hidden">
+      <div data-settings-tab={activeTab} className="settings-page relative w-full h-full flex flex-col overflow-hidden">
         {/* Header */}
         <div className="page-head">
             <div>

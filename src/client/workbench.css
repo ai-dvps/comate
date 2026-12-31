@@ -242,6 +242,40 @@ body[style*="col-resize"] :is(#agent-command-center-region,.desk-rail,#context-w
 .settings-page .page-head,.settings-content > :is(div,section) { width: min(740px,calc(100% - 64px)); margin-inline: auto }
 .settings-content > :is(div,section) { max-width: 740px; padding: 14px 0 34px }
 .settings-content :where(input:not([type=checkbox],[type=range]),textarea,select) { border-radius: 8px }
+
+/* Agent list and independently scrolling settings */
+.settings-page[data-settings-tab=backend] .page-head,
+.settings-content > .agent-preferences { width: min(960px,100% - clamp(24px,6cqi,64px)); max-width: none }
+.agent-preferences { container: agent-settings / inline-size }
+.agent-layout { display: grid; grid-template-columns: clamp(200px,24%,228px) minmax(0,1fr); min-height: 0; height: 100% }
+.agent-list { min-height: 0; overflow-y: auto; border-right: 1px solid var(--line); padding-right: 14px }
+.agent-tab { position: relative; width: 100%; display: flex; align-items: center; gap: 11px; padding: 12px; margin-bottom: 4px; border-radius: 10px; text-align: left; font-size: 13px; color: var(--ink); transition: background-color 160ms var(--ease) }
+.agent-tab:hover { background: var(--hover) }
+.agent-tab[aria-selected=true] { background: var(--mint) }
+.agent-tab:focus-visible, .agent-panel:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px }
+.agent-tab-copy { min-width: 0; flex: 1 }
+.agent-default-tag { margin-left: auto; font-weight: 500; color: var(--brand) }
+.agent-panel { min-width: 0; min-height: 0; overflow-y: auto; padding: 10px clamp(6px,1cqi,14px) 18px clamp(18px,3cqi,34px); container-type: inline-size }
+@container (min-width: 390px) {
+  .agent-rate-limits { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .agent-output-style > div { grid-template-columns: minmax(0,1fr) minmax(140px,32%) }
+}
+@container (min-width: 480px) {
+  .agent-model-settings { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .agent-usage { grid-template-columns: repeat(4,minmax(0,1fr)) }
+}
+@container agent-settings (max-width: 590px) {
+  .agent-layout { grid-template-columns: 158px minmax(0,1fr) }
+  .agent-list { padding-right: 9px }
+  .agent-tab { gap: 8px; padding: 10px 7px }
+}
+@container agent-settings (max-width: 445px) {
+  .agent-layout { grid-template-columns: 54px minmax(0,1fr) }
+  .agent-tab { justify-content: center; padding: 12px 0 }
+  .agent-tab-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .agent-tab:has(.agent-default-tag)::after { content: ''; position: absolute; right: 5px; top: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--brand) }
+}
+
 .general-options { padding: 1px 3px 6px }
 .general-options h3 { color: var(--muted); font-size: 12px; margin-bottom: 10px }
 .general-group { margin-bottom: 24px; padding: 2px 18px; border: 1px solid var(--line); border-radius: 13px }
@@ -332,8 +366,8 @@ body[style*="col-resize"] :is(#agent-command-center-region,.desk-rail,#context-w
 
 @keyframes fold-in { from { height: 0; opacity: 0 } to { height: var(--radix-collapsible-content-height); opacity: 1 } }
 @keyframes fold-out { from { height: var(--radix-collapsible-content-height); opacity: 1 } to { height: 0; opacity: 0 } }
-.animate-process-item[data-state=open], .attention-card > [data-state=open],.animate-settings-collapse[data-state=open] { animation: fold-in var(--fold-time) var(--ease) }
-.animate-process-item[data-state=closed], .attention-card > [data-state=closed],.animate-settings-collapse[data-state=closed] { animation: fold-out 210ms var(--ease); overflow: hidden }
+.animate-process-item[data-state=open], .attention-card > [data-state=open] { animation: fold-in var(--fold-time) var(--ease) }
+.animate-process-item[data-state=closed], .attention-card > [data-state=closed] { animation: fold-out 210ms var(--ease); overflow: hidden }
 .todo-list .animate-process-item,.attention-card > [data-state] { overflow: hidden }
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { transition-duration: 0ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important }
