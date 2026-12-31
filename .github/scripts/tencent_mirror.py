@@ -1,5 +1,6 @@
-"""Stream verified installers and a static site over one restricted SSH session."""
+"""Send the static site over SSH and mirror official installers in parallel on the origin."""
 
+from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import hashlib
 import io
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 
@@ -22,6 +24,7 @@ SUFFIXES = (
     "mac-x64.dmg", "mac-x64.zip", "win-x64.exe", "win-x64.zip",
 )
 MIB = 1024 * 1024
+CHUNK = 8 * MIB
 
 
 def require(condition, message):
@@ -68,23 +71,7 @@ def latest():
 def send(dist, cache, connection):
     tag, files = manifest(json.loads(Path(os.environ["COMATE_DOWNLOAD_MANIFEST"]).read_text()))
     plan = json.loads(connection.stdout.readline())
-    require(plan["tag"] == tag, "Release changed before upload")
-    for name, (size, expected, url) in files.items():
-        offset = plan["offsets"][name]
-        require(0 <= offset <= size, "Invalid resume offset")
-        if offset == size:
-            print("Already mirrored:", name)
-            continue
-        source = cache / name
-        if not source.exists() or sha256(source) != expected:
-            subprocess.run(["curl", "-fsSL", "--proto", "=https", "--retry", "4",
-                            "--retry-all-errors", "--max-time", "600", "-o", str(source), url],
-                           check=True)
-        require(source.stat().st_size == size and sha256(source) == expected, "Bad download: " + name)
-        print("Sending", name, "from byte", offset, flush=True)
-        with source.open("rb") as stream:
-            stream.seek(offset)
-            shutil.copyfileobj(stream, connection.stdin, MIB)
+    require(plan == {"tag": tag, "digests": digests(files)}, "Release changed before upload")
     archive = cache / "site.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as site:
         for path in dist.rglob("*"):
@@ -95,6 +82,76 @@ def send(dist, cache, connection):
         shutil.copyfileobj(stream, connection.stdin, MIB)
     connection.stdin.close()
     require(connection.wait() == 0, "Server rejected the deployment")
+
+
+def digests(files):
+    return {name: info[1] for name, info in files.items()}
+
+
+def fetch_range(task):
+    path, url, start, stop = task
+    for attempt in range(6):
+        offset = start + (path.stat().st_size if path.exists() else 0)
+        if offset == stop:
+            return
+        require(offset < stop, "Unexpected cached segment size")
+        with path.open("ab") as out:
+            subprocess.run([
+                "curl", "-fsSL", "--proto", "=https", "--connect-timeout", "15",
+                "--max-time", "720", "--speed-limit", "8192", "--speed-time", "60",
+                "--max-filesize", str(stop - offset), "--range", "{}-{}".format(offset, stop - 1), url,
+            ], stdout=out)
+        if path.stat().st_size == stop - start:
+            return
+        if path.stat().st_size > stop - start:
+            path.unlink()
+        if attempt < 5:
+            time.sleep(2 ** attempt)
+    raise RuntimeError("Could not fetch " + path.name)
+
+
+def mirror_packages(packages, files, published):
+    missing = []
+    for name, (size, expected, url) in files.items():
+        path = packages / name
+        if path.exists() and path.stat().st_size == size and sha256(path) == expected:
+            print("Already verified:", name, file=sys.stderr, flush=True)
+            continue
+        require(not published, "Published installer differs: " + name)
+        missing.append((path, size, expected, url))
+
+    needed = sum(size for _, size, _, _ in missing)
+    require(shutil.disk_usage(packages).free >= needed + 2048 * MIB, "Insufficient server disk space")
+    # Queue the whole release so a slow last range cannot idle the other workers.
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        pending = {}
+        for path, size, expected, url in missing:
+            print("Mirroring:", path.name, file=sys.stderr, flush=True)
+            pending[path] = []
+            for start in range(0, size, CHUNK):
+                part = packages.parent / (path.name + ".part-" + str(start))
+                task = (part, url, start, min(size, start + CHUNK))
+                pending[path].append((part, pool.submit(fetch_range, task)))
+        for path, size, expected, _ in missing:
+            for _, future in pending[path]:
+                future.result()
+            with path.open("wb") as dest:
+                for part, _ in pending[path]:
+                    with part.open("rb") as source:
+                        shutil.copyfileobj(source, dest, MIB)
+            valid = path.stat().st_size == size and sha256(path) == expected
+            for part, _ in pending[path]:
+                part.unlink()
+            if not valid:
+                path.unlink()
+                raise ValueError("Checksum failed: " + path.name)
+            print("Verified:", path.name, file=sys.stderr, flush=True)
+    sums = "".join("{}  {}\n".format(item[1], name) for name, item in files.items())
+    if not published:
+        (packages / "SHA256SUMS").write_text(sums)
+    require(sorted((packages / "SHA256SUMS").read_text().splitlines()) == sorted(sums.splitlines()),
+            "Published checksums differ")
+    require({p.name for p in packages.iterdir()} == set(files) | {"SHA256SUMS"}, "Unexpected release files")
 
 
 def unpack_site(stream, target):
@@ -166,42 +223,11 @@ def receive(root, stream, output):
     final = root / "downloads" / tag
     packages = final if final.exists() else directory / ("incoming-" + tag)
     packages.mkdir(exist_ok=True)
-    offsets = {}
-    for name, (size, digest, _) in files.items():
-        path = packages / name
-        offset = path.stat().st_size if path.exists() else 0
-        if offset >= size and (offset != size or sha256(path) != digest):
-            require(packages != final, "Published installer differs: " + name)
-            path.unlink()
-            offset = 0
-        require(packages != final or offset == size, "Incomplete published release: " + name)
-        offsets[name] = offset
-    needed = sum(info[0] - offsets[name] for name, info in files.items())
-    require(shutil.disk_usage(directory).free >= needed + 2048 * MIB, "Insufficient server disk space")
-    print(json.dumps({"tag": tag, "offsets": offsets}), file=output, flush=True)
-    for name, (size, digest, _) in files.items():
-        remaining = size - offsets[name]
-        if not remaining:
-            continue
-        path = packages / name
-        with path.open("ab") as out:
-            while remaining:
-                block = stream.read(min(remaining, MIB))
-                require(block, "Transfer interrupted: " + name)
-                out.write(block)
-                remaining -= len(block)
-        if sha256(path) != digest:
-            path.unlink()
-            raise ValueError("Checksum failed: " + name)
-    sums = "".join("{}  {}\n".format(item[1], name) for name, item in files.items())
-    if packages != final:
-        (packages / "SHA256SUMS").write_text(sums)
-    else:
-        require(sorted((packages / "SHA256SUMS").read_text().splitlines()) == sorted(sums.splitlines()),
-                "Published checksums differ")
+    print(json.dumps({"tag": tag, "digests": digests(files)}), file=output, flush=True)
     site = Path(tempfile.mkdtemp(prefix="site-" + tag + "-", dir=str(directory)))
     try:
         unpack_site(stream, site / "comate")
+        mirror_packages(packages, files, packages == final)
         publish(root, tag, files, packages, site)
     except Exception:
         if (directory / "current").resolve() != site.resolve():
