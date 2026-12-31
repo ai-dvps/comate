@@ -6,7 +6,6 @@ import {
   X,
   Plus,
   Trash2,
-  Save,
   Sun,
   Moon,
   Monitor,
@@ -38,8 +37,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 /**
  * Embedded browser "allow insecure certificates" toggle. App-global (not
  * workspace-scoped), persisted server-side so it is readable at Chrome spawn.
- * Self-contained: loads on mount and persists on toggle (optimistic), so it
- * does not entangle with the localStorage-backed General-tab form/save flow.
  */
 function BrowserInsecureCertsToggle() {
   const { t } = useTranslation('settings')
@@ -285,12 +282,6 @@ export default function SettingsPanel({
   const storeError = useWorkspaceStore((s) => s.error)
   const isStoreLoading = useWorkspaceStore((s) => s.isLoading)
 
-  const { reopenLastWorkspace, setReopenLastWorkspace, useModifierToSubmit, setUseModifierToSubmit, archiveThresholdDays, setArchiveThresholdDays, autoCheckUpdates, setAutoCheckUpdates, notificationSoundsEnabled, setNotificationSoundsEnabled, notificationSoundsVolume, setNotificationSoundsVolume, lastUpdateCheckAt, setLastUpdateCheckAt, approvalMode, setApprovalMode } = useAppSettings()
-  const updateStatus = useUpdaterStore((s) => s.status)
-  const updateError = useUpdaterStore((s) => s.error)
-  const updateInfo = useUpdaterStore((s) => s.update)
-  const downloadProgress = useUpdaterStore((s) => s.downloadProgress)
-
   const [activeTab, setActiveTab] = useState<SettingsTab>('general')
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
@@ -303,32 +294,12 @@ export default function SettingsPanel({
   const [leaveProviders, setLeaveProviders] = useState<SettingsTab | 'close' | null>(null)
   const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null)
 
-  // App-level form state
-  const [appReopen, setAppReopen] = useState(reopenLastWorkspace)
-  const [appModifierSubmit, setAppModifierSubmit] = useState(useModifierToSubmit)
-  const [appApprovalMode, setAppApprovalMode] = useState(approvalMode)
-  const [appAutoCheckUpdates, setAppAutoCheckUpdates] = useState(autoCheckUpdates)
-  const [appNotificationSounds, setAppNotificationSounds] = useState(notificationSoundsEnabled)
-  const [appNotificationSoundsVolume, setAppNotificationSoundsVolume] = useState(notificationSoundsVolume)
-  const [archiveThresholdDaysInput, setArchiveThresholdDaysInput] = useState(String(archiveThresholdDays))
-
   const [workspaceDirty, setWorkspaceDirty] = useState(false)
 
   // Workspace form state (keyed by workspace id)
   const [workspaceState, setWorkspaceState] = useState<Record<string, WorkspaceFormState>>({})
 
-  // Snapshot for dirty tracking
-  const snapshotRef = useRef({
-    appReopen: reopenLastWorkspace,
-    appModifierSubmit: useModifierToSubmit,
-    appApprovalMode: approvalMode,
-    appAutoCheckUpdates: autoCheckUpdates,
-    appNotificationSounds: notificationSoundsEnabled,
-    appNotificationSoundsVolume: notificationSoundsVolume,
-    appArchiveThresholdDays: archiveThresholdDays,
-    workspaceState: {} as Record<string, WorkspaceFormState>,
-  })
-
+  const workspaceSnapshotRef = useRef<Record<string, WorkspaceFormState>>({})
   const hasInitialized = useRef(false)
 
   // Initialize once on mount
@@ -341,23 +312,7 @@ export default function SettingsPanel({
       initial[w.id] = buildWorkspaceFormState(w)
     })
     setWorkspaceState(initial)
-    snapshotRef.current = {
-      appReopen: reopenLastWorkspace,
-      appModifierSubmit: useModifierToSubmit,
-      appApprovalMode: approvalMode,
-      appAutoCheckUpdates: autoCheckUpdates,
-      appNotificationSounds: notificationSoundsEnabled,
-      appNotificationSoundsVolume: notificationSoundsVolume,
-      appArchiveThresholdDays: archiveThresholdDays,
-      workspaceState: JSON.parse(JSON.stringify(initial)),
-    }
-    setAppReopen(reopenLastWorkspace)
-    setAppModifierSubmit(useModifierToSubmit)
-    setAppApprovalMode(approvalMode)
-    setAppAutoCheckUpdates(autoCheckUpdates)
-    setAppNotificationSounds(notificationSoundsEnabled)
-    setAppNotificationSoundsVolume(notificationSoundsVolume)
-    setArchiveThresholdDaysInput(String(archiveThresholdDays))
+    workspaceSnapshotRef.current = JSON.parse(JSON.stringify(initial))
 
     if (workspaces.length > 0) {
       setSelectedWorkspaceId(initialWorkspaceId || activeWorkspaceId || workspaces[0].id)
@@ -365,7 +320,7 @@ export default function SettingsPanel({
     if (initialWorkspaceId) {
       setActiveTab('workspace')
     }
-  }, [workspaces, reopenLastWorkspace, useModifierToSubmit, approvalMode, autoCheckUpdates, notificationSoundsEnabled, notificationSoundsVolume, activeWorkspaceId, archiveThresholdDays, initialWorkspaceId])
+  }, [workspaces, activeWorkspaceId, initialWorkspaceId])
 
   // Re-seed the selection when the deep-link target changes after mount
   // (e.g. "Edit Workspace" triggered while settings is already open). The
@@ -380,10 +335,6 @@ export default function SettingsPanel({
     setSelectedWorkspaceId(target)
     setActiveTab('workspace')
   }, [initialWorkspaceId, workspaces])
-
-  useEffect(() => {
-    setArchiveThresholdDaysInput(String(archiveThresholdDays))
-  }, [archiveThresholdDays])
 
   // Guard: reset activeTab if it holds a removed value (hot-reload / stale state)
   useEffect(() => {
@@ -417,33 +368,13 @@ export default function SettingsPanel({
 
   const selectedWorkspace = workspaces.find((w) => w.id === selectedWorkspaceId)
 
-  const isAppDirty = useCallback(() => {
-    return (
-      appReopen !== snapshotRef.current.appReopen ||
-      appModifierSubmit !== snapshotRef.current.appModifierSubmit ||
-      appApprovalMode !== snapshotRef.current.appApprovalMode ||
-      appAutoCheckUpdates !== snapshotRef.current.appAutoCheckUpdates ||
-      appNotificationSounds !== snapshotRef.current.appNotificationSounds ||
-      appNotificationSoundsVolume !== snapshotRef.current.appNotificationSoundsVolume ||
-      archiveThresholdDays !== snapshotRef.current.appArchiveThresholdDays
-    )
-  }, [
-    appReopen,
-    appModifierSubmit,
-    appApprovalMode,
-    appAutoCheckUpdates,
-    appNotificationSounds,
-    appNotificationSoundsVolume,
-    archiveThresholdDays,
-  ])
-
   useEffect(() => {
     if (!selectedWorkspaceId) {
       setWorkspaceDirty(false)
       return
     }
     const current = workspaceState[selectedWorkspaceId]
-    const snapshot = snapshotRef.current.workspaceState[selectedWorkspaceId]
+    const snapshot = workspaceSnapshotRef.current[selectedWorkspaceId]
     if (!current || !snapshot) {
       setWorkspaceDirty(false)
       return
@@ -454,8 +385,8 @@ export default function SettingsPanel({
   const isDirty = useCallback(() => {
     if (activeTab === 'mcp' && mcpPageRef.current?.isDirty()) return true
     if (activeTab === 'bots' && botPageRef.current?.isDirty()) return true
-    return isAppDirty() || workspaceDirty
-  }, [activeTab, isAppDirty, workspaceDirty])
+    return workspaceDirty
+  }, [activeTab, workspaceDirty])
 
   const closeSettings = useCallback(() => {
     if (isDirty()) {
@@ -495,63 +426,6 @@ export default function SettingsPanel({
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [activeTab, handleClose, onCloseCancelled, showUnsavedDialog])
 
-  const saveAppSettings = useCallback(() => {
-    setReopenLastWorkspace(appReopen)
-    setUseModifierToSubmit(appModifierSubmit)
-    setApprovalMode(appApprovalMode)
-    setAutoCheckUpdates(appAutoCheckUpdates)
-    setNotificationSoundsEnabled(appNotificationSounds)
-    setNotificationSoundsVolume(appNotificationSoundsVolume)
-
-    const parsedArchiveThreshold = parseInt(archiveThresholdDaysInput, 10)
-    const nextArchiveThresholdDays =
-      !isNaN(parsedArchiveThreshold) && parsedArchiveThreshold > 0
-        ? parsedArchiveThreshold
-        : archiveThresholdDays
-    if (nextArchiveThresholdDays !== archiveThresholdDays) {
-      setArchiveThresholdDays(nextArchiveThresholdDays)
-    }
-
-    snapshotRef.current = {
-      ...snapshotRef.current,
-      appReopen,
-      appModifierSubmit,
-      appApprovalMode,
-      appAutoCheckUpdates,
-      appNotificationSounds,
-      appNotificationSoundsVolume,
-      appArchiveThresholdDays: nextArchiveThresholdDays,
-    }
-  }, [
-    appReopen,
-    appModifierSubmit,
-    appApprovalMode,
-    appAutoCheckUpdates,
-    appNotificationSounds,
-    appNotificationSoundsVolume,
-    archiveThresholdDaysInput,
-    archiveThresholdDays,
-    setReopenLastWorkspace,
-    setUseModifierToSubmit,
-    setApprovalMode,
-    setAutoCheckUpdates,
-    setNotificationSoundsEnabled,
-    setNotificationSoundsVolume,
-    setArchiveThresholdDays,
-  ])
-
-  const discardAppSettings = useCallback(() => {
-    const snapshot = snapshotRef.current
-    setAppReopen(snapshot.appReopen)
-    setAppModifierSubmit(snapshot.appModifierSubmit)
-    setAppApprovalMode(snapshot.appApprovalMode)
-    setAppAutoCheckUpdates(snapshot.appAutoCheckUpdates)
-    setAppNotificationSounds(snapshot.appNotificationSounds)
-    setAppNotificationSoundsVolume(snapshot.appNotificationSoundsVolume)
-    setArchiveThresholdDays(snapshot.appArchiveThresholdDays)
-    setArchiveThresholdDaysInput(String(snapshot.appArchiveThresholdDays))
-  }, [setArchiveThresholdDays, setArchiveThresholdDaysInput])
-
   const saveWorkspace = useCallback(async () => {
     if (!selectedWorkspaceId || !workspaceState[selectedWorkspaceId]) return
     const ws = workspaceState[selectedWorkspaceId]
@@ -569,20 +443,14 @@ export default function SettingsPanel({
       hooks: ws.hooks,
     })
 
-    snapshotRef.current = {
-      ...snapshotRef.current,
-      workspaceState: {
-        ...snapshotRef.current.workspaceState,
-        [selectedWorkspaceId]: JSON.parse(JSON.stringify(ws)),
-      },
-    }
+    workspaceSnapshotRef.current[selectedWorkspaceId] = JSON.parse(JSON.stringify(ws))
     setWorkspaceDirty(false)
   }, [selectedWorkspaceId, workspaceState, updateWorkspace])
 
   const discardWorkspace = useCallback(() => {
     if (!selectedWorkspaceId) return
     setWorkspaceState((prev) => {
-      const snapshot = snapshotRef.current.workspaceState[selectedWorkspaceId]
+      const snapshot = workspaceSnapshotRef.current[selectedWorkspaceId]
       if (snapshot) {
         return {
           ...prev,
@@ -599,19 +467,6 @@ export default function SettingsPanel({
       return prev
     })
   }, [selectedWorkspaceId, workspaces])
-
-  const handleSaveApp = async () => {
-    setIsSaving(true)
-    try {
-      saveAppSettings()
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
-  const handleDiscardApp = () => {
-    discardAppSettings()
-  }
 
   const handleSaveWorkspace = async () => {
     setIsSaving(true)
@@ -637,9 +492,6 @@ export default function SettingsPanel({
       if (activeTab === 'bots' && botPageRef.current?.isDirty()) {
         await botPageRef.current.save()
       }
-      if (isAppDirty()) {
-        saveAppSettings()
-      }
       if (workspaceDirty) {
         await saveWorkspace()
       }
@@ -662,7 +514,6 @@ export default function SettingsPanel({
     if (activeTab === 'bots') {
       botPageRef.current?.discard()
     }
-    discardAppSettings()
     discardWorkspace()
     setShowUnsavedDialog(false)
     setPendingClose(false)
@@ -752,41 +603,7 @@ export default function SettingsPanel({
 
           {/* Content */}
           <div key={activeTab} className="settings-content page-enter flex-1 overflow-y-auto min-h-0 bg-bg">
-            {activeTab === 'general' && (
-              <GeneralTab
-                reopenLastWorkspace={appReopen}
-                onReopenLastWorkspaceChange={setAppReopen}
-                useModifierToSubmit={appModifierSubmit}
-                onUseModifierToSubmitChange={setAppModifierSubmit}
-                approvalMode={appApprovalMode}
-                onApprovalModeChange={setAppApprovalMode}
-                autoCheckUpdates={appAutoCheckUpdates}
-                onAutoCheckUpdatesChange={setAppAutoCheckUpdates}
-                notificationSounds={appNotificationSounds}
-                onNotificationSoundsChange={setAppNotificationSounds}
-                notificationSoundsVolume={appNotificationSoundsVolume}
-                onNotificationSoundsVolumeChange={setAppNotificationSoundsVolume}
-                lastUpdateCheckAt={lastUpdateCheckAt}
-                updateStatus={updateStatus}
-                updateError={updateError}
-                updateInfo={updateInfo}
-                downloadProgress={downloadProgress}
-                onRecordUpdateCheck={() => setLastUpdateCheckAt(new Date().toISOString())}
-                archiveThresholdDays={archiveThresholdDaysInput}
-                onArchiveThresholdDaysChange={setArchiveThresholdDaysInput}
-                onArchiveThresholdDaysCommit={(val) => {
-                  const parsed = parseInt(val, 10)
-                  if (!isNaN(parsed) && parsed > 0) {
-                    setArchiveThresholdDays(parsed)
-                  }
-                }}
-                isDirty={isAppDirty()}
-                onSave={handleSaveApp}
-                onCancel={handleDiscardApp}
-                isSaving={isSaving}
-                error={storeError}
-              />
-            )}
+            {activeTab === 'general' && <GeneralTab />}
 
             {activeTab === 'appearance' && <AppearanceTab />}
 
@@ -900,62 +717,24 @@ export default function SettingsPanel({
 
 // --- App-level tabs ---
 
-export function GeneralTab({
-  reopenLastWorkspace,
-  onReopenLastWorkspaceChange,
-  useModifierToSubmit,
-  onUseModifierToSubmitChange,
-  approvalMode,
-  onApprovalModeChange,
-  autoCheckUpdates,
-  onAutoCheckUpdatesChange,
-  notificationSounds,
-  onNotificationSoundsChange,
-  notificationSoundsVolume,
-  onNotificationSoundsVolumeChange,
-  lastUpdateCheckAt,
-  updateStatus,
-  updateError,
-  updateInfo,
-  downloadProgress,
-  onRecordUpdateCheck,
-  archiveThresholdDays,
-  onArchiveThresholdDaysChange,
-  onArchiveThresholdDaysCommit,
-  isDirty,
-  onSave,
-  onCancel,
-  isSaving,
-  error,
-}: {
-  reopenLastWorkspace: boolean
-  onReopenLastWorkspaceChange: (v: boolean) => void
-  useModifierToSubmit: boolean
-  onUseModifierToSubmitChange: (v: boolean) => void
-  approvalMode: ApprovalMode
-  onApprovalModeChange: (v: ApprovalMode) => void
-  autoCheckUpdates: boolean
-  onAutoCheckUpdatesChange: (v: boolean) => void
-  notificationSounds: boolean
-  onNotificationSoundsChange: (v: boolean) => void
-  notificationSoundsVolume: number
-  onNotificationSoundsVolumeChange: (v: number) => void
-  lastUpdateCheckAt: string | null
-  updateStatus: import('../stores/updater-store').UpdaterStatus
-  updateError: string | null
-  updateInfo: import('../stores/updater-store').UpdateInfo | null
-  downloadProgress: number
-  onRecordUpdateCheck: () => void
-  archiveThresholdDays: string
-  onArchiveThresholdDaysChange: (v: string) => void
-  onArchiveThresholdDaysCommit: (v: string) => void
-  isDirty: boolean
-  onSave: () => void | Promise<void>
-  onCancel: () => void
-  isSaving: boolean
-  error: string | null
-}) {
+export function GeneralTab() {
   const { t } = useTranslation('settings')
+  const {
+    reopenLastWorkspace, setReopenLastWorkspace,
+    useModifierToSubmit, setUseModifierToSubmit,
+    approvalMode, setApprovalMode,
+    archiveThresholdDays, setArchiveThresholdDays,
+    notificationSoundsEnabled, setNotificationSoundsEnabled,
+    notificationSoundsVolume, setNotificationSoundsVolume,
+    autoCheckUpdates, setAutoCheckUpdates,
+    lastUpdateCheckAt, setLastUpdateCheckAt,
+  } = useAppSettings()
+  const updateStatus = useUpdaterStore((s) => s.status)
+  const updateError = useUpdaterStore((s) => s.error)
+  const updateInfo = useUpdaterStore((s) => s.update)
+  const downloadProgress = useUpdaterStore((s) => s.downloadProgress)
+
+  const [archiveDaysDraft, setArchiveDaysDraft] = useState<string | null>(null)
   const [appVersion, setAppVersion] = useState<string | null>(null)
   const [checkingNow, setCheckingNow] = useState(false)
 
@@ -968,7 +747,7 @@ export function GeneralTab({
     setCheckingNow(true)
     try {
       const checked = await checkForUpdates()
-      if (checked) onRecordUpdateCheck()
+      if (checked) setLastUpdateCheckAt(new Date().toISOString())
     } finally {
       setCheckingNow(false)
     }
@@ -998,8 +777,8 @@ export function GeneralTab({
   }, [updateStatus, updateError, lastUpdateCheckAt, t])
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="general-options flex-1 overflow-y-auto">
+    <div>
+      <div className="general-options">
         <h3>{t('common:shell.startup')}</h3>
         <div className="general-group">
           <div className="flex items-center justify-between py-3 border-t border-border/50">
@@ -1014,7 +793,7 @@ export function GeneralTab({
             <button
               role="switch" aria-checked={reopenLastWorkspace}
               aria-label={t('general.reopenLastWorkspace')} title={t('general.reopenLastWorkspace')}
-              onClick={() => onReopenLastWorkspaceChange(!reopenLastWorkspace)}
+              onClick={() => setReopenLastWorkspace(!reopenLastWorkspace)}
               className={`relative w-9 h-5 rounded-full transition-colors ${
                 reopenLastWorkspace ? 'bg-accent' : 'bg-border'
               }`}
@@ -1041,7 +820,7 @@ export function GeneralTab({
             </div>
             <Select
               value={approvalMode}
-              onValueChange={(value) => onApprovalModeChange(value as ApprovalMode)}
+              onValueChange={(value) => setApprovalMode(value as ApprovalMode)}
             >
               <SelectTrigger
                 id="default-approval-mode"
@@ -1070,7 +849,7 @@ export function GeneralTab({
             <button
               role="switch" aria-checked={useModifierToSubmit}
               aria-label={t('general.useModifierToSubmit')} title={t('general.useModifierToSubmit')}
-              onClick={() => onUseModifierToSubmitChange(!useModifierToSubmit)}
+              onClick={() => setUseModifierToSubmit(!useModifierToSubmit)}
               className={`relative w-9 h-5 rounded-full transition-colors ${
                 useModifierToSubmit ? 'bg-accent' : 'bg-border'
               }`}
@@ -1090,13 +869,17 @@ export function GeneralTab({
               id="archive-days"
               type="number"
               min={1}
-              value={archiveThresholdDays}
-              onChange={(e) => onArchiveThresholdDaysChange(e.target.value)}
-              onBlur={() => onArchiveThresholdDaysCommit(archiveThresholdDays)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  onArchiveThresholdDaysCommit(archiveThresholdDays)
+              value={archiveDaysDraft ?? String(archiveThresholdDays)}
+              onChange={(e) => setArchiveDaysDraft(e.currentTarget.value)}
+              onBlur={(e) => {
+                const days = e.currentTarget.valueAsNumber
+                if (Number.isSafeInteger(days) && days > 0 && days !== archiveThresholdDays) {
+                  setArchiveThresholdDays(days)
                 }
+                setArchiveDaysDraft(null)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
               }}
               className="w-full px-3 py-2 text-sm bg-surface border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
             />
@@ -1117,22 +900,22 @@ export function GeneralTab({
               </p>
             </div>
             <button
-              role="switch" aria-checked={notificationSounds}
+              role="switch" aria-checked={notificationSoundsEnabled}
               aria-label={t('general.notificationSounds')} title={t('general.notificationSounds')}
-              onClick={() => onNotificationSoundsChange(!notificationSounds)}
+              onClick={() => setNotificationSoundsEnabled(!notificationSoundsEnabled)}
               className={`relative w-9 h-5 rounded-full transition-colors ${
-                notificationSounds ? 'bg-accent' : 'bg-border'
+                notificationSoundsEnabled ? 'bg-accent' : 'bg-border'
               }`}
             >
               <span
                 className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                  notificationSounds ? 'translate-x-4' : 'translate-x-0'
+                  notificationSoundsEnabled ? 'translate-x-4' : 'translate-x-0'
                 }`}
               />
             </button>
           </div>
 
-          <div className={`py-3 border-t border-border/50 ${!notificationSounds ? 'opacity-50 pointer-events-none' : ''}`}>
+          <div className={`py-3 border-t border-border/50 ${!notificationSoundsEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs font-medium text-text-secondary" htmlFor="notification-sounds-volume">
                 {t('general.notificationSoundsVolume')}
@@ -1146,8 +929,8 @@ export function GeneralTab({
               max={100}
               step={1}
               value={notificationSoundsVolume}
-              disabled={!notificationSounds}
-              onChange={(e) => onNotificationSoundsVolumeChange(parseInt(e.target.value, 10))}
+              disabled={!notificationSoundsEnabled}
+              onChange={(e) => setNotificationSoundsVolume(e.currentTarget.valueAsNumber)}
               className="w-full h-1.5 bg-border rounded-lg appearance-none cursor-pointer accent-accent disabled:cursor-not-allowed"
             />
             <p className="text-[10px] text-text-tertiary mt-1">
@@ -1270,7 +1053,9 @@ export function GeneralTab({
                 </p>
               </div>
               <button
-                onClick={() => onAutoCheckUpdatesChange(!autoCheckUpdates)}
+                role="switch" aria-checked={autoCheckUpdates}
+                aria-label={t('general.updaterAutoCheck')} title={t('general.updaterAutoCheck')}
+                onClick={() => setAutoCheckUpdates(!autoCheckUpdates)}
                 className={`relative w-9 h-5 rounded-full transition-colors ${
                   autoCheckUpdates ? 'bg-accent' : 'bg-border'
                 }`}
@@ -1283,40 +1068,6 @@ export function GeneralTab({
               </button>
             </div>
           </div>
-        </div>
-      </div>
-
-      <div className="flex-shrink-0 flex items-center justify-between px-6 py-4 border-t border-border/50">
-        <span className="text-[11px] text-text-tertiary">
-          {error ? <span className="text-destructive">{error}</span> : isDirty ? t('unsavedDialog.message') : null}
-        </span>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={isSaving || !isDirty}
-            className="px-4 py-2 text-xs font-medium text-text-secondary hover:text-text-primary bg-surface-hover hover:bg-surface-active disabled:opacity-50 rounded-lg transition-colors"
-          >
-            {t('actions.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={() => void onSave()}
-            disabled={isSaving || !isDirty}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-accent hover:bg-accent-hover disabled:opacity-50 text-accent-foreground rounded-lg transition-colors"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                {t('unsavedDialog.saving')}
-              </>
-            ) : (
-              <>
-                <Save className="w-3.5 h-3.5" />
-                {t('actions.save')}
-              </>
-            )}
-          </button>
         </div>
       </div>
     </div>

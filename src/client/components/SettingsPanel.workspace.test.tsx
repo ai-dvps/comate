@@ -187,6 +187,21 @@ describe('SettingsPanel workspace tab local footer', () => {
     vi.restoreAllMocks();
   });
 
+  it('closes General without a save prompt after changing preferences', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    renderWithI18n(<SettingsPanel onClose={onClose} />);
+    await user.click(screen.getByRole('switch', { name: /Reopen last workspace/i }));
+    expect(appSettings.setReopenLastWorkspace).toHaveBeenCalledWith(true);
+    const days = screen.getByRole('spinbutton', { name: /Archive Threshold/i });
+    await user.clear(days);
+    await user.type(days, '28');
+    await user.keyboard('{Escape}');
+    expect(appSettings.setArchiveThresholdDays).toHaveBeenCalledWith(28);
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('protects provider drafts when changing tabs or closing settings', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
