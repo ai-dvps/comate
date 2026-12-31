@@ -78,7 +78,8 @@ test('local full text search, empty recovery and copyable examples', async ({ pa
   await page.getByRole('button', { name: '复制 cardkit:card:write' }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('cardkit:card:write');
   await page.locator('.book-toc a').nth(4).click();
-  await page.locator('[data-language-picker]:visible').selectOption({label:'English'});
+  await page.locator('[data-language-picker]:visible').click();
+  await page.getByRole('link', { name: 'English', exact: true }).click();
   await expect(page).toHaveURL(/en\/usage\/bot-feishu\/#enable-card-callbacks$/);
   await expect(page.locator(':target')).toHaveText('Enable card callbacks');
 });
@@ -94,7 +95,8 @@ test('mobile contents, localized headings and schedule', async ({page}) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.setViewportSize({width: 1300, height: 810});
   await page.locator('.book-toc a').nth(1).click();
-  await page.locator('[data-language-picker]:visible').selectOption({label:'English'});
+  await page.locator('[data-language-picker]:visible').click();
+  await page.getByRole('link', { name: 'English', exact: true }).click();
   await expect(page).toHaveURL(/en\/usage\/schedule\/#choose-a-run-mode$/);
   await expect(page.locator(':target')).toHaveText('Choose a run mode');
 });

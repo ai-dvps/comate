@@ -1,47 +1,114 @@
 ---
 import { getRelativeLocaleUrl } from 'astro:i18n';
-import { stripLocalePrefix, type Lang } from '../i18n/utils.js';
+import { stripLocalePrefix, useTranslations, type Lang } from '../i18n/utils.js';
+import Icon from './Icon.astro';
 
 const locale = (Astro.currentLocale ?? 'zh') as Lang;
 const currentPath = Astro.url.pathname;
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
 const pathWithoutBase = currentPath.startsWith(basePath) ? currentPath.slice(basePath.length) : currentPath;
 const strippedPath = stripLocalePrefix(pathWithoutBase) || '/';
-const accessibleLabel = locale === 'zh' ? '切换语言' : 'Switch language';
+const t = useTranslations(locale);
+const languages: Record<Lang, string> = { zh: '中文', en: 'English' };
 
-const locales: { code: Lang; label: string }[] = [
-  { code: 'zh', label: '中文' },
-  { code: 'en', label: 'English' },
-];
+function languageUrl(code: string) {
+  // The default 404 page is emitted at the site root, outside /zh/.
+  if (code === 'zh' && strippedPath === '/404/') return `${basePath}/404.html`;
+  return getRelativeLocaleUrl(code, strippedPath);
+}
 ---
 
-<div class="relative">
-  <select
+<details class="language relative" data-language-menu>
+  <summary
     data-language-picker
-    aria-label={accessibleLabel}
-    class="min-h-11 cursor-pointer rounded-md bg-transparent px-1 py-2 text-sm text-text-primary hover:border-border-hover focus-visible:ring-2 focus-visible:ring-accent"
+    aria-label={`${t('languagePicker.label')} · ${languages[locale]}`}
+    class="flex min-h-11 list-none items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-hover"
   >
-    {
-      locales.map((loc) => {
-        const href = getRelativeLocaleUrl(loc.code, strippedPath);
-        return (
-          <option value={href} selected={loc.code === locale}>
-            {loc.label}
-          </option>
-        );
-      })
-    }
-  </select>
-</div>
+    <span class="hidden lg:inline-flex"><Icon name="world" size={17} /></span>
+    {languages[locale]}
+    <span class="chevron inline-flex text-text-secondary"><Icon name="chevron-down" size={15} /></span>
+  </summary>
+  <div class="choices absolute right-0 top-full mt-1 w-40 rounded-xl border border-border bg-surface p-1.5">
+    {Object.entries(languages).map(([code, label]) => (
+      <a
+        href={languageUrl(code)}
+        lang={code}
+        hreflang={code}
+        aria-current={code === locale ? 'true' : undefined}
+        class:list={[
+          'flex min-h-11 items-center justify-between rounded-lg px-3 text-sm no-underline focus-visible:outline-offset-0',
+          code === locale
+            ? 'bg-surface-active font-semibold text-accent'
+            : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary',
+        ]}
+      >
+        {label}
+        {code === locale && <Icon name="check" size={17} />}
+      </a>
+    ))}
+  </div>
+</details>
+
+<style>
+  summary::-webkit-details-marker { display: none; }
+  .language[open] summary { background: var(--color-surface-hover); }
+  .chevron { transition: transform 160ms ease-out; }
+  .language[open] .chevron { transform: rotate(180deg); }
+  .choices {
+    box-shadow: 0 12px 28px rgb(14 34 29 / 12%), 0 2px 5px rgb(14 34 29 / 6%);
+    transform-origin: top right;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .language[open] .choices { animation: reveal 150ms var(--ease-out-expo); }
+  }
+  @keyframes reveal {
+    from { opacity: 0; transform: translateY(-4px) scale(.98); }
+  }
+</style>
 
 <script>
-  for (const select of document.querySelectorAll<HTMLSelectElement>('[data-language-picker]')) {
-    select.addEventListener('change', () => {
-      const link = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-translation]'))
-        .find(item => item.hash === location.hash);
-      const target = new URL(select.value, location.href);
-      target.hash = link?.dataset.translation ?? location.hash;
-      location.assign(target);
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>('[data-language-menu]')) {
+    const trigger = menu.querySelector('summary')!;
+    const links = Array.from(menu.querySelectorAll('a'));
+    const close = () => { menu.open = false; };
+
+    // Handbook headings can have different slugs in the two languages.
+    function syncSection() {
+      const heading = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-translation]'))
+        .find(link => link.hash === location.hash);
+      for (const link of links) {
+        link.hash = link.hasAttribute('aria-current') ? location.hash : heading?.dataset.translation ?? location.hash;
+      }
+    }
+    syncSection();
+    window.addEventListener('hashchange', syncSection);
+    window.addEventListener('pagehide', close);
+    window.matchMedia('(min-width: 768px)').addEventListener('change', close);
+
+    function dismissOutside(event: Event) {
+      if (menu.open && event.target instanceof Node && !menu.contains(event.target)) close();
+    }
+    document.addEventListener('click', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
+    menu.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && menu.open) {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+        trigger.focus();
+        return;
+      }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      menu.open = true;
+      const index = links.findIndex(link => link === document.activeElement);
+      const next = event.key === 'ArrowDown' ? index + 1 : index <= 0 ? links.length - 1 : index - 1;
+      links[next % links.length].focus();
+    });
+    menu.querySelector('[aria-current]')?.addEventListener('click', event => {
+      event.preventDefault();
+      close();
+      trigger.focus();
     });
   }
 </script>
