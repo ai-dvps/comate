@@ -61,14 +61,9 @@ vi.mock('../stores/chat-store', () => ({
   useChatStore: chatStoreMock.useChatStore,
 }))
 
-const appSettingsMock = vi.hoisted(() => ({
-  displayMode: 'result' as 'result' | 'linear',
-}))
-
 vi.mock('../hooks/use-app-settings', () => ({
   useAppSettings: () => ({
     chatFontSize: 14,
-    displayMode: appSettingsMock.displayMode,
   }),
 }))
 
@@ -139,14 +134,13 @@ function makeHeavyMessages(count: number): ChatMessage[] {
   return messages
 }
 
-describe('ConversationList result mode streaming scroll', () => {
+describe('ConversationList streaming scroll', () => {
   beforeEach(() => {
     cleanup()
     chatStoreMock.getState().messages = {}
     chatStoreMock.getState().totalMessageCount = {}
     chatStoreMock.getState().isCompacting = {}
     chatStoreMock.getState().autoApprovedTools = {}
-    appSettingsMock.displayMode = 'result'
   })
 
   it('continues following the answer after the timeline automatically collapses', async () => {
@@ -330,10 +324,10 @@ describe('ConversationList result mode streaming scroll', () => {
     }, { timeout: 2000 })
   })
 
-  it('keeps the panel scrolled to bottom when a new assistant message merges in result mode', async () => {
+  it('keeps the panel scrolled to bottom when a new assistant message merges', async () => {
     const sessionId = 'session-2'
     const workspaceId = 'ws-1'
-    // End with two consecutive assistant messages so result mode merges them.
+    // End with two consecutive assistant messages so the timeline merges them.
     const baseMessages = makeMessages(58)
     baseMessages.push({
       id: 'assistant-prev',
@@ -374,7 +368,7 @@ describe('ConversationList result mode streaming scroll', () => {
     // Allow any async scroll settling to complete.
     await new Promise((resolve) => setTimeout(resolve, 100))
 
-    // Add another consecutive assistant message; in result mode it merges with the previous one.
+    // Add another consecutive assistant message. It merges with the previous one.
     const mergedMessages: ChatMessage[] = [
       ...baseMessages,
       {

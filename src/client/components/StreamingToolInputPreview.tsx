@@ -13,7 +13,7 @@ const FOLLOW_THRESHOLD_PX = 32
 
 /**
  * Renders the raw streaming tool-input JSON. Height capping and scrolling are
- * owned by the surrounding tool card body (the `max-h-[40vh]` container marked
+ * owned by the surrounding timeline step (the `max-h-[40vh]` container marked
  * with `data-tool-content`); this component only follows the stream by pinning
  * that container to the bottom while the user hasn't scrolled away.
  */
@@ -24,7 +24,7 @@ export default function StreamingToolInputPreview({
   const containerRef = useRef<Element | null>(null)
   const followRef = useRef(true)
 
-  // The scroll container (the tool card body marked `data-tool-content`) is
+  // The scroll container (the timeline step marked `data-tool-content`) is
   // stable for this component's lifetime — Radix unmounts the whole subtree on
   // collapse — so resolve it once and cache instead of walking per chunk.
   const resolveContainer = () => {

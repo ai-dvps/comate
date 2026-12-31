@@ -23,8 +23,8 @@ const result = (id: string): MessagePart => ({
 })
 
 describe('createConversationProjector', () => {
-  it('keeps unchanged Linear rows stable and reports a prepended prefix', () => {
-    const projector = createConversationProjector('linear')
+  it('keeps unchanged rows stable and reports a prepended prefix', () => {
+    const projector = createConversationProjector()
     const prompt = message('u2', 'user', [text('new')])
     const answer = message('a2', 'assistant', [text('answer')])
     const before = projector.project([prompt, answer])
@@ -42,12 +42,12 @@ describe('createConversationProjector', () => {
     expect(after.sourceMessageToRowKey.get('u2')).toBe('u2')
   })
 
-  it('keeps Result Focus turn and region identities across tail growth', () => {
-    const projector = createConversationProjector('result')
+  it('keeps turn and region identities across tail growth', () => {
+    const projector = createConversationProjector()
     const prompt = message('u1', 'user', [text('run')])
     const first = message('a1', 'assistant', [tool('tool-1')])
     const before = projector.project([prompt, first])
-    const process = before.rows[1].kind === 'result' ? before.rows[1].turn.regions[0] : null
+    const process = before.rows[1].regions[0]
 
     const after = projector.project([
       prompt,
@@ -58,17 +58,14 @@ describe('createConversationProjector', () => {
 
     expect(after.rows[0]).toBe(before.rows[0])
     expect(after.rows[1].key).toBe('a1')
-    expect(after.rows[1].kind).toBe('result')
-    if (after.rows[1].kind === 'result') {
-      expect(after.rows[1].turn.regions[0]).toBe(process)
-      expect(after.rows[1].sourceMessageIds).toEqual(['a1', 'a2'])
-    }
+    expect(after.rows[1].regions[0]).toBe(process)
+    expect(after.sourceMessageToRowKey.get('a1')).toBe('a1')
     expect(after.sourceMessageToRowKey.get('a2')).toBe('a1')
     expect(after.tailRevision).toBeGreaterThan(before.tailRevision)
   })
 
   it('does not advance tailRevision for unrelated projection calls', () => {
-    const projector = createConversationProjector('linear')
+    const projector = createConversationProjector()
     const messages = [message('u1', 'user', [text('same')])]
     const before = projector.project(messages)
     const after = projector.project(messages)

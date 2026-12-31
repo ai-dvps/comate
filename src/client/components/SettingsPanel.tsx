@@ -1385,18 +1385,13 @@ function FontSizeInput({
 
 function AppearanceTab() {
   const { theme, isFollowingSystem, setTheme, resetToSystem } = useTheme()
-  const { reduceMotion, setReduceMotion, language, setLanguage, chatFontSize, setChatFontSize, uiFontSize, setUiFontSize, displayMode, setDisplayMode } = useAppSettings()
+  const { reduceMotion, setReduceMotion, language, setLanguage, chatFontSize, setChatFontSize, uiFontSize, setUiFontSize } = useAppSettings()
   const { t } = useTranslation('settings')
 
   const handleLanguageChange = (lang: string) => {
     setLanguage(lang)
     i18n.changeLanguage(lang)
   }
-
-  const displayModePresets: { value: 'result' | 'linear'; label: string }[] = [
-    { value: 'result', label: t('appearance.displayModeResult') },
-    { value: 'linear', label: t('appearance.displayModeLinear') },
-  ]
 
   return (
     <div className="p-6 max-w-xl">
@@ -1450,27 +1445,6 @@ function AppearanceTab() {
             <i aria-hidden="true" />
           </button>
         </section>
-        <div className="appearance-rows">
-          <div>
-          <label>{t('appearance.displayMode')}</label>
-          <div className="flex items-center gap-2">
-            {displayModePresets.map((preset) => (
-              <button
-                key={preset.value}
-                aria-pressed={displayMode === preset.value}
-                onClick={() => setDisplayMode(preset.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                  displayMode === preset.value
-                    ? 'bg-accent text-accent-foreground border-accent'
-                    : 'bg-surface text-text-secondary border-border hover:text-text-primary hover:bg-surface-hover'
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-          </div>
-        </div>
       </div>
     </div>
   )

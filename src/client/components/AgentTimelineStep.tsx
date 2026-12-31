@@ -28,7 +28,6 @@ export function AgentRow({
   const background = status === 'async_launched' || status === 'running_in_background'
   const name = item.description || t('timeline.agent')
   const label = waiting ? t('timeline.waiting') : failed ? t('subagentStatus.error')
-    : standalone && status === 'async_launched' ? t('subagentStatus.asyncLaunched')
     : done ? t('subagentStatus.completed') : background ? t(live ? 'subagentStatus.runningInBackground' : 'timeline.agentLaunched')
     : live ? t('timeline.running') : t('timeline.agentUnknown')
   const activity = live && !waiting && agent ? agentActivity(agent, t) : undefined

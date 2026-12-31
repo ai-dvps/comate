@@ -332,10 +332,7 @@
     "resetToSystem": "Reset to system",
     "language": "Language",
     "chatFontSize": "Chat Font Size",
-    "uiFontSize": "UI Font Size",
-    "displayMode": "Chat Display",
-    "displayModeResult": "Result-focused",
-    "displayModeLinear": "Linear"
+    "uiFontSize": "UI Font Size"
   },
   "workspaceSections": {
     "general": "Basic Info",

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import i18n from '../i18n'
 import { clampFontSize, MAX_FONT_SIZE, MIN_FONT_SIZE } from '../lib/font-size'
 
-export type DisplayMode = 'result' | 'linear'
 export type ApprovalMode = 'auto' | 'readonly' | 'manual'
 
 interface AppSettings {
@@ -18,7 +17,6 @@ interface AppSettings {
   notificationSoundsVolume: number
   lastUpdateCheckAt: string | null
   reduceMotion: boolean
-  displayMode: DisplayMode
   outputStyle: string | null
   approvalMode: ApprovalMode
 }
@@ -56,8 +54,6 @@ const defaultSettings: AppSettings = {
   notificationSoundsEnabled: true,
   notificationSoundsVolume: 100,
   lastUpdateCheckAt: null,
-  // Result-focused mode is the primary experience for new sessions.
-  displayMode: 'result',
   outputStyle: null,
   approvalMode: 'auto',
 }
@@ -94,7 +90,6 @@ function fromStored(parsed: StoredAppSettings | null | undefined): AppSettings {
     lastUpdateCheckAt:
       typeof parsed.lastUpdateCheckAt === 'string' && parsed.lastUpdateCheckAt ? parsed.lastUpdateCheckAt : null,
     reduceMotion: parsed.reduceMotion === true,
-    displayMode: parsed.displayMode === 'linear' ? 'linear' : 'result',
     outputStyle: typeof parsed.outputStyle === 'string' && parsed.outputStyle.trim() ? parsed.outputStyle : null,
     approvalMode:
       parsed.approvalMode === 'readonly' || parsed.approvalMode === 'manual'
@@ -125,11 +120,7 @@ function saveSettings(settings: AppSettings) {
 /*  Shared reactive store                                              */
 /* ------------------------------------------------------------------ */
 //
-// Previously each component calling `useAppSettings()` held its own useState
-// copy, so a change written by one (e.g. the display-mode toggle) was invisible
-// to others until a full reload. The settings now live in a module-level
-// singleton with a subscribe/notify pair consumed via useSyncExternalStore, so
-// every caller observes the same state and re-renders on change (R4).
+// All callers subscribe to the same settings snapshot so changes apply immediately.
 let currentSettings: AppSettings = getInitialSettings()
 const listeners = new Set<() => void>()
 
@@ -233,10 +224,6 @@ export function useAppSettings() {
     commitSettings({ ...currentSettings, reduceMotion })
   }, [])
 
-  const setDisplayMode = useCallback((displayMode: DisplayMode) => {
-    commitSettings({ ...currentSettings, displayMode })
-  }, [])
-
   const setOutputStyle = useCallback((outputStyle: string | null) => {
     commitSettings({ ...currentSettings, outputStyle })
   }, [])
@@ -259,7 +246,6 @@ export function useAppSettings() {
     lastUpdateCheckAt: settings.lastUpdateCheckAt,
     reduceMotion: settings.reduceMotion,
     setReduceMotion,
-    displayMode: settings.displayMode,
     outputStyle: settings.outputStyle,
     approvalMode: settings.approvalMode,
     setDefaultModel,
@@ -273,7 +259,6 @@ export function useAppSettings() {
     setNotificationSoundsEnabled,
     setNotificationSoundsVolume,
     setLastUpdateCheckAt,
-    setDisplayMode,
     setOutputStyle,
     setApprovalMode,
   }

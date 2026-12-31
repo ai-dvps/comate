@@ -55,7 +55,7 @@ describe('ChatMessageRenderer browser layout', () => {
       <I18nextProvider i18n={i18n}>
         <div style={{ width: 300 }} data-testid="narrow">
           <ChatMessageRenderer
-            displayMode="result" sessionId="session-1"
+            sessionId="session-1"
             message={agents} resultMap={new Map()} executing
           />
         </div>
@@ -80,7 +80,7 @@ describe('ChatMessageRenderer browser layout', () => {
     const command = 'npm run test:browser -- ' + 'LongSuite'.repeat(30)
     const part = { ...message.parts[0], input: { command } }
     const props = {
-      displayMode: 'result' as const, sessionId: 'session-1',
+      sessionId: 'session-1',
       message: { ...message, parts: [part] }, resultMap: new Map(),
     }
     const ui = (executing: boolean) => (
@@ -121,92 +121,22 @@ describe('ChatMessageRenderer browser layout', () => {
     expect(getComputedStyle(rail).overflowX).toBe('auto')
   })
 
-  it('fills the available width at every message layer when fullWidth is enabled', () => {
+  it.each([
+    { message, step: /^Run npm test/ },
+    { message: thinkingMessage, step: /Thinking summary Considering the next step/ },
+  ])('animates inline expansion and collapse for $message.id', ({ message, step }) => {
     render(
       <I18nextProvider i18n={i18n}>
-        <div data-testid="drawer-body" style={{ width: 600 }}>
-          <ChatMessageRenderer
-            message={message}
-            resultMap={new Map()}
-            sessionId="session-1"
-            fullWidth
-          />
-        </div>
+        <ChatMessageRenderer message={message} resultMap={new Map()} sessionId="session-1" />
       </I18nextProvider>,
     )
-
-    const drawerBody = screen.getByTestId('drawer-body')
-    const rendererRoot = drawerBody.firstElementChild as HTMLElement
-    const messageRoot = rendererRoot.firstElementChild as HTMLElement
-    const messageContent = messageRoot.firstElementChild as HTMLElement
-    const availableWidth = drawerBody.getBoundingClientRect().width
-
-    expect(rendererRoot.getBoundingClientRect().width).toBeCloseTo(availableWidth, 0)
-    expect(messageRoot.getBoundingClientRect().width).toBeCloseTo(availableWidth, 0)
-    expect(messageContent.getBoundingClientRect().width).toBeCloseTo(availableWidth, 0)
-  })
-
-  it('animates process-region tool details when expanding and collapsing', () => {
-    render(
-      <I18nextProvider i18n={i18n}>
-        <ChatMessageRenderer
-          message={message}
-          resultMap={new Map()}
-          sessionId="session-1"
-          animateCollapsibleItems
-          lightweightToolHeaders
-        />
-      </I18nextProvider>,
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: /expand tool details/i }))
+    fireEvent.click(screen.getByTestId('process-region-ghost'))
+    const trigger = screen.getByRole('button', { name: step })
+    fireEvent.click(trigger)
     const content = document.querySelector<HTMLElement>('[data-tool-content]')
     expect(content).not.toBeNull()
     expect(getComputedStyle(content!).animationName).toBe('process-item-expand')
-
-    fireEvent.click(screen.getByRole('button', { name: /collapse tool details/i }))
-    expect(content).toHaveAttribute('data-state', 'closed')
-    expect(getComputedStyle(content!).animationName).toBe('process-item-collapse')
-  })
-
-  it('keeps the card-like tool style outside the process region', () => {
-    render(
-      <I18nextProvider i18n={i18n}>
-        <ChatMessageRenderer
-          message={message}
-          resultMap={new Map()}
-          sessionId="session-1"
-        />
-      </I18nextProvider>,
-    )
-
-    const toggle = screen.getByRole('button', { name: /expand tool details/i })
-    const header = toggle.parentElement
-    const tool = header?.parentElement
-    expect(tool).toHaveClass('bg-surface-hover/30')
-    expect(tool).not.toHaveClass('bg-transparent')
-    expect(header).toHaveClass('p-2')
-    expect(header).not.toHaveClass('p-0')
-  })
-
-  it('animates process-region thinking details when expanding and collapsing', () => {
-    render(
-      <I18nextProvider i18n={i18n}>
-        <ChatMessageRenderer
-          message={thinkingMessage}
-          resultMap={new Map()}
-          sessionId="session-1"
-          animateCollapsibleItems
-        />
-      </I18nextProvider>,
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: /expand thoughts/i }))
-    const content = document.querySelector<HTMLElement>('.animate-process-item')
-    expect(content).not.toBeNull()
-    expect(getComputedStyle(content!).animationName).toBe('process-item-expand')
-
-    fireEvent.click(screen.getByRole('button', { name: /collapse thoughts/i }))
+    fireEvent.click(trigger)
     expect(content).toHaveAttribute('data-state', 'closed')
     expect(getComputedStyle(content!).animationName).toBe('process-item-collapse')
   })

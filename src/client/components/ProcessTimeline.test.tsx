@@ -11,7 +11,7 @@ vi.mock('streamdown', () => ({
   Streamdown: ({ children }: { children: string }) => <div>{children}</div>,
 }))
 vi.mock('../hooks/use-app-settings', () => ({
-  useAppSettings: () => ({ chatFontSize: 14, displayMode: 'result' }),
+  useAppSettings: () => ({ chatFontSize: 14 }),
 }))
 const state = {
   messages: { session: [] as ChatMessage[] },

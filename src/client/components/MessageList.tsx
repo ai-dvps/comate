@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useAppSettings } from '../hooks/use-app-settings'
 import type { MessageSearchMatch } from '../hooks/useMessageSearch'
 import { detectCliMeta, isWrapperShape, pairCliMeta, type ViewItem } from '../lib/cli-meta'
-import { createConversationProjector, type ConversationRow as ProjectedRow } from '../lib/conversation-view'
+import { createConversationProjector } from '../lib/conversation-view'
 import { useChatStore } from '../stores/chat-store'
 import { adaptChatMessage, buildResultMap } from './chat-message-adapter'
 import ConversationList from './ConversationList'
@@ -17,7 +17,6 @@ const warnedShapes = new Set<string>()
 interface MessageListProps {
   sessionId: string
   workspaceId: string
-  onOpenWorkflow?: (runId: string) => void
   isVisible?: boolean
   searchMatches?: MessageSearchMatch[]
   currentMatch?: MessageSearchMatch | null
@@ -27,10 +26,6 @@ function viewItemKey(item: ViewItem): string {
   if (item.kind === 'message') return item.message.id.split('|')[0]
   if (item.kind === 'meta') return item.messageId
   return item.messageIds.join('-')
-}
-
-function messageForRow(row: ProjectedRow) {
-  return row.kind === 'linear' ? row.message : row.turn.message
 }
 
 function sameResultMap(
@@ -47,12 +42,11 @@ function sameResultMap(
 export default function MessageList({
   sessionId,
   workspaceId,
-  onOpenWorkflow,
   isVisible = true,
   searchMatches = EMPTY_SEARCH_MATCHES,
   currentMatch = null,
 }: MessageListProps) {
-  const { chatFontSize, displayMode = 'linear' } = useAppSettings()
+  const { chatFontSize } = useAppSettings()
   const messages = useChatStore((state) => state.messages[sessionId] ?? EMPTY_MESSAGES)
   const autoApprovedTools = useChatStore((state) => state.autoApprovedTools[sessionId])
   const executing = useChatStore((state) => state.isStreaming?.[sessionId])
@@ -60,19 +54,14 @@ export default function MessageList({
     const item = state.approvalQueue?.[sessionId]?.[0]
     return item && 'toolUseId' in item ? item.toolUseId : undefined
   })
-  const projectorRef = useRef<ReturnType<typeof createConversationProjector>>()
-  const projectorModeRef = useRef(displayMode)
-  if (!projectorRef.current || projectorModeRef.current !== displayMode) {
-    projectorRef.current = createConversationProjector(displayMode)
-    projectorModeRef.current = displayMode
-  }
-  const projection = projectorRef.current.project(messages)
+  const [projector] = useState(createConversationProjector)
+  const projection = projector.project(messages)
   // Adapted results carry their completion timestamp and original search anchor.
   const resultMap = useMemo(() => buildResultMap(messages.map(adaptChatMessage)), [messages])
   const rowResultMapsRef = useRef(new Map<string, Map<string, Extract<RenderablePart, { type: 'tool_result' }>>>())
   const rows = useMemo(() => {
     const projectedByKey = new Map(projection.rows.map((row) => [row.key, row]))
-    return pairCliMeta(projection.rows.map(messageForRow)).map((item): ConversationRenderRow => {
+    return pairCliMeta(projection.rows.map(row => row.message)).map((item): ConversationRenderRow => {
       const key = viewItemKey(item)
       const projected = projectedByKey.get(key)
       const message = item.kind === 'message' ? item.message : null
@@ -89,11 +78,11 @@ export default function MessageList({
         ? previousResultMap
         : nextResultMap
       rowResultMapsRef.current.set(key, stableResultMap)
-      const tail = projected?.kind === 'result' && projected === projection.rows.at(-1)
+      const tail = projected && projected === projection.rows.at(-1)
       return {
         key,
         item,
-        resultRegions: projected?.kind === 'result' ? projected.turn.regions : undefined,
+        resultRegions: projected?.regions,
         resultMap: stableResultMap,
         executing: tail ? executing ?? message?.isStreaming : false,
         pendingToolUseId: tail ? pendingToolUseId : undefined,
@@ -118,9 +107,7 @@ export default function MessageList({
       sessionId={sessionId}
       rows={rows}
       projection={projection}
-      displayMode={displayMode}
       chatFontSize={chatFontSize}
-      onOpenWorkflow={onOpenWorkflow}
       isVisible={isVisible}
       searchMatches={searchMatches}
       currentMatch={currentMatch}

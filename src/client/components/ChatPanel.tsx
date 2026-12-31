@@ -4,12 +4,10 @@ import { LoaderCircle } from 'lucide-react'
 import { useChatStore, type PromptTurnDraft } from '../stores/chat-store'
 import { useWorkspaceStore } from '../stores/workspace-store'
 import { useMessageSearch } from '../hooks/useMessageSearch'
-import { useAppSettings } from '../hooks/use-app-settings'
 import MessageList from './MessageList'
 import PromptInput from './PromptInput'
 import ApprovalSurface, { CHAT_ABOUT_THIS_MESSAGE } from './ApprovalSurface'
 import DetailDrawer from './DetailDrawer'
-import type { DrawerView } from './detail-drawer-view'
 import MessageSearchBar from './MessageSearchBar'
 import WorkflowFloatingPanel from './WorkflowFloatingPanel'
 
@@ -54,14 +52,8 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
   const [resolvingRequestId, setResolvingRequestId] = useState<string | null>(
     null,
   )
-  const [drawerStack, setDrawerStack] = useState<DrawerView[]>([])
+  const [workflowRunId, setWorkflowRunId] = useState<string | null>(null)
   const [drawerWidth, setDrawerWidth] = useState(400)
-  const { displayMode } = useAppSettings()
-
-  // Close the drawer if the user leaves result-focused mode (R4).
-  useEffect(() => {
-    if (displayMode !== 'result') setDrawerStack([])
-  }, [displayMode])
   const [refreshMeta, setRefreshMeta] = useState<{
     lastRefreshedAt: Date | null
     lastNewCount: number
@@ -148,7 +140,7 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
 
   useEffect(() => {
     // Close drawer when switching sessions
-    setDrawerStack([])
+    setWorkflowRunId(null)
   }, [activeSessionId])
 
   useEffect(() => {
@@ -343,15 +335,7 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
     }
   }
 
-  const handleOpenDrawerView = useCallback(
-    (view: DrawerView) => setDrawerStack([view]),
-    [],
-  )
-  const handlePopDrawer = useCallback(
-    () => setDrawerStack((s) => (s.length > 1 ? s.slice(0, -1) : s)),
-    [],
-  )
-  const handleCloseDrawerPanel = useCallback(() => setDrawerStack([]), [])
+  const handleCloseDrawerPanel = useCallback(() => setWorkflowRunId(null), [])
 
   return (
     <div ref={panelRef} className="flex flex-col h-full bg-work">
@@ -390,7 +374,6 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
                 <MessageList
                   sessionId={sessionId}
                   workspaceId={workspaceId}
-                  onOpenWorkflow={(runId: string) => handleOpenDrawerView({ kind: 'workflow', runId })}
                   isVisible={sessionId === activeSessionId}
                   searchMatches={searchMatches}
                   currentMatch={currentMatch}
@@ -403,7 +386,7 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
             <div className="absolute top-4 right-4 z-20 pointer-events-none">
               <WorkflowFloatingPanel
                 sessionId={activeSessionId}
-                onOpenWorkflow={(runId: string) => handleOpenDrawerView({ kind: 'workflow', runId })}
+                onOpenWorkflow={setWorkflowRunId}
               />
             </div>
           )}
@@ -459,14 +442,12 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
 
         </div>
 
-        {/* Unified Detail Drawer */}
-        {activeSessionId && drawerStack.length > 0 && (
+        {activeSessionId && workflowRunId && (
           <DetailDrawer
-            stack={drawerStack}
+            runId={workflowRunId}
             sessionId={activeSessionId}
             width={drawerWidth}
             onWidthChange={setDrawerWidth}
-            onPop={handlePopDrawer}
             onClose={handleCloseDrawerPanel}
           />
         )}

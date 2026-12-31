@@ -191,7 +191,7 @@ export function stepLabel({ items, kind }: TimelineStep, t: TFunction<'chat'>) {
 export function activeSummary(item: TimelineItem, t: TFunction<'chat'>) {
   if (item.kind === 'agent') return item.description || t('timeline.agent')
   const { part, kind } = item
-  if (part.type === 'thinking') return t('displayMode.thinking')
+  if (part.type === 'thinking') return t('timeline.thinking')
   const input = part.input as { description?: unknown } | undefined
   if (!part.isStreaming && typeof input?.description === 'string' && input.description.trim()) {
     return t('timeline.active.task', { description: input.description.trim().slice(0, 120) })
@@ -203,7 +203,7 @@ export function activeSummary(item: TimelineItem, t: TFunction<'chat'>) {
 
 export function agentActivity(agent: SubagentState, t: TFunction<'chat'>) {
   const last = agent.messages.at(-1)?.parts.at(-1)
-  if (last?.type === 'thinking') return t('displayMode.thinking')
+  if (last?.type === 'thinking') return t('timeline.thinking')
   if (last?.type === 'tool_use') {
     if (last.toolName === 'Agent') return getSubagentInput(last.input).description || t('timeline.agent')
     const part = { ...last, isStreaming: false }

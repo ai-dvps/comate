@@ -70,7 +70,7 @@ vi.mock('../stores/chat-store', () => ({
 }))
 
 vi.mock('../hooks/use-app-settings', () => ({
-  useAppSettings: () => ({ chatFontSize: 14, displayMode: 'result' as const }),
+  useAppSettings: () => ({ chatFontSize: 14 }),
 }))
 
 vi.mock('streamdown', () => ({
@@ -81,7 +81,7 @@ function textPart(text: string): Extract<ChatMessage['parts'][number], { type: '
   return { type: 'text', text }
 }
 
-describe('MessageList result mode render stability', () => {
+describe('MessageList render stability', () => {
   beforeEach(() => {
     cleanup()
     chatStoreMock.getState().messages = {}
@@ -92,7 +92,7 @@ describe('MessageList result mode render stability', () => {
     renderCounter.clear()
   })
 
-  it('keeps one virtual shell when a result-mode session crosses the legacy threshold', async () => {
+  it('keeps one virtual shell when a session crosses the legacy threshold', async () => {
     const sessionId = 's1'
     const workspaceId = 'ws1'
 

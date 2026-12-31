@@ -11,11 +11,11 @@ describe('useConversationFollow', () => {
     expect(result.current.isFollowing).toBe(false)
     expect(result.current.isFollowingRef.current).toBe(false)
 
-    act(() => result.current.resetForDisplayMode())
+    act(() => result.current.followToBottom())
     act(() => result.current.onKeyDown('PageUp'))
     expect(result.current.isFollowing).toBe(false)
 
-    act(() => result.current.resetForDisplayMode())
+    act(() => result.current.followToBottom())
     act(() => result.current.onTouchStart(100))
     act(() => result.current.onTouchMove(120))
     expect(result.current.isFollowing).toBe(false)
@@ -83,13 +83,13 @@ describe('useConversationFollow', () => {
     expect(result.current.isFollowing).toBe(false)
   })
 
-  it('preserves browsing on visibility recovery and follows after a mode reset', () => {
+  it('preserves browsing on visibility recovery and respects a jump to the bottom', () => {
     const { result } = renderHook(() => useConversationFollow())
 
     act(() => result.current.onWheel(-20))
     expect(result.current.onVisibilityRecovery()).toBe(false)
 
-    act(() => result.current.resetForDisplayMode())
+    act(() => result.current.followToBottom())
     expect(result.current.isFollowing).toBe(true)
     expect(result.current.onVisibilityRecovery()).toBe(true)
   })

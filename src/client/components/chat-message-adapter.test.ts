@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { adaptChatMessage, buildResultMap, toToolState } from './chat-message-adapter'
+import { adaptChatMessage, buildResultMap } from './chat-message-adapter'
 import type { ChatMessage, MessagePart } from '../types/message'
 
 const msg = (parts: MessagePart[], timestamp = 1000, sourceTimestamps?: number[]): ChatMessage & { sourceTimestamps?: number[] } => ({
@@ -119,13 +119,5 @@ describe('buildResultMap', () => {
     const adapted = adaptChatMessage(msg([toolUsePart('A'), toolResultPart('tu-A')], 1000))
     const map = buildResultMap([adapted])
     expect(map.get('tu-A')).toMatchObject({ type: 'tool_result', toolUseId: 'tu-A' })
-  })
-})
-
-describe('toToolState', () => {
-  it('is unchanged by the new timestamp field', () => {
-    const toolUse = { type: 'tool_use' as const, toolUseId: 'x', toolName: 'Bash', input: {}, isStreaming: false }
-    const result = { type: 'tool_result' as const, toolUseId: 'x', output: 'ok', isError: false }
-    expect(toToolState(toolUse, result)).toBe('output-available')
   })
 })

@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Chat display** — Removed the Linear view and its setting. All conversations now show results with expandable inline steps.
 - **Chat** — Removed the floating Changed files card and its per-session file tracking. Workspace changes remain available in Git Changes.
 
 ## [0.4.11] - 2026-12-29

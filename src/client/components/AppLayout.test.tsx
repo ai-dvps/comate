@@ -151,7 +151,6 @@ vi.mock('../hooks/use-app-settings', () => {
       autoCheckUpdates: false,
       setLastUpdateCheckAt,
       chatFontSize: 12,
-      displayMode: 'linear',
       useModifierToSubmit: false,
     }),
   }

@@ -14,7 +14,6 @@ export interface ConversationFollowController {
   onSearchJump: () => void
   onSearchClose: () => void
   followToBottom: () => void
-  resetForDisplayMode: () => void
   onVisibilityRecovery: () => boolean
   beginProgrammaticScroll: () => number
   endProgrammaticScroll: (token: number) => void
@@ -93,10 +92,6 @@ export function useConversationFollow(): ConversationFollowController {
     upwardIntentPendingRef.current = false
     setFollowing(true)
   }, [setFollowing])
-  const resetForDisplayMode = useCallback(() => {
-    upwardIntentPendingRef.current = false
-    setFollowing(true)
-  }, [setFollowing])
   const onVisibilityRecovery = useCallback(() => isFollowingRef.current, [])
 
   return useMemo(() => ({
@@ -110,7 +105,6 @@ export function useConversationFollow(): ConversationFollowController {
     onSearchJump,
     onSearchClose,
     followToBottom,
-    resetForDisplayMode,
     onVisibilityRecovery,
     beginProgrammaticScroll,
     endProgrammaticScroll,
@@ -127,6 +121,5 @@ export function useConversationFollow(): ConversationFollowController {
     onTouchStart,
     onVisibilityRecovery,
     onWheel,
-    resetForDisplayMode,
   ])
 }

@@ -10,7 +10,7 @@ vi.mock('streamdown', () => ({
   Streamdown: ({ children }: { children: string }) => <div>{children}</div>,
 }))
 vi.mock('../hooks/use-app-settings', () => ({
-  useAppSettings: () => ({ chatFontSize: 14, displayMode: 'result' }),
+  useAppSettings: () => ({ chatFontSize: 14 }),
 }))
 
 const sessionId = 'agents'
@@ -245,7 +245,9 @@ describe('inline subagents', () => {
     renderChat()
     expect(header()).not.toHaveTextContent(/running|completed|Long instructions/i)
     fireEvent.click(header())
+    expect(screen.getByText('Dispatched')).toHaveAttribute('aria-live', 'polite')
     expect(screen.getByText('Dispatched')).toBeVisible()
+    expect(screen.queryByText('Launched')).not.toBeInTheDocument()
   })
 
   it('keeps a collapsed parent live across background dispatch and updates it on child-only events', () => {

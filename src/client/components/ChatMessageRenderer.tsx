@@ -4,27 +4,17 @@ import type { PluggableList } from 'unified'
 import { defaultRehypePlugins } from 'streamdown'
 import { useMessageLabels, type MessageLabels } from './use-message-labels'
 
-import { summarizeToolInput } from '../lib/summarize-tool-input'
 import { detectStructuredReport } from '../lib/structured-report'
 import type { MessageSearchMatch, SearchHighlightRange } from '../hooks/useMessageSearch'
 
 import { Message, MessageContent, MessageResponse } from './ai-elements/message'
-import {
-  Reasoning,
-  ReasoningContent,
-  ReasoningTrigger,
-} from './ai-elements/reasoning'
 import CompactableText from './ai-elements/compactable-text'
 import { CompactableContainer } from './ai-elements/compactable-container'
 import { StructuredReport } from './ai-elements/structured-report'
 import type { BackendId } from '../stores/backend-store'
 import HighlightText from './HighlightText'
 import AssistantLink from './AssistantLink'
-import { Tool, ToolContent, ToolHeader } from './ai-elements/tool'
 import CompactBoundary from './CompactBoundary'
-import SubagentBriefStatus from './SubagentBriefStatus'
-import ToolInvocationBody from './ToolInvocationBody'
-import WorkflowToolCard from './WorkflowToolCard'
 import HistoricalImageRail from './HistoricalImageRail'
 import { cn } from './ui/utils'
 import { formatMessageTimestamp } from '../lib/format-message-timestamp'
@@ -32,20 +22,17 @@ import {
   type RenderableMessage,
   type RenderablePart,
   getPartSearchRanges,
-  toToolState,
 } from './chat-message-adapter'
-
-export type { RenderableMessage, RenderablePart } from './chat-message-adapter'
-
 import { groupMessageParts } from './message-grouping'
 import ProcessTimeline from './ProcessTimeline'
-import type { DisplayMode } from '../hooks/use-app-settings'
 import type { ResultFocusRegion } from '../lib/result-focus-view'
 import TokenSettlement from './TokenSettlement'
 import {
   rehypePromptReferenceChips,
   rehypePromptSearchHighlights,
 } from '../lib/prompt-reference-markdown'
+
+export type { RenderableMessage, RenderablePart } from './chat-message-adapter'
 
 function UserPromptLink(props: ComponentProps<typeof AssistantLink>) {
   return <AssistantLink {...props} modifierOnly />
@@ -80,22 +67,13 @@ export interface ChatMessageRendererProps {
   backend?: BackendId
   message: RenderableMessage
   resultMap: Map<string, Extract<RenderablePart, { type: 'tool_result' }>>
-  onOpenWorkflow?: (runId: string) => void
   sessionId: string
   autoApprovedTools?: Record<string, 'auto' | 'readonly'>
   searchMatches?: MessageSearchMatch[]
   currentMatch?: MessageSearchMatch | null
-  /** 'result' groups consecutive process parts into an inline timeline. */
-  displayMode?: DisplayMode
   executing?: boolean
   pendingToolUseId?: string
   resultRegions?: ResultFocusRegion[]
-  /** Allow embedded renderers, such as the detail drawer, to use all available width. */
-  fullWidth?: boolean
-  /** Animate collapsible thinking and tool details in embedded process-region views. */
-  animateCollapsibleItems?: boolean
-  /** Render tool rows without the card-like background used in the main conversation. */
-  lightweightToolHeaders?: boolean
 }
 
 interface ResultTextRegionProps {
@@ -183,59 +161,25 @@ function MessageTimestamp({
   )
 }
 
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                             */
-/* ------------------------------------------------------------------ */
-
-function extractWorkflowRunId(
-  result: Extract<RenderablePart, { type: 'tool_result' }> | undefined,
-): string | undefined {
-  if (!result) return undefined
-  if (
-    result.toolUseResult &&
-    typeof result.toolUseResult === 'object'
-  ) {
-    const runId = (result.toolUseResult as Record<string, unknown>).runId
-    if (typeof runId === 'string' && runId) return runId
-  }
-  try {
-    const parsed = JSON.parse(result.output) as Record<string, unknown> | undefined
-    const runId = parsed?.runId
-    if (typeof runId === 'string' && runId) return runId
-  } catch {
-    // ignore parse errors
-  }
-  return undefined
-}
-
-/* ------------------------------------------------------------------ */
-/*  Component                                                           */
-/* ------------------------------------------------------------------ */
-
 type ConversationMessageProps = ChatMessageRendererProps & { labels: MessageLabels }
 
 function MessageBody({
   message,
   resultMap,
-  onOpenWorkflow,
   sessionId,
   autoApprovedTools,
   labels,
   searchMatches = [],
   currentMatch = null,
-  displayMode = 'linear',
   executing,
   pendingToolUseId,
   resultRegions,
-  fullWidth = false,
-  animateCollapsibleItems = false,
-  lightweightToolHeaders = false,
 }: ConversationMessageProps) {
   const hasAnyMatch = searchMatches.some((m) => m.messageId === message.id)
-  const isResultMode = displayMode === 'result' && message.role === 'assistant'
+  const isAssistant = message.role === 'assistant'
   const regions = useMemo(
-    () => isResultMode ? resultRegions ?? groupMessageParts(message.parts) : [],
-    [isResultMode, message.parts, resultRegions],
+    () => isAssistant ? resultRegions ?? groupMessageParts(message.parts) : [],
+    [isAssistant, message.parts, resultRegions],
   )
 
   if (message.role === 'system') {
@@ -287,67 +231,22 @@ function MessageBody({
     )
   }
 
-  const showTimestamp =
-    message.role === 'user' ||
-    (message.role === 'assistant' &&
-      message.parts.every((p) => p.type === 'text'))
-
-  // Assistant text rendering, shared by the linear path and the result-mode
-  // text regions (preserves structured-report detection + search highlights).
-  const renderAssistantText = (
-    part: Extract<RenderablePart, { type: 'text' }>,
-    partIndex: number,
-  ) => {
-    const ranges = getPartSearchRanges(searchMatches, currentMatch, message.id, partIndex)
-    const isCurrentInPart = ranges.some((r) => r.isActive)
-    const hasMatchInPart = ranges.length > 0
-    const partKey = `${message.id}-${partIndex}`
-    const report = detectStructuredReport(part.text)
-    if (report) {
-      return (
-        <StructuredReport
-          key={partKey}
-          {...report}
-          raw={part.text}
-          forceExpanded={isCurrentInPart}
-          hasSearchMatch={hasMatchInPart}
-          isCurrentSearchMatch={isCurrentInPart}
-        />
-      )
-    }
-    return (
-      <CompactableText
-        key={partKey}
-        hasSearchMatch={hasMatchInPart}
-        isCurrentSearchMatch={isCurrentInPart}
-      >
-        {part.text}
-      </CompactableText>
-    )
-  }
+  const showTimestamp = message.role === 'user' || message.parts.every((part) => part.type === 'text')
 
   return (
-    <div
-      className={cn(
-        'group flex w-full flex-col',
-        fullWidth ? 'max-w-none' : 'turn',
-      )}
-    >
-      {!fullWidth && (
-        <div className="turn-meta">
-          {message.role === 'user' ? labels.user : labels.assistant}
-          {showTimestamp && <MessageTimestamp timestamp={message.timestamp} align="right" />}
-        </div>
-      )}
-      <Message from={message.role} className={fullWidth ? 'max-w-none' : undefined}>
+    <div className="turn group flex w-full flex-col">
+      <div className="turn-meta">
+        {isAssistant ? labels.assistant : labels.user}
+        {showTimestamp && <MessageTimestamp timestamp={message.timestamp} align="right" />}
+      </div>
+      <Message from={message.role}>
         <MessageContent
           className={cn(
-            (fullWidth || isResultMode) && 'w-full',
-            hasAnyMatch && message.role === 'assistant' &&
-              'ring-1 ring-accent/30 rounded-lg',
+            isAssistant && 'w-full',
+            hasAnyMatch && isAssistant && 'ring-1 ring-accent/30 rounded-lg',
           )}
         >
-          {isResultMode
+          {isAssistant
             ? regions.map((region, regionIndex) =>
                 region.type === 'text' ? (
                   <MemoizedResultTextRegion
@@ -371,150 +270,45 @@ function MessageBody({
                 ),
               )
             : message.parts.map((part, idx) => {
-            const partKey = `${message.id}-${idx}`
-            const ranges = getPartSearchRanges(searchMatches, currentMatch, message.id, idx)
-            const isCurrentInPart = ranges.some((r) => r.isActive)
-            const hasMatchInPart = ranges.length > 0
-
-            if (part.type === 'text') {
-              if (message.role === 'user') {
-                return (
-                  <CompactableContainer
-                    key={partKey}
-                    compactHeight={300}
-                    fadeWhenCollapsed
-                    alwaysExpanded={hasMatchInPart}
-                    showMoreLabel={labels.expand}
-                    showLessLabel={labels.collapse}
-                  >
-                    <MessageResponse
-                      components={USER_PROMPT_MARKDOWN_COMPONENTS}
-                      rehypePlugins={userPromptRehypePlugins(part.text, ranges)}
-                      renderKey={userPromptRenderKey(ranges)}
-                    >
-                      {part.text}
-                    </MessageResponse>
-                  </CompactableContainer>
-                )
-              }
-              return renderAssistantText(part, idx)
-            }
-            if (part.type === 'image') {
-              if (idx > 0 && message.parts[idx - 1]?.type === 'image') return null
-              const images: Array<Extract<RenderablePart, { type: 'image' }>> = []
-              for (let imageIndex = idx; imageIndex < message.parts.length; imageIndex += 1) {
-                const candidate = message.parts[imageIndex]
-                if (candidate?.type !== 'image') break
-                images.push(candidate)
-              }
-              return <HistoricalImageRail key={partKey} images={images} />
-            }
-            if (part.type === 'thinking') {
-              return (
-                <Reasoning
-                  defaultOpen={false}
-                  disableAutoBehavior
-                  isStreaming={part.isStreaming}
-                  key={partKey}
-                  forceOpen={isCurrentInPart}
-                  hasSearchMatch={hasMatchInPart}
-                  isCurrentSearchMatch={isCurrentInPart}
-                >
-                  <ReasoningTrigger />
-                  <ReasoningContent
-                    className={animateCollapsibleItems
-                      ? 'animate-process-item'
-                      : undefined}
-                  >
-                    {part.text}
-                  </ReasoningContent>
-                </Reasoning>
-              )
-            }
-            if (part.type === 'tool_use') {
-              if (
-                part.toolName === 'TaskCreate' ||
-                part.toolName === 'TaskUpdate'
-              ) {
-                return null
-              }
-              if (part.toolName === 'Agent') {
-                const agentResult = resultMap.get(part.toolUseId)
-                return (
-                  <SubagentBriefStatus
-                    key={partKey}
-                    parentToolUseId={part.toolUseId}
-                    sessionId={sessionId}
-                    input={part.input}
-                    result={agentResult}
-                  />
-                )
-              }
-              if (part.toolName === 'Workflow') {
-                const result = resultMap.get(part.toolUseId)
-                const runId = extractWorkflowRunId(result)
-                if (runId) {
-                  const workflowName =
-                    part.input &&
-                    typeof part.input === 'object' &&
-                    typeof (part.input as Record<string, unknown>).name === 'string'
-                      ? ((part.input as Record<string, unknown>).name as string)
-                      : undefined
+                const partKey = `${message.id}-${idx}`
+                if (part.type === 'text') {
+                  const ranges = getPartSearchRanges(searchMatches, currentMatch, message.id, idx)
                   return (
-                    <WorkflowToolCard
+                    <CompactableContainer
                       key={partKey}
-                      runId={runId}
-                      sessionId={sessionId}
-                      workflowName={workflowName}
-                      onOpenWorkflow={onOpenWorkflow}
-                    />
+                      compactHeight={300}
+                      fadeWhenCollapsed
+                      alwaysExpanded={ranges.length > 0}
+                      showMoreLabel={labels.expand}
+                      showLessLabel={labels.collapse}
+                    >
+                      <MessageResponse
+                        components={USER_PROMPT_MARKDOWN_COMPONENTS}
+                        rehypePlugins={userPromptRehypePlugins(part.text, ranges)}
+                        renderKey={userPromptRenderKey(ranges)}
+                      >
+                        {part.text}
+                      </MessageResponse>
+                    </CompactableContainer>
                   )
                 }
-                // Fall through to the generic tool card while waiting for the
-                // async-launched result (with runId) to arrive.
-              }
-              const result = resultMap.get(part.toolUseId)
-              const state = toToolState(part, result)
-              const summary = summarizeToolInput(part.input)
-              const autoApproved = autoApprovedTools?.[part.toolUseId]
-              return (
-                <Tool
-                  key={partKey}
-                  hasSearchMatch={hasMatchInPart}
-                  isCurrentSearchMatch={isCurrentInPart}
-                  className={lightweightToolHeaders
-                    ? 'rounded-lg border-0 bg-transparent shadow-none'
-                    : undefined}
-                >
-                  <ToolHeader
-                    state={state}
-                    summary={summary}
-                    type={`tool-${part.toolName}`}
-                    autoApproved={autoApproved}
-                    meta={part.meta}
-                    className={lightweightToolHeaders
-                      ? 'gap-2 p-0 text-text-tertiary transition-colors'
-                      : undefined}
-                  />
-                  <ToolContent
-                    forceExpanded={isCurrentInPart}
-                    className={animateCollapsibleItems
-                      ? 'animate-process-item'
-                      : undefined}
-                  >
-                    <ToolInvocationBody part={part} result={result} ranges={ranges} />
-                  </ToolContent>
-                </Tool>
-              )
-            }
-            return null
-          })}
+                if (part.type === 'image') {
+                  if (idx > 0 && message.parts[idx - 1]?.type === 'image') return null
+                  const images: Array<Extract<RenderablePart, { type: 'image' }>> = []
+                  for (let imageIndex = idx; imageIndex < message.parts.length; imageIndex += 1) {
+                    const candidate = message.parts[imageIndex]
+                    if (candidate?.type !== 'image') break
+                    images.push(candidate)
+                  }
+                  return <HistoricalImageRail key={partKey} images={images} />
+                }
+                return null
+              })}
         </MessageContent>
       </Message>
-      {message.role === 'assistant' && message.tokenUsage && (
+      {isAssistant && message.tokenUsage && (
         <TokenSettlement usage={message.tokenUsage} />
       )}
-
     </div>
   )
 }
@@ -556,8 +350,8 @@ function searchPropsAffectMessage(
   return false
 }
 
-function hasProcessMatch({ displayMode, currentMatch, message, resultMap }: ChatMessageRendererProps) {
-  if (displayMode !== 'result' || !currentMatch) return false
+function hasProcessMatch({ currentMatch, message, resultMap }: ChatMessageRendererProps) {
+  if (!currentMatch) return false
   return message.parts.some(part =>
     part.sourceMessageId === currentMatch.messageId ||
     (part.type === 'tool_use' && resultMap.get(part.toolUseId)?.sourceMessageId === currentMatch.messageId),
@@ -569,16 +363,11 @@ function areEqual(
   nextProps: ChatMessageRendererProps,
 ): boolean {
   if (prevProps.message !== nextProps.message) return false
-  if (prevProps.displayMode !== nextProps.displayMode) return false
   if (prevProps.executing !== nextProps.executing) return false
   if (prevProps.pendingToolUseId !== nextProps.pendingToolUseId) return false
   if (prevProps.backend !== nextProps.backend || prevProps.sessionId !== nextProps.sessionId) return false
-  if (prevProps.onOpenWorkflow !== nextProps.onOpenWorkflow) return false
   if (prevProps.autoApprovedTools !== nextProps.autoApprovedTools) return false
   if (prevProps.resultRegions !== nextProps.resultRegions) return false
-  if (prevProps.fullWidth !== nextProps.fullWidth) return false
-  if (prevProps.animateCollapsibleItems !== nextProps.animateCollapsibleItems) return false
-  if (prevProps.lightweightToolHeaders !== nextProps.lightweightToolHeaders) return false
   if (prevProps.currentMatch !== nextProps.currentMatch &&
     (hasProcessMatch(prevProps) || hasProcessMatch(nextProps))) return false
 

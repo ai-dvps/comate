@@ -207,15 +207,6 @@ export function buildResultMap<
   return map
 }
 
-export function toToolState(
-  toolUse: Extract<RenderablePart, { type: 'tool_use' }>,
-  result?: Extract<RenderablePart, { type: 'tool_result' }>,
-): 'input-streaming' | 'input-available' | 'output-error' | 'output-available' {
-  if (toolUse.isStreaming) return 'input-streaming'
-  if (!result) return 'input-available'
-  return result.isError ? 'output-error' : 'output-available'
-}
-
 export function getPartSearchRanges(
   matches: MessageSearchMatch[] | undefined,
   currentMatch: MessageSearchMatch | null | undefined,

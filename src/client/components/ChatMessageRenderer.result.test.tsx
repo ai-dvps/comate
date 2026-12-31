@@ -39,7 +39,7 @@ function assistantMessage(parts: RenderablePart[], id = 'm1'): RenderableMessage
 
 const GHOST_NAME = /Process region/
 
-describe('ChatMessageRenderer result-focused mode', () => {
+describe('ChatMessageRenderer inline timeline', () => {
   it('renders process regions as ghosts and keeps text visible (R5/R6/R8)', () => {
     const msg = assistantMessage([
       think(),
@@ -54,7 +54,6 @@ describe('ChatMessageRenderer result-focused mode', () => {
         message={msg}
         resultMap={new Map()}
         sessionId="s1"
-        displayMode="result"
       />,
     )
     const ghosts = screen.getAllByRole('button', { name: GHOST_NAME })
@@ -65,7 +64,7 @@ describe('ChatMessageRenderer result-focused mode', () => {
     expect(screen.getByText('final answer')).toBeInTheDocument()
   })
 
-  it('shows the latest tool key parameter in the result-mode ghost (R1)', () => {
+  it('shows the latest tool key parameter in the process summary (R1)', () => {
     const msg = assistantMessage([
       think(),
       toolInput('Bash', { command: 'npm test' }),
@@ -76,7 +75,6 @@ describe('ChatMessageRenderer result-focused mode', () => {
         message={msg}
         resultMap={new Map()}
         sessionId="s1"
-        displayMode="result"
       />,
     )
     const ghosts = screen.getAllByRole('button', { name: GHOST_NAME })
@@ -85,7 +83,7 @@ describe('ChatMessageRenderer result-focused mode', () => {
     expect(screen.getByTestId('process-region-ghost').textContent).toContain('npm test')
   })
 
-  it('renders process region duration in result mode (U4)', () => {
+  it('renders process region duration (U4)', () => {
     const msg = assistantMessage([
       { ...think(), timestamp: 1000 },
       { ...tool('Bash'), timestamp: 2000 },
@@ -96,7 +94,6 @@ describe('ChatMessageRenderer result-focused mode', () => {
         message={msg}
         resultMap={new Map()}
         sessionId="s1"
-        displayMode="result"
       />,
     )
     const ghost = screen.getByTestId('process-region-ghost')
@@ -112,7 +109,6 @@ describe('ChatMessageRenderer result-focused mode', () => {
         message={msg}
         resultMap={new Map()}
         sessionId="s1"
-        displayMode="result"
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: GHOST_NAME }))
@@ -134,7 +130,6 @@ describe('ChatMessageRenderer result-focused mode', () => {
         message={msg}
         resultMap={resultMap}
         sessionId="s1"
-        displayMode="result"
       />,
     )
     expect(screen.getByTestId('process-region-ghost')).toHaveAttribute('data-error', 'true')
@@ -143,61 +138,33 @@ describe('ChatMessageRenderer result-focused mode', () => {
     expect(screen.getByText('Error')).toBeInTheDocument()
   })
 
-  it('linear mode renders tool cards collapsed by default and expands via the header icon (R1/R2)', () => {
-    const msg = assistantMessage([toolInput('Bash', { command: 'npm test' })])
-    renderWithI18n(
-      <ChatMessageRenderer
-        message={msg}
-        resultMap={new Map()}
-        sessionId="s1"
-        displayMode="linear"
-      />,
-    )
+  it.each([false, true])('shows stored subagent output inline without a transcript (error=%s)', isError => {
+    const msg = assistantMessage([toolInput('Agent', { description: 'Inspect changes', prompt: 'Check the patch' })])
+    const resultMap = new Map([
+      ['Agent', { type: 'tool_result' as const, toolUseId: 'Agent', output: 'Stored result', isError }],
+    ])
+    renderWithI18n(<ChatMessageRenderer message={msg} resultMap={resultMap} sessionId="s1" />)
+    fireEvent.click(screen.getByRole('button', { name: GHOST_NAME }))
+    const task = screen.getByRole('button', { name: /^Inspect changes (Error|Completed)/ })
+    expect(task).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(task)
+    expect(screen.getByText('Stored result')).toBeVisible()
+    expect(screen.queryByText('Check the patch')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Prompt' }))
+    expect(screen.getByText('Check the patch')).toBeVisible()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
 
-    expect(screen.getByText('Bash')).toBeInTheDocument()
+  it('keeps an expanded command inside a scrollable step', () => {
+    const msg = assistantMessage([toolInput('Bash', { command: 'npm test' })])
+    renderWithI18n(<ChatMessageRenderer message={msg} resultMap={new Map()} sessionId="s1" />)
     expect(screen.queryByText('Parameters')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Show details/i })).not.toBeInTheDocument()
-
-    const toggle = screen.getByRole('button', { name: /Expand tool details/i })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-
-    fireEvent.click(toggle)
-    expect(screen.getByText('Parameters')).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: /Collapse tool details/i }),
-    ).toHaveAttribute('aria-expanded', 'true')
-  })
-
-  it('linear mode caps the expanded tool body with a 40vh scroll container (R4)', () => {
-    const msg = assistantMessage([toolInput('Bash', { command: 'npm test' })])
-    renderWithI18n(
-      <ChatMessageRenderer
-        message={msg}
-        resultMap={new Map()}
-        sessionId="s1"
-        displayMode="linear"
-      />,
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: /Expand tool details/i }))
-
-    const body = screen.getByText('Parameters').closest('[data-tool-content]')
-    expect(body).toHaveClass('max-h-[40vh]')
-    expect(body).toHaveClass('overflow-y-auto')
-  })
-
-  it('result mode still renders ghosts for process regions (R5)', () => {
-    const msg = assistantMessage([think(), tool('Bash'), text('done')])
-    renderWithI18n(
-      <ChatMessageRenderer
-        message={msg}
-        resultMap={new Map()}
-        sessionId="s1"
-        displayMode="result"
-      />,
-    )
-
-    expect(screen.getByRole('button', { name: GHOST_NAME })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Show details/i })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: GHOST_NAME }))
+    const step = screen.getByRole('button', { name: /^Run npm test/ })
+    expect(step).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(step)
+    expect(screen.getByText('Parameters').closest('[data-tool-content]')).toHaveClass('max-h-[40vh]', 'overflow-y-auto')
+    fireEvent.click(step)
+    expect(step).toHaveAttribute('aria-expanded', 'false')
   })
 })

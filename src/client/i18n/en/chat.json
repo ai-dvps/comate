@@ -14,10 +14,6 @@
   "send": "Send",
   "refresh": "Refresh",
   "notSet": "Not set",
-  "expandToolDetails": "Expand tool details",
-  "collapseToolDetails": "Collapse tool details",
-  "expandThoughts": "Expand thoughts",
-  "collapseThoughts": "Collapse thoughts",
   "expandUserPrompt": "Expand full prompt",
   "collapseUserPrompt": "Collapse",
   "neverRefreshed": "Never refreshed",
@@ -148,6 +144,12 @@
     "unsupportedTooltip": "The current model does not support fast mode"
   },
   "timeline": {
+    "thinking": "Thinking",
+    "steps_one": "{{count}} step",
+    "steps_other": "{{count}} steps",
+    "ghostLabel": "Process region, {{count}} steps, {{latest}}",
+    "durationPlaceholder": "—",
+    "durationLessThanOneSecond": "less than 1s",
     "allSteps": "All steps",
     "agent": "Subagent",
     "agentGroup": "Subagent tasks",
@@ -203,21 +205,6 @@
       "command": "Running"
     }
   },
-  "displayMode": {
-    "title": "Result-focused view: emphasize results, collapse the process",
-    "result": "Results",
-    "linear": "Linear",
-    "processWord": "Ran",
-    "thinking": "Thinking",
-    "steps_one": "{{count}} step",
-    "steps_other": "{{count}} steps",
-    "ghostLabel": "Process region, {{count}} steps, {{latest}}",
-    "durationPlaceholder": "—",
-    "durationLessThanOneSecond": "less than 1s",
-    "drawerTitle": "Process region — {{count}} steps",
-    "processRegion": "Process region",
-    "emptyRegion": "No steps in this region."
-  },
   "loadingSessions": "Loading sessions...",
   "loadingConversationHistory": "Loading conversation history...",
   "noSessions": "No sessions yet.",
@@ -249,20 +236,12 @@
   "wecomBotSession": "WeCom bot session",
   "feishuBotSession": "Feishu bot session",
   "close": "Close",
-  "back": "Back",
   "toolCount_one": "{{count}} tool",
   "toolCount_other": "{{count}} tools",
   "subagentStatus": {
-    "running": "Running",
     "runningInBackground": "Running in background",
     "completed": "Completed",
-    "error": "Error",
-    "asyncLaunched": "Async"
-  },
-  "subagentHint": {
-    "asyncLaunched": "Launched in background. You can keep working.",
-    "runningInBackground": "Running in background...",
-    "aggregatingResult": "Aggregating result..."
+    "error": "Error"
   },
   "workflow": "Workflow",
   "workflowStatus": {
@@ -336,9 +315,6 @@
     "invalidFile": "File reference no longer resolves: {{reference}}"
   },
   "result": "Result",
-  "thinking": "Thinking...",
-  "thoughtForSeconds": "Thought for a few seconds",
-  "thoughtForDuration": "Thought for {{duration}} seconds",
   "time": {
     "justNow": "Just now",
     "minAgo": "{{count}} min ago",

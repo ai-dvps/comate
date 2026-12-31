@@ -3,8 +3,8 @@ import { getSubagentInput } from '../lib/subagent-display'
 import type { RenderablePart } from './chat-message-adapter'
 
 /**
- * Derives the display label for the latest part of a process region in
- * result-focused mode: a thinking part signals the localized "Thinking" label;
+ * Derives the display label for the latest part of a process region.
+ * A thinking part signals the localized "Thinking" label;
  * a tool part yields its display name plus, when available, a short key
  * parameter (reusing {@link summarizeToolInput}) and a hint for which end to
  * keep when the value is truncated to one line.

@@ -20,6 +20,13 @@ describe('getInitialSettings', () => {
     expect(settings.uiFontSize).toBe(13)
   })
 
+  it('ignores the retired chat display preference while keeping other settings', () => {
+    storage.set('app-settings', JSON.stringify({ displayMode: 'linear', chatFontSize: 18, reduceMotion: true }))
+    const settings = getInitialSettings()
+    expect(settings).not.toHaveProperty('displayMode')
+    expect(settings).toMatchObject({ chatFontSize: 18, reduceMotion: true })
+  })
+
   it('migrates stored font-size presets to pixel values', () => {
     storage.set('app-settings', JSON.stringify({ chatFontSize: 'large', uiFontSize: 'small' }))
 
@@ -143,14 +150,12 @@ describe('useAppSettings', () => {
     expect(JSON.parse(storage.get('app-settings')!).outputStyle).toBe('learning')
   })
 
-  it('shares and persists reduced motion without changing the selected display mode', () => {
+  it('shares and persists reduced motion', () => {
     const first = renderHook(() => useAppSettings())
     const other = renderHook(() => useAppSettings())
-    const mode = first.result.current.displayMode
     act(() => first.result.current.setReduceMotion(true))
     expect(other.result.current.reduceMotion).toBe(true)
     expect(getInitialSettings().reduceMotion).toBe(true)
-    expect(other.result.current.displayMode).toBe(mode)
   })
 
   it('updates the global permission mode for every hook consumer and persists it', () => {

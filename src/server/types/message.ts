@@ -175,25 +175,6 @@ export interface ChatMessage {
   tokenUsage?: TurnTokenUsage
 }
 
-/**
- * AI Elements `<Tool>` lifecycle vocabulary. Distinct from
- * `MessagePart['tool_use'].state`: this 4-state enum is what the renderer
- * derives from co-located tool_use/tool_result parts.
- */
-export type ToolState =
-  | 'input-streaming'
-  | 'input-available'
-  | 'output-available'
-  | 'output-error'
-
-export type ToolPart = {
-  type: string
-  state: ToolState
-  input?: unknown
-  output?: unknown
-  errorText?: string
-}
-
 export interface QuestionPayload {
   question: string
   header?: string

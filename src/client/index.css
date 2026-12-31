@@ -35,8 +35,6 @@
     --color-destructive-foreground: 0 0% 100%;
     --color-success: 163 72% 29%;
     --color-warning: 35 90% 45%;
-    --color-shimmer-base: 0 0% 42%;
-    --color-shimmer-highlight: 0 0% 100%;
 
     /* Prompt reference chips */
     --color-reference-skill: 270 55% 38%;
@@ -93,8 +91,6 @@
     --color-destructive-foreground: 0 0% 100%;
     --color-success: 160 54% 60%;
     --color-warning: 35 90% 50%;
-    --color-shimmer-base: 0 0% 62%;
-    --color-shimmer-highlight: 0 0% 7%;
 
     /* Prompt reference chips */
     --color-reference-skill: 270 76% 80%;
@@ -276,29 +272,6 @@
   }
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
-  }
-
-  /* Shimmer effect for AI Elements `Shimmer` component (CSS replacement for motion/react). */
-  .ai-shimmer {
-    background-image:
-      linear-gradient(
-        90deg,
-        transparent calc(50% - var(--ai-shimmer-spread, 0px)),
-        hsl(var(--color-shimmer-highlight)),
-        transparent calc(50% + var(--ai-shimmer-spread, 0px))
-      ),
-      linear-gradient(hsl(var(--color-shimmer-base)), hsl(var(--color-shimmer-base)));
-    background-size: 250% 100%, auto;
-    background-repeat: no-repeat, padding-box;
-    background-clip: text;
-    -webkit-background-clip: text;
-    color: transparent;
-    animation: ai-shimmer var(--ai-shimmer-duration, 2s) linear infinite;
-  }
-
-  @keyframes ai-shimmer {
-    from { background-position: 100% center; }
-    to { background-position: 0% center; }
   }
 
   /* Indeterminate progress bar for CompactingIndicator */

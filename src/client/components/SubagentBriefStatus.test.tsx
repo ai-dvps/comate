@@ -46,7 +46,7 @@ describe('SubagentBriefStatus', () => {
 
     renderWithI18n(
       <SubagentBriefStatus
-        parentToolUseId="tu-1"
+        fallback={makeSubagent({ description: 'Workflow fallback' })}
         sessionId="session-1"
       />,
     )
@@ -67,7 +67,7 @@ describe('SubagentBriefStatus', () => {
 
     renderWithI18n(
       <SubagentBriefStatus
-        parentToolUseId="tu-1"
+        fallback={makeSubagent({ description: 'Workflow fallback' })}
         sessionId="session-1"
       />,
     )
@@ -94,7 +94,7 @@ describe('SubagentBriefStatus', () => {
 
     renderWithI18n(
       <SubagentBriefStatus
-        parentToolUseId="tu-1"
+        fallback={makeSubagent({ description: 'Workflow fallback' })}
         sessionId="session-1"
       />,
     )
@@ -120,7 +120,7 @@ describe('SubagentBriefStatus', () => {
 
       renderWithI18n(
         <SubagentBriefStatus
-          parentToolUseId="tu-1"
+          fallback={makeSubagent({ description: 'Workflow fallback' })}
           sessionId="session-1"
         />,
       )
@@ -151,7 +151,7 @@ describe('SubagentBriefStatus', () => {
 
       renderWithI18n(
         <SubagentBriefStatus
-          parentToolUseId="tu-1"
+          fallback={makeSubagent({ description: 'Workflow fallback' })}
           sessionId="session-1"
         />,
       )
@@ -163,159 +163,6 @@ describe('SubagentBriefStatus', () => {
       })
 
       expect(screen.getByText('8s')).toBeInTheDocument()
-    })
-  })
-
-  describe('async lifecycle', () => {
-    it('renders async-launched badge and hides raw placeholder output when no subagent exists', () => {
-      mockStore.subagents['session-1'] = []
-
-      renderWithI18n(
-        <SubagentBriefStatus
-          parentToolUseId="tu-1"
-          sessionId="session-1"
-          result={{
-            type: 'tool_result',
-            toolUseId: 'tu-1',
-            output: 'Async agent launched successfully',
-            isError: false,
-            toolUseResult: { status: 'async_launched', agentId: 'agent-1' },
-          }}
-        />,
-      )
-
-      expect(screen.getByText('Async', { selector: '[class*="inline-flex"]' })).toBeInTheDocument()
-      expect(
-        screen.queryByText('Async agent launched successfully'),
-      ).not.toBeInTheDocument()
-    })
-
-    it('renders running-in-background badge after the first subagent delta', () => {
-      mockStore.subagents['session-1'] = [
-        makeSubagent({
-          state: 'running',
-          messages: [
-            {
-              id: 'm1',
-              role: 'assistant',
-              parts: [{ type: 'text', text: 'Started' }],
-            },
-          ],
-        }),
-      ]
-
-      renderWithI18n(
-        <SubagentBriefStatus
-          parentToolUseId="tu-1"
-          sessionId="session-1"
-          result={{
-            type: 'tool_result',
-            toolUseId: 'tu-1',
-            output: 'Async agent launched successfully',
-            isError: false,
-            toolUseResult: { status: 'async_launched', agentId: 'agent-1' },
-          }}
-        />,
-      )
-
-      expect(screen.getByText('Running in background', { selector: '[class*="inline-flex"]' })).toBeInTheDocument()
-    })
-
-    it('does not render inline result preview for completed state', () => {
-      mockStore.subagents['session-1'] = [
-        makeSubagent({
-          state: 'completed',
-          endTime: Date.now(),
-        }),
-      ]
-
-      renderWithI18n(
-        <SubagentBriefStatus
-          parentToolUseId="tu-1"
-          sessionId="session-1"
-          result={{
-            type: 'tool_result',
-            toolUseId: 'tu-1',
-            output: 'Final collected result',
-            isError: false,
-            toolUseResult: { status: 'completed' },
-          }}
-        />,
-      )
-
-      expect(screen.getByText('Completed', { selector: '[class*="inline-flex"]' })).toBeInTheDocument()
-      expect(screen.queryByText('Final collected result')).not.toBeInTheDocument()
-    })
-
-    it('does not render inline error preview for error state', () => {
-      mockStore.subagents['session-1'] = [
-        makeSubagent({
-          state: 'error',
-          endTime: Date.now(),
-        }),
-      ]
-
-      renderWithI18n(
-        <SubagentBriefStatus
-          parentToolUseId="tu-1"
-          sessionId="session-1"
-          result={{
-            type: 'tool_result',
-            toolUseId: 'tu-1',
-            output: 'Something went wrong',
-            isError: true,
-          }}
-        />,
-      )
-
-      expect(screen.getByText('Error', { selector: '[class*="inline-flex"]' })).toBeInTheDocument()
-      expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument()
-    })
-
-    it('announces the async badge via aria-live', () => {
-      mockStore.subagents['session-1'] = []
-
-      renderWithI18n(
-        <SubagentBriefStatus
-          parentToolUseId="tu-1"
-          sessionId="session-1"
-          result={{
-            type: 'tool_result',
-            toolUseId: 'tu-1',
-            output: 'Async agent launched successfully',
-            isError: false,
-            toolUseResult: { status: 'async_launched', agentId: 'agent-1' },
-          }}
-        />,
-      )
-
-      expect(screen.getByText('Async', { selector: '[aria-live="polite"]' })).toBeInTheDocument()
-    })
-
-    it('offers an accessible inline toggle instead of a panel button', () => {
-      mockStore.subagents['session-1'] = []
-
-      renderWithI18n(
-        <SubagentBriefStatus
-          parentToolUseId="tu-1"
-          sessionId="session-1"
-          result={{
-            type: 'tool_result',
-            toolUseId: 'tu-1',
-            output: 'Async agent launched successfully',
-            isError: false,
-            toolUseResult: { status: 'async_launched', agentId: 'agent-1' },
-          }}
-        />,
-      )
-
-      expect(screen.queryByRole('button', { name: 'Open panel' })).toBeNull()
-      const row = screen.getByRole('button', { name: /Subagent/ })
-      expect(row).toHaveAttribute('aria-expanded', 'false')
-      fireEvent.click(row)
-      expect(row).toHaveAttribute('aria-expanded', 'true')
-      expect(screen.getByText('Dispatched')).toBeVisible()
-      expect(screen.queryByText('Async agent launched successfully')).toBeNull()
     })
   })
 })

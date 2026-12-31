@@ -14,10 +14,6 @@
   "send": "发送",
   "refresh": "刷新",
   "notSet": "未设置",
-  "expandToolDetails": "展开工具详情",
-  "collapseToolDetails": "收起工具详情",
-  "expandThoughts": "展开思考过程",
-  "collapseThoughts": "收起思考过程",
   "expandUserPrompt": "展开全文",
   "collapseUserPrompt": "收起",
   "neverRefreshed": "从未刷新",
@@ -148,6 +144,11 @@
     "unsupportedTooltip": "当前模型不支持快速模式"
   },
   "timeline": {
+    "thinking": "思考中",
+    "steps_other": "{{count}} 步",
+    "ghostLabel": "执行过程，共 {{count}} 步，{{latest}}",
+    "durationPlaceholder": "—",
+    "durationLessThanOneSecond": "少于 1 秒",
     "allSteps": "全部步骤",
     "agent": "子代理",
     "agentGroup": "子代理任务",
@@ -189,20 +190,6 @@
       "command": "正在运行"
     }
   },
-  "displayMode": {
-    "title": "结果视图：突出结果，折叠中间过程",
-    "result": "结果",
-    "linear": "线性",
-    "processWord": "已执行",
-    "thinking": "思考中",
-    "steps_other": "{{count}} 步",
-    "ghostLabel": "执行过程，共 {{count}} 步，{{latest}}",
-    "durationPlaceholder": "—",
-    "durationLessThanOneSecond": "少于 1 秒",
-    "drawerTitle": "过程区域 — {{count}} 步",
-    "processRegion": "过程区域",
-    "emptyRegion": "此区域没有步骤。"
-  },
   "loadingSessions": "正在加载会话...",
   "loadingConversationHistory": "正在加载完整会话记录...",
   "noSessions": "还没有会话。",
@@ -234,20 +221,12 @@
   "wecomBotSession": "企业微信机器人会话",
   "feishuBotSession": "飞书机器人会话",
   "close": "关闭",
-  "back": "返回",
   "toolCount_one": "{{count}} 个工具",
   "toolCount_other": "{{count}} 个工具",
   "subagentStatus": {
-    "running": "运行中",
     "runningInBackground": "后台运行中",
     "completed": "已完成",
-    "error": "错误",
-    "asyncLaunched": "异步"
-  },
-  "subagentHint": {
-    "asyncLaunched": "已在后台启动。您可以继续对话。",
-    "runningInBackground": "正在后台运行...",
-    "aggregatingResult": "正在汇总结果..."
+    "error": "错误"
   },
   "workflow": "工作流",
   "workflowStatus": {
@@ -321,9 +300,6 @@
     "invalidFile": "文件引用已无法解析：{{reference}}"
   },
   "result": "结果",
-  "thinking": "思考中...",
-  "thoughtForSeconds": "思考了几秒",
-  "thoughtForDuration": "思考了 {{duration}} 秒",
   "time": {
     "justNow": "刚刚",
     "minAgo": "{{count}} 分钟前",

@@ -2,9 +2,8 @@ import type { RenderablePart } from './chat-message-adapter'
 import type { ChatMessage, MessagePart } from '../types/message'
 
 /**
- * Result-focused display mode: an assistant turn's parts are reinterpreted as
- * ordered "regions" so the renderer can keep text visible while collapsing the
- * thinking + tool-use runs ("process regions") into a compact ghost.
+ * Split an assistant turn into ordered regions. Text stays visible while each
+ * run of thinking and tool use can collapse into a timeline summary.
  *
  * This is a pure view transform. It does not mutate the message store or touch
  * tool_results (which live in separate messages and are re-linked by
@@ -72,14 +71,14 @@ function sameRefs(a: ChatMessage[], b: ChatMessage[]): boolean {
 }
 
 /**
- * Result-focused mode: a single user turn can span multiple assistant messages
+ * A single user turn can span multiple assistant messages
  * in the SDK transcript (the API stores one assistant message per tool step,
  * with results in separate user messages that are already filtered out). Merge
  * consecutive assistant messages into one so the whole turn's thinking + tool
  * runs collapse into a single ghost instead of one ghost per step.
  *
- * The merged message's id joins the source ids with '|' so the drawer can split
- * it back apart to read each source message. Single assistant messages pass
+ * The merged message's id joins the source ids with '|' so search can map
+ * each source message to the same row. Single assistant messages pass
  * through unchanged (preserving their real id for search/scroll).
  */
 

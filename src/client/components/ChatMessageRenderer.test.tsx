@@ -6,7 +6,6 @@ import ChatMessageRenderer, {
   type RenderableMessage,
 } from './ChatMessageRenderer'
 import type { MessageSearchMatch } from '../hooks/useMessageSearch'
-import type { WorkflowState } from '../types/message'
 import {
   rehypePromptReferenceChips,
   rehypePromptSearchHighlights,
@@ -45,15 +44,9 @@ vi.mock('react-i18next', () => ({
   I18nextProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }))
 
-let mockStoreState: { workflows: Record<string, WorkflowState[]>; subagents: Record<string, unknown[]> } = {
-  workflows: {},
-  subagents: {},
-}
-
 vi.mock('../stores/chat-store', () => ({
-  useChatStore: vi.fn((selector: (state: typeof mockStoreState) => unknown) =>
-    selector(mockStoreState),
-  ),
+  useChatStore: (selector: (state: { subagents: Record<string, never[]> }) => unknown) =>
+    selector({ subagents: {} }),
 }))
 
 function makeTextMessage(text: string, role: 'user' | 'assistant' | 'system' = 'assistant'): RenderableMessage {
@@ -63,7 +56,6 @@ function makeTextMessage(text: string, role: 'user' | 'assistant' | 'system' = '
     parts: [{ type: 'text', text }],
   }
 }
-
 
 const baseProps = {
   resultMap: new Map(),
@@ -148,9 +140,6 @@ describe('ChatMessageRenderer historical images', () => {
 })
 
 describe('ChatMessageRenderer search highlights', () => {
-  beforeEach(() => {
-    mockStoreState = { workflows: {}, subagents: {} }
-  })
   it('renders inline highlights for user text', () => {
     const message = makeTextMessage('hello world', 'user')
     const matches: MessageSearchMatch[] = [
@@ -200,52 +189,28 @@ describe('ChatMessageRenderer search highlights', () => {
     expect(screen.getByText('hello world')).toBeInTheDocument()
   })
 
-  it('marks tool input/output code blocks when they match', () => {
+  it('reveals the matching tool step and its display name inline', () => {
     const message: RenderableMessage = {
       id: 'msg-1',
       role: 'assistant',
-      parts: [
-        {
-          type: 'tool_use',
-          toolUseId: 'tu-1',
-          toolName: 'read_file',
-          input: { path: '/config.json' },
-          isStreaming: false,
-        },
-      ],
+      parts: [{
+        type: 'tool_use',
+        toolUseId: 'tu-1',
+        toolName: 'mcp__server__fetch',
+        input: { url: 'https://example.com' },
+        isStreaming: false,
+        sourceMessageId: 'msg-1',
+        sourcePartIndex: 0,
+        meta: { displayName: 'Web Fetch' },
+      }],
     }
-    const matches: MessageSearchMatch[] = [
-      { messageId: 'msg-1', partIndex: 0, start: 0, end: 6 },
-    ]
-    render(<ChatMessageRenderer {...baseProps} message={message} searchMatches={matches} currentMatch={matches[0]} />)
-
-    const container = document.querySelector('[data-language="json"]')
-    expect(container).toHaveClass('ring-1')
-  })
-
-  it('renders tool_use_meta display name and icon', () => {
-    const message: RenderableMessage = {
-      id: 'msg-1',
-      role: 'assistant',
-      parts: [
-        {
-          type: 'tool_use',
-          toolUseId: 'tu-1',
-          toolName: 'mcp__server__fetch',
-          input: { url: 'https://example.com' },
-          isStreaming: false,
-          meta: {
-            displayName: 'Web Fetch',
-            iconUrl: 'https://example.com/icon.png',
-          },
-        },
-      ],
-    }
-    render(<ChatMessageRenderer {...baseProps} message={message} />)
-
-    expect(screen.getByText('Web Fetch')).toBeInTheDocument()
-    const img = document.querySelector('img[src="https://example.com/icon.png"]')
-    expect(img).toBeInTheDocument()
+    const match = { messageId: 'msg-1', partIndex: 0, start: 0, end: 6 }
+    const { rerender } = render(<ChatMessageRenderer {...baseProps} message={message} />)
+    expect(screen.queryByText('Parameters')).not.toBeInTheDocument()
+    rerender(<ChatMessageRenderer {...baseProps} message={message} searchMatches={[match]} currentMatch={match} />)
+    expect(screen.getByText('Parameters').closest('[data-search-active]')).toBeVisible()
+    expect(screen.getByRole('button', { name: /^Web Fetch/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('renders api_retry system messages as subtle inline text', () => {
@@ -439,177 +404,7 @@ describe('ChatMessageRenderer timestamps', () => {
   })
 })
 
-describe('ChatMessageRenderer Workflow card', () => {
-  function makeWorkflowMessage(toolUseId: string): RenderableMessage {
-    return {
-      id: 'msg-wf',
-      role: 'assistant',
-      parts: [
-        {
-          type: 'tool_use',
-          toolUseId,
-          toolName: 'Workflow',
-          input: { name: 'Deep Research' },
-          isStreaming: false,
-        },
-      ],
-    }
-  }
-
-  function makeResultMap(toolUseId: string, runId: string) {
-    return new Map([
-      [
-        toolUseId,
-        {
-          type: 'tool_result' as const,
-          toolUseId,
-          output: JSON.stringify({ status: 'async_launched', runId }),
-          isError: false,
-          toolUseResult: {
-            status: 'async_launched',
-            runId,
-            taskId: 'task-1',
-            workflowName: 'Deep Research',
-          },
-        },
-      ],
-    ])
-  }
-
-  beforeEach(() => {
-    mockStoreState = { workflows: {}, subagents: {} }
-  })
-
-  it('renders Workflow card with status badge and progress hint', () => {
-    mockStoreState = {
-      workflows: {
-        'session-1': [
-          {
-            runId: 'wf-1',
-            sessionId: 'session-1',
-            toolUseId: 'tu-wf-1',
-            workflowName: 'Deep Research',
-            status: 'running',
-            startTime: Date.now(),
-            agentCount: 3,
-            phases: [{ title: 'Research phase' }],
-            progress: [
-              { type: 'workflow_phase', index: 0, title: 'Research phase' },
-              { type: 'workflow_agent', index: 0, agentId: 'a1', state: 'done' },
-              { type: 'workflow_agent', index: 1, agentId: 'a2', state: 'running' },
-              { type: 'workflow_agent', index: 2, agentId: 'a3' },
-            ],
-            subagents: [],
-          },
-        ],
-      },
-      subagents: {},
-    }
-
-    const message = makeWorkflowMessage('tu-wf-1')
-    const resultMap = makeResultMap('tu-wf-1', 'wf-1')
-    render(<ChatMessageRenderer {...baseProps} message={message} resultMap={resultMap} />)
-
-    expect(screen.getByText('Deep Research')).toBeInTheDocument()
-    expect(screen.getByText('workflowStatus.running')).toBeInTheDocument()
-    expect(screen.getByText('Research phase')).toBeInTheDocument()
-    expect(screen.getByText('workflowSubagentCountWithRunning')).toBeInTheDocument()
-  })
-
-  it('calls onOpenWorkflow with runId when card is clicked', async () => {
-    const onOpenWorkflow = vi.fn()
-    mockStoreState = {
-      workflows: {
-        'session-1': [
-          {
-            runId: 'wf-2',
-            sessionId: 'session-1',
-            status: 'running',
-            startTime: Date.now(),
-            agentCount: 0,
-            phases: [],
-            progress: [],
-            subagents: [],
-          },
-        ],
-      },
-      subagents: {},
-    }
-
-    const message = makeWorkflowMessage('tu-wf-2')
-    const resultMap = makeResultMap('tu-wf-2', 'wf-2')
-    render(
-      <ChatMessageRenderer
-        {...baseProps}
-        message={message}
-        resultMap={resultMap}
-        onOpenWorkflow={onOpenWorkflow}
-      />,
-    )
-
-    await userEvent.click(screen.getByRole('button'))
-    expect(onOpenWorkflow).toHaveBeenCalledWith('wf-2')
-  })
-
-  it('falls back to generic tool card when Workflow result has no runId', () => {
-    const message: RenderableMessage = {
-      id: 'msg-wf',
-      role: 'assistant',
-      parts: [
-        {
-          type: 'tool_use',
-          toolUseId: 'tu-wf-3',
-          toolName: 'Workflow',
-          input: { name: 'Deep Research' },
-          isStreaming: false,
-        },
-      ],
-    }
-    const resultMap = new Map([
-      [
-        'tu-wf-3',
-        {
-          type: 'tool_result' as const,
-          toolUseId: 'tu-wf-3',
-          output: 'launched',
-          isError: false,
-        },
-      ],
-    ])
-
-    render(<ChatMessageRenderer {...baseProps} message={message} resultMap={resultMap} />)
-
-    expect(screen.getByText('Workflow')).toBeInTheDocument()
-    expect(screen.getByText('name: Deep Research')).toBeInTheDocument()
-  })
-
-  it('continues to render non-Workflow tools as before', () => {
-    const message: RenderableMessage = {
-      id: 'msg-tool',
-      role: 'assistant',
-      parts: [
-        {
-          type: 'tool_use',
-          toolUseId: 'tu-read',
-          toolName: 'read_file',
-          input: { path: '/config.json' },
-          isStreaming: false,
-        },
-      ],
-    }
-
-    render(<ChatMessageRenderer {...baseProps} message={message} />)
-
-    expect(screen.getByText('read_file')).toBeInTheDocument()
-    expect(screen.getByText('/config.json')).toBeInTheDocument()
-  })
-})
-
 describe('ChatMessageRenderer JSON text parts', () => {
-  beforeEach(() => {
-    mockStoreState = { workflows: {}, subagents: {} }
-  })
-
   it('renders an assistant JSON text part as StructuredReport (AE1)', () => {
     const message = makeTextMessage('{"a":1}', 'assistant')
     render(<ChatMessageRenderer {...baseProps} message={message} />)
@@ -698,103 +493,12 @@ describe('ChatMessageRenderer JSON text parts', () => {
 })
 
 describe('ChatMessageRenderer tool expansion', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   const toolMessage = (
     parts: RenderableMessage['parts'],
     id = 'msg-tool',
   ): RenderableMessage => ({ id, role: 'assistant', parts })
 
-  it('renders tool cards collapsed by default in linear mode', () => {
-    const message = toolMessage([
-      {
-        type: 'tool_use',
-        toolUseId: 'tu-read',
-        toolName: 'read_file',
-        input: { path: '/config.json' },
-        isStreaming: false,
-      },
-    ])
-
-    render(<ChatMessageRenderer {...baseProps} message={message} />)
-
-    expect(screen.getByText('read_file')).toBeInTheDocument()
-    expect(screen.queryByText('Parameters')).not.toBeInTheDocument()
-    const toggle = screen.getByRole('button', { name: 'expandToolDetails' })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('button', { name: /showDetails/i })).not.toBeInTheDocument()
-  })
-
-  it('toggles a card via the header icon; multiple cards expand independently', async () => {
-    const user = userEvent.setup()
-    const message = toolMessage([
-      {
-        type: 'tool_use',
-        toolUseId: 'tu-1',
-        toolName: 'read_file',
-        input: { path: '/a.json' },
-        isStreaming: false,
-      },
-      {
-        type: 'tool_use',
-        toolUseId: 'tu-2',
-        toolName: 'read_file',
-        input: { path: '/b.json' },
-        isStreaming: false,
-      },
-    ])
-    const resultMap = new Map([
-      ['tu-1', { type: 'tool_result' as const, toolUseId: 'tu-1', output: 'alpha-result-body', isError: false }],
-      ['tu-2', { type: 'tool_result' as const, toolUseId: 'tu-2', output: 'beta-result-body', isError: false }],
-    ])
-
-    render(<ChatMessageRenderer {...baseProps} message={message} resultMap={resultMap} />)
-
-    expect(screen.queryByText('alpha-result-body')).not.toBeInTheDocument()
-    expect(screen.queryByText('beta-result-body')).not.toBeInTheDocument()
-
-    const toggles = screen.getAllByRole('button', { name: 'expandToolDetails' })
-    expect(toggles).toHaveLength(2)
-
-    await user.click(toggles[0])
-    expect(screen.getByText('alpha-result-body')).toBeInTheDocument()
-    expect(screen.queryByText('beta-result-body')).not.toBeInTheDocument()
-    expect(toggles[0]).toHaveAttribute('aria-expanded', 'true')
-    expect(toggles[1]).toHaveAttribute('aria-expanded', 'false')
-
-    await user.click(toggles[0])
-    expect(screen.queryByText('alpha-result-body')).not.toBeInTheDocument()
-    expect(toggles[0]).toHaveAttribute('aria-expanded', 'false')
-  })
-
-  it('caps the expanded body at 40vh with internal scroll and no show more/less', async () => {
-    const user = userEvent.setup()
-    const message = toolMessage([
-      {
-        type: 'tool_use',
-        toolUseId: 'tu-read',
-        toolName: 'read_file',
-        input: { path: '/config.json' },
-        isStreaming: false,
-      },
-    ])
-
-    render(<ChatMessageRenderer {...baseProps} message={message} />)
-
-    await user.click(screen.getByRole('button', { name: 'expandToolDetails' }))
-
-    const body = screen.getByText('Parameters').closest('[data-tool-content]')
-    expect(body).toHaveClass('max-h-[40vh]')
-    expect(body).toHaveClass('overflow-y-auto')
-    expect(screen.queryByRole('button', { name: /show details/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /hide details/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /show more/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /show less/i })).not.toBeInTheDocument()
-  })
-
-  it('keeps a streaming tool card collapsed, then follows the stream in the outer scroll container once expanded', async () => {
+  it('follows streaming input inside an expanded step until the user scrolls away', async () => {
     const user = userEvent.setup()
     const message = toolMessage(
       [
@@ -812,14 +516,11 @@ describe('ChatMessageRenderer tool expansion', () => {
 
     const { rerender } = render(<ChatMessageRenderer {...baseProps} message={message} />)
 
-    // Collapsed while streaming: the header badge is the only progress indicator.
-    expect(screen.getByText('Bash')).toBeInTheDocument()
-    expect(screen.getByText('Pending')).toBeInTheDocument()
     expect(
       screen.queryByText((content) => content.includes('command":"npm')),
     ).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'expandToolDetails' }))
+    await user.click(screen.getByRole('button', { name: /^timeline.command/ }))
     const preview = screen.getByText((content) => content.includes('command":"npm'))
     expect(preview).toBeInTheDocument()
     // The preview itself carries no nested expand toggle.
@@ -872,128 +573,5 @@ describe('ChatMessageRenderer tool expansion', () => {
     fireEvent.scroll(scrollContainer)
     rerender(<ChatMessageRenderer {...baseProps} message={streamed('{"command":"npm test -- --watch --ci"')} />)
     expect(followWrite).toBe(500)
-  })
-
-  it('force-expands a card containing the current search match and stays expanded when the match moves away', () => {
-    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView')
-    const message = toolMessage(
-      [
-        {
-          type: 'tool_use',
-          toolUseId: 'tu-1',
-          toolName: 'read_file',
-          input: { path: '/config.json' },
-          isStreaming: false,
-        },
-      ],
-      'msg-1',
-    )
-    const matches: MessageSearchMatch[] = [
-      { messageId: 'msg-1', partIndex: 0, start: 0, end: 6 },
-    ]
-
-    const { rerender } = render(
-      <ChatMessageRenderer
-        {...baseProps}
-        message={message}
-        searchMatches={matches}
-        currentMatch={matches[0]}
-      />,
-    )
-
-    // Expanded without a click, ring preserved, hit scrolled into view.
-    expect(screen.getByText('Parameters')).toBeInTheDocument()
-    const cardRoot = screen.getByText('read_file').closest('[data-state]') as HTMLElement
-    expect(cardRoot).toHaveClass('ring-1')
-    expect(cardRoot).toHaveClass('ring-accent')
-    expect(cardRoot).toHaveClass('bg-accent/5')
-    expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' })
-
-    // One-way semantics: losing the current match must not collapse the card.
-    rerender(
-      <ChatMessageRenderer
-        {...baseProps}
-        message={message}
-        searchMatches={matches}
-        currentMatch={null}
-      />,
-    )
-    expect(screen.getByText('Parameters')).toBeInTheDocument()
-  })
-
-  it('keeps a collapsed card ringed at the root for a non-current search match', () => {
-    const message = toolMessage(
-      [
-        {
-          type: 'tool_use',
-          toolUseId: 'tu-1',
-          toolName: 'read_file',
-          input: { path: '/config.json' },
-          isStreaming: false,
-        },
-      ],
-      'msg-1',
-    )
-    const matches: MessageSearchMatch[] = [
-      { messageId: 'msg-1', partIndex: 0, start: 0, end: 6 },
-    ]
-
-    render(
-      <ChatMessageRenderer
-        {...baseProps}
-        message={message}
-        searchMatches={matches}
-        currentMatch={null}
-      />,
-    )
-
-    const cardRoot = screen.getByText('read_file').closest('[data-state]') as HTMLElement
-    expect(cardRoot).toHaveAttribute('data-state', 'closed')
-    expect(cardRoot).toHaveClass('ring-1')
-    expect(cardRoot).toHaveClass('ring-accent/30')
-    expect(cardRoot).not.toHaveClass('ring-accent')
-    expect(screen.queryByText('Parameters')).not.toBeInTheDocument()
-  })
-
-  it('shows only Parameters for a completed call without a result once expanded', async () => {
-    const user = userEvent.setup()
-    const message = toolMessage([
-      {
-        type: 'tool_use',
-        toolUseId: 'tu-1',
-        toolName: 'read_file',
-        input: { path: '/config.json' },
-        isStreaming: false,
-      },
-    ])
-
-    render(<ChatMessageRenderer {...baseProps} message={message} />)
-
-    await user.click(screen.getByRole('button', { name: 'expandToolDetails' }))
-    expect(screen.getByText('Parameters')).toBeInTheDocument()
-    expect(screen.queryByText('Result')).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Error' })).not.toBeInTheDocument()
-  })
-
-  it('renders the Error section for an error result once expanded', async () => {
-    const user = userEvent.setup()
-    const message = toolMessage([
-      {
-        type: 'tool_use',
-        toolUseId: 'tu-1',
-        toolName: 'read_file',
-        input: { path: '/config.json' },
-        isStreaming: false,
-      },
-    ])
-    const resultMap = new Map([
-      ['tu-1', { type: 'tool_result' as const, toolUseId: 'tu-1', output: 'boom happened', isError: true }],
-    ])
-
-    render(<ChatMessageRenderer {...baseProps} message={message} resultMap={resultMap} />)
-
-    await user.click(screen.getByRole('button', { name: 'expandToolDetails' }))
-    expect(screen.getByRole('heading', { name: 'Error' })).toBeInTheDocument()
-    expect(screen.getByText('boom happened')).toBeInTheDocument()
   })
 })

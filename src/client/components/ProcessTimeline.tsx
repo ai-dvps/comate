@@ -165,9 +165,9 @@ function ProcessTimeline({
   else if (liveAgents && (!expanded || !running || (active?.kind === 'agent' && !thinking))) {
     const progress = t('timeline.agentsRunning', { count: liveAgents })
     summary = !expanded && items.length > liveAgents
-      ? `${t('displayMode.steps', { count: items.length })} · ${progress}`
+      ? `${t('timeline.steps', { count: items.length })} · ${progress}`
       : progress
-  } else if (running && thinking) summary = t('displayMode.thinking')
+  } else if (running && thinking) summary = t('timeline.thinking')
   else if (running && active) summary = activeSummary(active, t)
   else if (running) summary = t('timeline.processing')
   else if (errors.length) {

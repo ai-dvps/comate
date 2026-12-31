@@ -77,8 +77,6 @@ const appSettings = {
     appSettings.uiFontSize = clampFontSize(value);
     emitAppSettingsChange();
   }),
-  displayMode: 'result' as const,
-  setDisplayMode: vi.fn(),
   reopenLastWorkspace: false,
   setReopenLastWorkspace: vi.fn(),
   useModifierToSubmit: true,

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { ArrowDown, Bot } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import type { DisplayMode } from '../hooks/use-app-settings'
 import { useConversationFollow } from '../hooks/use-conversation-follow'
 import { useMessageLabels } from './use-message-labels'
 import type { MessageSearchMatch } from '../hooks/useMessageSearch'
@@ -18,9 +17,7 @@ interface ConversationListProps {
   workspaceId?: string
   rows: ConversationRenderRow[]
   projection: ConversationProjection
-  displayMode: DisplayMode
   chatFontSize: number
-  onOpenWorkflow?: (runId: string) => void
   isVisible: boolean
   searchMatches: MessageSearchMatch[]
   currentMatch: MessageSearchMatch | null
@@ -32,9 +29,7 @@ export default function ConversationList({
   rows,
   workspaceId,
   projection,
-  displayMode,
   chatFontSize,
-  onOpenWorkflow,
   isVisible,
   searchMatches,
   currentMatch,
@@ -107,15 +102,6 @@ export default function ConversationList({
     wasVisibleRef.current = isVisible
   }, [alignToBottom, follow, isVisible, rows.length])
 
-  const previousModeRef = useRef(displayMode)
-  useLayoutEffect(() => {
-    if (previousModeRef.current !== displayMode) {
-      previousModeRef.current = displayMode
-      follow.resetForDisplayMode()
-      if (rows.length > 0) alignToBottom()
-    }
-  }, [alignToBottom, displayMode, follow, rows.length])
-
   const initializedRef = useRef(false)
   useLayoutEffect(() => {
     if (!initializedRef.current && rows.length > 0) {
@@ -170,7 +156,6 @@ export default function ConversationList({
   return (
     <div className="relative flex min-h-0 flex-1 overflow-hidden">
       <div
-        key={displayMode}
         ref={scrollerRef}
         className="min-h-0 flex-1 overflow-y-auto bg-work"
         data-testid="conversation-list-scroll"
@@ -194,12 +179,10 @@ export default function ConversationList({
               <ConversationRow
                 labels={labels}
                 row={row}
-                onOpenWorkflow={onOpenWorkflow}
                 sessionId={sessionId}
                 autoApprovedTools={autoApprovedTools}
                 searchMatches={searchMatches}
                 currentMatch={currentMatch}
-                displayMode={displayMode}
               />
             </div>
           ))}

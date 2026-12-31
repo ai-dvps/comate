@@ -1,7 +1,6 @@
 import type { MessageLabels } from './use-message-labels'
 import { memo } from 'react'
 
-import type { DisplayMode } from '../hooks/use-app-settings'
 import type { MessageSearchMatch } from '../hooks/useMessageSearch'
 import type { ViewItem } from '../lib/cli-meta'
 import type { ResultFocusRegion } from '../lib/result-focus-view'
@@ -24,12 +23,10 @@ export interface ConversationRenderRow {
 interface ConversationRowProps {
   labels: MessageLabels
   row: ConversationRenderRow
-  onOpenWorkflow?: (runId: string) => void
   sessionId: string
   autoApprovedTools?: Record<string, 'auto' | 'readonly'>
   searchMatches?: MessageSearchMatch[]
   currentMatch?: MessageSearchMatch | null
-  displayMode: DisplayMode
 }
 
 function sameViewItem(left: ViewItem, right: ViewItem): boolean {
@@ -46,12 +43,10 @@ function sameViewItem(left: ViewItem, right: ViewItem): boolean {
 function ConversationRow({
   row,
   labels,
-  onOpenWorkflow,
   sessionId,
   autoApprovedTools,
   searchMatches,
   currentMatch,
-  displayMode,
 }: ConversationRowProps) {
   const { item } = row
   if (item.kind === 'meta') {
@@ -77,12 +72,10 @@ function ConversationRow({
       labels={labels}
       message={adapted}
       resultMap={messageResultMap}
-      onOpenWorkflow={onOpenWorkflow}
       sessionId={sessionId}
       autoApprovedTools={autoApprovedTools}
       searchMatches={searchMatches}
       currentMatch={currentMatch}
-      displayMode={displayMode}
       resultRegions={row.resultRegions}
       executing={row.executing}
       pendingToolUseId={row.pendingToolUseId}
@@ -97,11 +90,9 @@ export default memo(ConversationRow, (previous, next) => (
   previous.row.executing === next.row.executing &&
   previous.row.pendingToolUseId === next.row.pendingToolUseId &&
   previous.row.resultMap === next.row.resultMap &&
-  previous.onOpenWorkflow === next.onOpenWorkflow &&
   previous.labels === next.labels &&
   previous.sessionId === next.sessionId &&
   previous.autoApprovedTools === next.autoApprovedTools &&
   previous.searchMatches === next.searchMatches &&
-  previous.currentMatch === next.currentMatch &&
-  previous.displayMode === next.displayMode
+  previous.currentMatch === next.currentMatch
 ))

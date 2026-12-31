@@ -54,7 +54,7 @@ function ProcessRegionGhost({
 
   const info = ghostLatestLabel(latest)
   const toolName = info.kind === 'tool' ? info.name : undefined
-  const thinkingLabel = t('displayMode.thinking')
+  const thinkingLabel = t('timeline.thinking')
   // While the latest tool streams, its input is incomplete ({}) — show the name
   // only and reveal the parameter once the input lands (KTD4).
   const value = info.kind === 'tool' && latest.type === 'tool_use' && !latest.isStreaming ? info.value : undefined
@@ -71,8 +71,8 @@ function ProcessRegionGhost({
   const startTime = findFirstTimestamp(region.timestamps)
   const endTime = isStreaming ? undefined : resultEnd ?? findLastTimestamp(region.timestamps)
   const duration = useElapsed(startTime, endTime, isStreaming)
-  const durationPlaceholder = t('displayMode.durationPlaceholder')
-  const lessThanOneSecond = t('displayMode.durationLessThanOneSecond')
+  const durationPlaceholder = t('timeline.durationPlaceholder')
+  const lessThanOneSecond = t('timeline.durationLessThanOneSecond')
   const displayDuration = duration === '0s' ? lessThanOneSecond : duration
 
   // Throttle live duration announcements so screen readers are not interrupted
@@ -96,7 +96,7 @@ function ProcessRegionGhost({
   const displayAnnounced =
     announcedDuration === '0s' ? lessThanOneSecond : announcedDuration
 
-  const ariaLabel = t('displayMode.ghostLabel', { count: stepCount, latest: summary ?? label })
+  const ariaLabel = t('timeline.ghostLabel', { count: stepCount, latest: summary ?? label })
   const Icon = waiting ? ShieldQuestion : isStreaming ? LoaderCircle : hasError ? AlertCircle : summary ? CircleCheck : History
   return (
     <button
@@ -126,7 +126,7 @@ function ProcessRegionGhost({
           {summary}
         </span>
       ) : (
-        <span className="shrink-0 whitespace-nowrap tabular-nums">{t('displayMode.steps', { count: stepCount })}</span>
+        <span className="shrink-0 whitespace-nowrap tabular-nums">{t('timeline.steps', { count: stepCount })}</span>
       )}
       <span aria-hidden="true">·</span>
       <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-text-tertiary" data-testid="duration-visible">

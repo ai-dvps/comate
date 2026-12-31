@@ -1,17 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, Layers, Workflow as WorkflowIcon, X } from 'lucide-react'
+import { Workflow as WorkflowIcon, X } from 'lucide-react'
 
-import { useAppSettings } from '../hooks/use-app-settings'
 import { useChatStore } from '../stores/chat-store'
 import { getWorkflowPhaseIndex, getCurrentPhaseTitle } from '../lib/workflow-utils'
 import { cn } from './ui/utils'
-import ChatMessageRenderer from './ChatMessageRenderer'
 import SubagentBriefStatus from './SubagentBriefStatus'
-import { adaptChatMessage, buildResultMap, type RenderablePart, type RenderableMessage } from './chat-message-adapter'
-import { groupMessageParts } from './message-grouping'
-import { type DrawerView, topView, canGoBack } from './detail-drawer-view'
-import type { ChatMessage } from '../types/message'
 
 /* ------------------------------------------------------------------ */
 /*  Shell                                                              */
@@ -24,30 +18,25 @@ const FOCUSABLE_SELECTOR =
   'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
 interface DetailDrawerProps {
-  stack: DrawerView[]
+  runId: string
   sessionId: string
   width: number
   onWidthChange: (width: number) => void
-  onPop: () => void
   onClose: () => void
 }
 
 export default function DetailDrawer({
-  stack,
+  runId,
   sessionId,
   width,
   onWidthChange,
-  onPop,
   onClose,
 }: DetailDrawerProps) {
   const { t } = useTranslation('chat')
-  const { chatFontSize } = useAppSettings()
   const asideRef = useRef<HTMLElement>(null)
   const previouslyFocused = useRef<HTMLElement | null>(null)
   const closeTimerRef = useRef<number | null>(null)
   const [isClosing, setIsClosing] = useState(false)
-  const view = topView(stack)
-  const showBack = canGoBack(stack)
 
   const handleClose = useCallback(() => {
     if (isClosing) return
@@ -67,9 +56,8 @@ export default function DetailDrawer({
     }
   }, [])
 
-  // Focus + Escape + Tab trap. Re-focuses on view swap (push/pop) per R9.
   useEffect(() => {
-    if (!view || isClosing) return
+    if (isClosing) return
     previouslyFocused.current = (document.activeElement as HTMLElement) ?? null
     const aside = asideRef.current
     aside?.focus()
@@ -98,7 +86,7 @@ export default function DetailDrawer({
       window.removeEventListener('keydown', onKey)
       previouslyFocused.current?.focus?.()
     }
-  }, [view, isClosing, handleClose])
+  }, [runId, isClosing, handleClose])
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
@@ -123,9 +111,7 @@ export default function DetailDrawer({
     [width, onWidthChange],
   )
 
-  if (!view) return null
-
-  const title = viewTitle(view, t)
+  const title = t('workflow')
   const drawerStyle = {
     width,
     '--detail-drawer-width': `${width}px`,
@@ -154,18 +140,7 @@ export default function DetailDrawer({
 
       {/* Header */}
       <div className="flex flex-shrink-0 items-center gap-2 border-b border-border/50 px-3 py-3">
-        {showBack && (
-          <button
-            type="button"
-            onClick={onPop}
-            aria-label={t('back')}
-            title={t('back')}
-            className="rounded-md p-1 text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-secondary"
-          >
-            <ChevronLeft className="size-4" />
-          </button>
-        )}
-        <ViewIcon view={view} />
+        <WorkflowIcon className="size-4 shrink-0 text-text-tertiary" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">
           {title}
         </span>
@@ -183,114 +158,12 @@ export default function DetailDrawer({
         </button>
       </div>
 
-      {/* Body */}
-      <div
-        className="min-h-0 flex-1 overflow-y-auto p-3"
-        data-testid={view.kind === 'process' ? 'process-region-content' : undefined}
-        style={view.kind === 'process' ? { fontSize: chatFontSize } : undefined}
-      >
-        {view.kind === 'process' && (
-          <ProcessBody
-            messageId={view.messageId}
-            regionIndex={view.regionIndex}
-            sessionId={sessionId}
-          />
-        )}
-        {view.kind === 'workflow' && (
-          <WorkflowBody
-            runId={view.runId}
-            sessionId={sessionId}
-          />
-        )}
+      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        <WorkflowBody runId={runId} sessionId={sessionId} />
       </div>
     </aside>
   )
 }
-
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
-
-function viewTitle(view: DrawerView, t: ReturnType<typeof useTranslation>['t']): string {
-  if (view.kind === 'process') return t('displayMode.processRegion')
-  return t('workflow')
-}
-
-function ViewIcon({ view }: { view: DrawerView }) {
-  if (view.kind === 'process') return <Layers className="size-4 shrink-0 text-text-tertiary" />
-  return <WorkflowIcon className="size-4 shrink-0 text-text-tertiary" />
-}
-
-/* ------------------------------------------------------------------ */
-/*  Process body                                                       */
-/* ------------------------------------------------------------------ */
-
-function collectAssistantTurn(messages: ChatMessage[], messageId: string): ChatMessage[] {
-  const anchorId = messageId.split('|')[0]
-  const anchorIndex = messages.findIndex((message) => message.id === anchorId)
-  if (anchorIndex < 0) return []
-
-  const turnMessages: ChatMessage[] = []
-  for (let index = anchorIndex; index < messages.length; index += 1) {
-    const message = messages[index]
-    if (message.role === 'assistant') {
-      turnMessages.push(message)
-      continue
-    }
-    const isToolResultOnly = message.role === 'user' && message.parts.length > 0 &&
-      message.parts.every((part) => part.type === 'tool_result')
-    if (!isToolResultOnly) break
-  }
-  return turnMessages
-}
-
-function ProcessBody({
-  messageId,
-  regionIndex,
-  sessionId,
-}: {
-  messageId: string
-  regionIndex: number
-  sessionId: string
-}) {
-  const messages = useChatStore((s) => s.messages[sessionId] ?? [])
-  const resultMap = useMemo(() => buildResultMap(messages), [messages])
-
-  const region = useMemo(() => {
-    const turnMessages = collectAssistantTurn(messages, messageId)
-    if (turnMessages.length === 0) return null
-    const parts: RenderablePart[] = []
-    for (const m of turnMessages) parts.push(...adaptChatMessage(m).parts)
-    return groupMessageParts(parts)[regionIndex] ?? null
-  }, [messages, messageId, regionIndex])
-
-  if (!region || region.type !== 'process') {
-    return <div className="p-4 text-sm text-text-secondary">No steps</div>
-  }
-
-  const detailMessage: RenderableMessage = {
-    id: `${messageId}-r${regionIndex}`,
-    role: 'assistant',
-    timestamp: undefined,
-    parts: region.parts,
-  }
-
-  return (
-    <ChatMessageRenderer
-      message={detailMessage}
-      resultMap={resultMap}
-      sessionId={sessionId}
-      displayMode="linear"
-      fullWidth
-      animateCollapsibleItems
-      lightweightToolHeaders
-    />
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/*  Workflow body                                                      */
-/* ------------------------------------------------------------------ */
 
 function WorkflowBody({
   runId,
@@ -370,7 +243,6 @@ function WorkflowBody({
             {workflow.subagents.map((subagent) => (
               <SubagentBriefStatus
                 key={subagent.parentToolUseId}
-                parentToolUseId={subagent.parentToolUseId}
                 sessionId={sessionId}
                 fallback={subagent}
               />
