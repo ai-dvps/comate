@@ -142,6 +142,16 @@ describe('WeComQueueWorker', { concurrency: false }, () => {
     assert.ok(mockMessages[0].claimedAt);
   });
 
+  it('does not dispatch a queued message when the recipient mapping changed', async () => {
+    const bot = createWecomBot('ws-1');
+    const user = addWecomUser(bot.id, 'enc-b', 'changed');
+    await createWecomSession('ws-1', user.id);
+    setupHappyPathMocks();
+    mockMessages.push(createMockMessage());
+    await (worker as unknown as { poll(): Promise<void> }).poll();
+    assert.equal(mockMessages[0].status, 'pending');
+  });
+
   it('releases claim when recipient runtime is busy', async () => {
     const workspaceId = 'ws-1';
     const bot = createWecomBot(workspaceId);

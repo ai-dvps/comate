@@ -41,7 +41,6 @@ import { sanitizeMcpClassificationOverrides } from './mcp-tool-classification.js
 import { BROWSER_TOOL_PREFIX } from './browser-tool-names.js';
 import { DEFAULT_DENY_GLOBS } from './bot-path-policy.js';
 import { getStorageDir } from '../storage/data-dir.js';
-import { resolveWecomCliPath } from '../utils/resolve-wecom-cli.js';
 import { isPlainObject } from '../utils/plain-object.js';
 import { diagLog } from '../utils/diag-logger.js';
 
@@ -74,15 +73,10 @@ export function capabilityDirForPath(
   return null;
 }
 
-/** WeCom API endpoints pre-allowed so the bundled wecom skills work out of the box (R2). */
+/** Keep existing bot network defaults independent of the host-side MCP. */
 export const WECOM_API_DOMAINS = ['qyapi.weixin.qq.com'] as const;
 
-/**
- * Sidecar loopback origins (KTD-9): the wecom CLI reaches the sidecar over
- * loopback, so loopback must stay reachable from the sandbox. Ports are not
- * expressible in allowedDomains; the granularity/reachability question is
- * tracked by the V10 empirical item.
- */
+/** Sidecar loopback origins used by built-in services. */
 export const LOOPBACK_DOMAINS = ['localhost', '127.0.0.1'] as const;
 
 /**
@@ -137,20 +131,10 @@ const BENIGN_ENV_VARS: ReadonlySet<string> = new Set([
   'EDITOR',
   'VISUAL',
   'NODE_ENV',
-  'WECOM_CLI_PATH',
   'COMATE_CLI_PATH',
   'COMATE_SERVER_URL',
   'COMATE_WORKSPACE_ROOT',
   'CLAUDE_CODE_DISABLE_CRON',
-  // U12 (KTD-28): the session's OWN capability token and wecom context path
-  // must stay visible to its own sandboxed commands — the wecom CLI reads
-  // them to authenticate against the loopback routes. They are injected
-  // post-derivation, so they never appear here in practice; listing them is
-  // the belt-and-braces against a future ordering change hiding the CLI's
-  // own credential from it. (The token name intentionally matches
-  // SECRET_ENV_NAME_PATTERN: secret to everyone EXCEPT its own session.)
-  'COMATE_SESSION_TOKEN',
-  'COMATE_WECOM_CONTEXT_FILE',
 ]);
 
 const SECRET_ENV_NAME_PATTERN = /(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|CERT|PRIVATE)/i;
@@ -353,27 +337,17 @@ export interface DeriveBotAccessOptions {
   providerEnv?: Record<string, string>;
   /** Final child env for the value-canary sweep. */
   childEnv?: Record<string, string | undefined>;
-  /** Include the bundled wecom plugin in the derived plugin set. */
-  wecomEnabled?: boolean;
   /** Absolute paths of the bot's enabled plugins (caller-resolved). */
   enabledPluginPaths?: string[];
   /** Home directory anchor (defaults to os.homedir(); injected in tests). */
   homeDir?: string;
   /** Comate data dir (defaults to getStorageDir(); injected in tests). */
   comateDataDir?: string;
-  /** wecom CLI path; undefined resolves dynamically, null omits the CLI dir. */
-  wecomCliPath?: string | null;
   /** Built-in marketplace path; undefined resolves dynamically, null omits. */
   marketplacePath?: string | null;
   builtinSkillsRoot?: string;
   builtinSkillsCliPath?: string;
 }
-
-function resolveCliDir(input: string | null | undefined): string | undefined {
-  const resolved = input === undefined ? resolveWecomCliPath() : (input ?? undefined);
-  return resolved ? path.dirname(resolved) : undefined;
-}
-
 
 /**
  * KTD-8 computed env-deny set: ⊇ settings env keys ∪ provider customEnvVars
@@ -542,7 +516,6 @@ export function deriveBotAccess(
   const comateDataDir = options.comateDataDir ?? getStorageDir();
   const claudeProjects = path.join(homeDir, '.claude', 'projects');
   const pluginCache = path.join(homeDir, '.claude', 'plugins', 'cache');
-  const cliDir = resolveCliDir(options.wecomCliPath);
   const role = member?.roleKey ?? 'normal';
   const envVars = computeCredentialEnvVars(options.settingsEnv, options.providerEnv, options.childEnv);
   const network = deriveNetwork(sanitizedPolicy);
@@ -564,7 +537,6 @@ export function deriveBotAccess(
       comateDataDir,
       claudeProjects,
       pluginCache,
-      cliDir,
       builtinSkillsRoot: options.builtinSkillsRoot,
       builtinSkillsCliPath: options.builtinSkillsCliPath,
       envVars,
@@ -581,7 +553,6 @@ export function deriveBotAccess(
       comateDataDir,
       claudeProjects,
       pluginCache,
-      cliDir,
       builtinSkillsRoot: options.builtinSkillsRoot,
       builtinSkillsCliPath: options.builtinSkillsCliPath,
       envVars,
@@ -611,7 +582,6 @@ interface RoleDerivationContext {
   comateDataDir: string;
   claudeProjects: string;
   pluginCache?: string;
-  cliDir?: string;
   builtinSkillsRoot?: string;
   builtinSkillsCliPath?: string;
   envVars: Array<{ name: string; mode: 'deny' }>;
@@ -671,7 +641,7 @@ function adminDerivation(ctx: RoleDerivationContext): BotAccessDerivation {
   const sensitive = ctx.sensitiveFileDenylist;
   const passlist = passlistRuleStrings(ctx.policy);
   const capabilityDirs = PUBLIC_CAPABILITY_DIRS.map((dir) => path.join(ws, '.claude', dir));
-  const allowRead = [ws, ctx.pluginCache, ctx.cliDir, ctx.builtinSkillsRoot, ctx.builtinSkillsCliPath].filter((p): p is string => typeof p === 'string');
+  const allowRead = [ws, ctx.pluginCache, ctx.builtinSkillsRoot, ctx.builtinSkillsCliPath].filter((p): p is string => typeof p === 'string');
 
   const sandbox: SandboxSettings = {
     ...baseSandbox(),
@@ -720,7 +690,7 @@ function normalDerivation(userDirName: string, ctx: RoleDerivationContext): BotA
   const passlist = passlistRuleStrings(ctx.policy);
   const userDir = path.join(ws, 'data', userDirName);
   const runtimeDir = path.join(userDir, '.runtime');
-  const allowRead = [ws, userDir, ctx.pluginCache, ctx.cliDir, ctx.builtinSkillsRoot, ctx.builtinSkillsCliPath].filter(
+  const allowRead = [ws, userDir, ctx.pluginCache, ctx.builtinSkillsRoot, ctx.builtinSkillsCliPath].filter(
     (p): p is string => typeof p === 'string',
   );
 

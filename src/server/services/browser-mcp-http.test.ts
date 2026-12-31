@@ -80,7 +80,7 @@ describe('browser-mcp-http (U6)', { concurrency: false }, () => {
     assert.equal((await post('s1', body, 'retired-global-browser-mcp-token')).status, 401);
     const wecom = capabilities.mintForSession({
       sessionId: 's1', workspaceId: 'ws-for-s1', botId: 'b1',
-      kind: 'wecom', audiences: ['wecom-cli'], runtimeGeneration: 'g1',
+      kind: 'wecom', audiences: ['wecom-mcp'], runtimeGeneration: 'g1',
     }).token;
     assert.equal((await post('s1', body, wecom)).status, 401);
     const other = capabilities.mintForSession({

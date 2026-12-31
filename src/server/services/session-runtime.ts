@@ -37,6 +37,7 @@ import {
   isBrowserUploadClassified,
 } from './browser-gate-state.js';
 import { browserAuditService } from './browser-audit.js';
+import { WECOM_MCP_KEY, WECOM_MCP_PREFIX } from './wecom-mcp-config.js';
 import { MANAGED_MCP_SERVER_KEY, managedMcpGateway } from './managed-mcp-gateway.js';
 
 
@@ -381,9 +382,11 @@ export class SessionRuntime {
     const hooks: Options['hooks'] = { ...this.options.hooks };
     const optionsWithCallback: Options = {
       ...this.options,
-      // The managed gateway owns approval so direct authenticated HTTP calls
+      // Host MCP handlers own approval so direct authenticated HTTP calls
       // cannot bypass it. Native backend approval must not prompt twice.
-      canUseTool: (name, input, extra) => name.startsWith(`mcp__${MANAGED_MCP_SERVER_KEY}__`) && managedMcpGateway.ownsApproval(this.sessionId)
+      canUseTool: (name, input, extra) =>
+        (name.startsWith(`mcp__${MANAGED_MCP_SERVER_KEY}__`) && managedMcpGateway.ownsApproval(this.sessionId)) ||
+        (name.startsWith(WECOM_MCP_PREFIX) && this.options.mcpServers?.[WECOM_MCP_KEY]?.type === 'http')
         ? Promise.resolve({ behavior: 'allow' as const, updatedInput: input })
         : canUseTool(name, input, extra),
       ...(Object.keys(hooks).length > 0 ? { hooks } : {}),
@@ -718,6 +721,15 @@ export class SessionRuntime {
         suppressAlwaysAllowRule: options.suppressAlwaysAllowRule,
       });
     };
+  }
+
+  async authorizeWecomMcpTool(tool: string, input: Record<string, unknown>, signal: AbortSignal): Promise<void> {
+    if (this.closed || signal.aborted || !this.options.canUseTool) throw new Error('WeCom session unavailable');
+    const id = randomUUID();
+    const decision = await this.options.canUseTool(WECOM_MCP_PREFIX + tool, input, {
+      signal, toolUseID: id, requestId: id,
+    });
+    if (this.closed || signal.aborted || decision?.behavior !== 'allow') throw new Error('WeCom operation was not approved');
   }
 
   async authorizeManagedMcpTool(name: string, input: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {

@@ -322,53 +322,18 @@ async function build() {
     );
   }
 
-  // 6. Bundle a self-contained WeCom CLI. Copying only dist/index.js leaves
-  // its command modules and package metadata behind, so the staged entrypoint
-  // cannot run outside the workspace.
-  console.log('\n--- Bundling self-contained WeCom CLI ---');
-  const wecomCliDir = join(resourcesDir, 'wecom-cli');
-  if (existsSync(wecomCliDir)) rmSync(wecomCliDir, { recursive: true, force: true });
-  mkdirSync(wecomCliDir, { recursive: true });
-  const wecomBundle = join(wecomCliDir, 'bundle.cjs');
-  run(
-    `npx esbuild ${join(rootDir, 'packages', 'wecom-cli', 'dist', 'index.js')} ` +
-      `--bundle --platform=node --target=node20 --format=cjs ` +
-      `--outfile=${wecomBundle} ` +
-      `--banner:js="const __wecomImportMetaUrl = require('node:url').pathToFileURL(__filename).href;"`,
-  );
-  const wecomPackage = JSON.parse(
-    readFileSync(join(rootDir, 'packages', 'wecom-cli', 'package.json'), 'utf8'),
-  ) as { name: string; version: string };
-  const fixedWecomBundle = readFileSync(wecomBundle, 'utf8')
-    .replace(
-      /var import_meta(\d*) = \{\};/g,
-      (_match, num) => `var import_meta${num} = { url: __wecomImportMetaUrl };`,
-    )
-    .replace(
-      /var packageJson = require\d*\("\.\.\/package\.json"\);/,
-      `var packageJson = ${JSON.stringify({ name: wecomPackage.name, version: wecomPackage.version })};`,
-    );
-  if (/require\d*\("\.\.\/package\.json"\)/.test(fixedWecomBundle)) {
-    throw new Error('self-contained WeCom CLI still contains a runtime package.json require');
-  }
-  writeFileSync(wecomBundle, fixedWecomBundle);
-  const wecomCliTriples = process.platform === 'darwin'
-    ? ['aarch64-apple-darwin', 'x86_64-apple-darwin']
-    : [hostTriple];
-  for (const triple of wecomCliTriples) {
-    const commandDir = join(wecomCliDir, triple);
-    mkdirSync(commandDir, { recursive: true });
-    const command = join(commandDir, triple.includes('windows') ? 'wecom.exe' : 'wecom');
-    run(`npx pkg ${wecomBundle} --targets ${getSidecarPkgTarget(triple)} --output ${command} --no-bytecode --public`);
-    if (!isFile(command)) throw new Error(`native WeCom CLI missing after pkg (${command})`);
-  }
-  const wecomCommand = join(wecomCliDir, hostTriple, platform === 'win32' ? 'wecom.exe' : 'wecom');
-  const wecomVersion = execFileSync(wecomCommand, ['--version'], {
-    env: { PATH: '' },
-    encoding: 'utf8',
-  }).trim();
-  if (!/^@webank\/wecom\/\d+\.\d+\.\d+/.test(wecomVersion)) {
-    throw new Error(`native WeCom CLI smoke check returned an unexpected version: ${wecomVersion}`);
+  // 6. The official CLI ships native executables. Only the sidecar runs it.
+  const wecomBinary = platform === 'win32' ? 'wecom-cli.exe' : 'wecom-cli';
+  const wecomCommand = join(resourcesDir, wecomBinary);
+  // Older builds staged a directory at the same path.
+  rmSync(join(resourcesDir, 'wecom-send.js'), { force: true });
+  rmSync(join(resourcesDir, 'wecom-cli'), { recursive: true, force: true });
+  copyFileSync(join(rootDir, 'node_modules', '@wecom', `cli-${platform}-${process.arch}`, 'bin', wecomBinary), wecomCommand);
+  chmodSync(wecomCommand, 0o755);
+  const wecomVersion = execFileSync(wecomCommand, ['--version'], { encoding: 'utf8', timeout: 5000 });
+  const pinnedVersion = readPkgJson(rootDir, 'node_modules', '@wecom', 'cli').version;
+  if (!wecomVersion.startsWith(`wecom-cli ${pinnedVersion} `)) {
+    throw new Error(`Unexpected official WeCom CLI version: ${wecomVersion}`);
   }
 
   // Copying only the entrypoint is insufficient because this CLI imports the
@@ -685,6 +650,11 @@ function stageDarwinPerArchResources(bundleBackends: Set<string>, isFile: (p: st
     );
   }
 
+  const wecomPkg = `@wecom/cli-darwin-${crossArch}`;
+  const wecomDeps = readPkgJson(rootDir, 'node_modules', '@wecom', 'cli').optionalDependencies as Record<string, string>;
+  if (!wecomDeps[wecomPkg]) throw new Error(`${wecomPkg} missing from @wecom/cli`);
+  stageNpmPackageFile(wecomPkg, wecomDeps[wecomPkg], 'bin/wecom-cli', join(crossTree, 'wecom-cli'));
+
   const rgPkg = `@vscode/ripgrep-darwin-${crossArch}`;
   const rgDeps = (readPkgJson(rootDir, 'node_modules', '@vscode', 'ripgrep')
     .optionalDependencies ?? {}) as Record<string, string>;
@@ -709,6 +679,7 @@ function stageDarwinPerArchResources(bundleBackends: Set<string>, isFile: (p: st
         ? [join('codex-runtime', 'vendor', `${treeArch === 'arm64' ? 'aarch64' : 'x86_64'}-apple-darwin`, 'bin', 'codex')]
         : []),
       'rg',
+      'wecom-cli',
       'better_sqlite3.node',
     ];
     for (const name of nativePayloads) {

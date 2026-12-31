@@ -193,6 +193,18 @@ describe('CodexBackendDriver interactions', () => {
     assert.doesNotMatch(JSON.stringify(config), /top-secret|browser-secret|Authorization|PROJECT_TOKEN/);
   });
 
+  it('passes WeCom credentials by reference only to the built-in loopback route', () => {
+    const configFor = (url: string) => codexThreadConfig({ mcpServers: { 'comate-wecom': {
+      type: 'http', url, headers: { Authorization: 'Bearer secret' },
+    } } });
+    const url = 'http://127.0.0.1:1234/mcp/wecom/session-1';
+    assert.deepEqual(configFor(url).mcp_servers, { 'comate-wecom': {
+      url, env_http_headers: { Authorization: 'COMATE_WECOM_MCP_AUTH' }, tool_timeout_sec: 2100, default_tools_approval_mode: 'approve',
+    } });
+    assert.equal(configFor('https://example.org/mcp/wecom/session-1').mcp_servers, undefined);
+    assert.equal(configFor(url + '/other').mcp_servers, undefined);
+  });
+
   it('passes only the managed loopback endpoint and an environment reference to Codex', () => {
     const config = codexThreadConfig({ mcpServers: { 'comate-managed': { type: 'http',
       url: 'http://127.0.0.1:1234/mcp/managed/session1', headers: { Authorization: 'Bearer managed-secret' },

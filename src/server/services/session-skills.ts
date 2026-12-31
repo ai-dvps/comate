@@ -10,7 +10,7 @@ export function sessionSkillOptions(session?: ChatSession | null): Options {
   const policy = bot ? botService.getRolePolicy(bot.id) : undefined;
   const isolated = session?.source === 'wecom' || session?.source === 'feishu'
     || (session?.source === 'scheduled' && !!session.botId);
-  const wecom = isolated && bot && botService.getChannelSettings(bot.id).wecom?.enabled;
+  const wecom = (session?.source === 'wecom' || session?.source === 'scheduled') && bot && botService.getChannelSettings(bot.id).wecom?.enabled;
   const builtin = getBuiltinSkills().filter(skill => {
     if (skill.name !== 'skill-manager') return wecom;
     if (!isolated) return true;

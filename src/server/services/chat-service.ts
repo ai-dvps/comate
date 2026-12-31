@@ -59,7 +59,7 @@ import type { SlashCommandDto } from '../types/initialization.js';
 import { resolveTranscriptDir } from './analytics-transcript-path.js';
 import { listWorkflowAgentIds, listWorkflowRunIds, loadWorkflowState } from './workflow-loader.js';
 import { resolveSdkBinary } from '../utils/resolve-sdk-binary.js';
-import { resolveWecomCliPath } from '../utils/resolve-wecom-cli.js';
+import { WECOM_MCP_AUTH_ENV, WECOM_MCP_KEY, WECOM_MCP_PREFIX, isWecomReadTool, WECOM_TOOL_TIMEOUT_MS } from './wecom-mcp-config.js';
 import { resolveComateCliPath } from '../utils/resolve-comate-cli.js';
 import { sidecarLog } from '../utils/sidecar-logger.js';
 import { diagLog } from '../utils/diag-logger.js';
@@ -132,9 +132,7 @@ import { mcpConfigService } from './mcp-config-service.js';
 import { getOutputStyle } from './output-style-app-settings.js';
 import {
   SESSION_TOKEN_ENV,
-  WECOM_CONTEXT_FILE_ENV,
   sessionCapabilityService,
-  writeSessionWecomContext,
 } from './session-capability-service.js';
 
 const FILE_TOOLS = new Set(['Read', 'Glob', 'Grep', 'Edit', 'Write', 'NotebookEdit']);
@@ -1801,9 +1799,9 @@ export class ChatService {
     botUserId?: string,
   ): Promise<SessionRuntime> {
     const local = workspaceStore.getLocalSession(sessionId);
-    // Reopening a scheduled bot run from the desktop must use the same
-    // permissions as the original unattended turn.
-    if (local?.source === 'scheduled' && local.botId) isBotSession = true;
+    // Reopening a bot chat or its scheduled run from the desktop must retain
+    // the original participant's tools and permission checks.
+    if (local?.botId && (local.source === 'wecom' || local.source === 'scheduled')) isBotSession = true;
     if (local?.backend === 'deepseek' && local.workspaceId !== workspaceId) {
       throw new ChatError('Session not found', 'SESSION_NOT_FOUND', 404);
     }
@@ -1945,6 +1943,11 @@ export class ChatService {
       const options: Options = backend === 'deepseek'
         ? { cwd: normalizeWindowsPath(workspace.folderPath), model: providerResolution.effective?.model ?? DEEPSEEK_MODEL }
         : await this.buildSdkOptions(workspace, session, isBotSession, botUserId, providerResolution, true);
+      const wecomServer = options.mcpServers?.[WECOM_MCP_KEY];
+      if ((backend === 'codex' || backend === 'opencode') && wecomServer?.type === 'http' && wecomServer.headers?.Authorization) {
+        // Both adapters use environment references to keep tokens out of persisted configuration.
+        options.env = { ...options.env, [WECOM_MCP_AUTH_ENV]: wecomServer.headers.Authorization };
+      }
       if (session.source === 'scheduled' && backend === 'claude') {
         // U4 (KTD-3, path B): scheduled runs get the completion evaluator —
         // a programmatic Stop hook that continues the session until the goal
@@ -2930,7 +2933,7 @@ export class ChatService {
     // never carry a broker token or the Comate CLI trio, and eligible sessions
     // mint their own token below.
     delete env[SESSION_TOKEN_ENV];
-    delete env[WECOM_CONTEXT_FILE_ENV];
+    delete env[WECOM_MCP_AUTH_ENV];
     delete env[MANAGED_MCP_AUTH_ENV];
     if (!browserEligible) {
       delete env.COMATE_CLI_PATH;
@@ -3017,15 +3020,6 @@ export class ChatService {
       sidecarLog(`[ChatService.buildSdkOptions] settings.env.${key}=<set>`);
     }
 
-    const wecomCliPath = resolveWecomCliPath();
-    if (wecomCliPath) {
-      const cliDir = path.dirname(wecomCliPath);
-      prependEnvPath(env, cliDir);
-      env.WECOM_CLI_PATH = wecomCliPath;
-      sidecarLog(`[ChatService.buildSdkOptions] injected wecom CLI dir into PATH: ${cliDir}`);
-      sidecarLog(`[ChatService.buildSdkOptions] set WECOM_CLI_PATH=${wecomCliPath}`);
-    }
-
     if (browserEligible) {
       const comateCliPath = resolveComateCliPath();
       if (comateCliPath) {
@@ -3098,6 +3092,8 @@ export class ChatService {
       } as import('@anthropic-ai/claude-agent-sdk').McpServerConfig;
     }
 
+    // Reserved for the authenticated sidecar surface, never a workspace plugin.
+    delete mcpServers[WECOM_MCP_KEY];
     const claudePath = resolveSdkBinary();
     const normalizedCwd = normalizeWindowsPath(workspace.folderPath);
     sidecarLog(`[ChatService.buildSdkOptions] pathToClaudeCodeExecutable=${claudePath}`);
@@ -3133,7 +3129,9 @@ export class ChatService {
       includePartialMessages: false,
       pathToClaudeCodeExecutable: claudePath,
       stderr: (data) => {
-        const capabilities = [taskCapabilityToken, env[SESSION_TOKEN_ENV], env[MANAGED_MCP_AUTH_ENV]?.replace(/^Bearer /, '')].filter((value): value is string => Boolean(value));
+        const wecom = mcpServers[WECOM_MCP_KEY];
+        const wecomToken = wecom?.type === 'http' ? wecom.headers?.Authorization?.slice(7) : undefined;
+        const capabilities = [wecomToken, taskCapabilityToken, env[SESSION_TOKEN_ENV], env[MANAGED_MCP_AUTH_ENV]?.replace(/^Bearer /, '')].filter((value): value is string => Boolean(value));
         const trimmed = capabilities.reduce((text, token) => text.split(token).join('[REDACTED]'), data.trim());
         if (trimmed) sidecarLog(`[ChatService.claude.stderr] ${trimmed}`);
       },
@@ -3188,8 +3186,6 @@ export class ChatService {
         // the runtime. See plan KTD3.
         const bot = botService.getBot(session.botId);
         if (bot) {
-          // Channel settings are a pure read — fetch once per spawn (both the
-          // wecom context write and the sandbox derivation below need them).
           const channelSettings = botService.getChannelSettings(bot.id);
 
           // Resolve the member role ONCE at spawn (reused by the persona seam,
@@ -3219,59 +3215,23 @@ export class ChatService {
             workspace.settings.sensitiveFileDenylist ?? [],
           );
 
-          // U12 (KTD-28): per-session capability material. Minted per runtime
-          // creation (rotation on rebuild — the prior token is revoked by the
-          // mint), revoked on close/demote/boot. Injected AFTER env
-          // sanitization AND after the access derivation so the token is
-          // never swept into the sandbox credentials.envVars deny set — the
-          // sandboxed wecom CLI must be able to read its own credential.
-          // Fail-soft: a mint/context failure degrades the CLI surface, never
-          // the session itself.
-          try {
+          // Bind only the WeCom participant and their scheduled runs. The
+          // sidecar rechecks the binding and bot settings on every request.
+          if (channel === 'wecom' && channelUserId && validateUserDirName(channelUserId).ok &&
+              channelSettings.wecom?.enabled && workspaceStore.getWecomSessionOwner(session.id)?.botId === bot.id) {
             const capability = sessionCapabilityService.mintForSession({
-              sessionId: session.id,
-              workspaceId: workspace.id,
-              botId: bot.id,
-              kind: 'wecom',
-              audiences: ['wecom-cli'],
-              runtimeGeneration: randomUUID(),
+              sessionId: session.id, workspaceId: workspace.id, botId: bot.id,
+              kind: 'wecom', audiences: ['wecom-mcp'], runtimeGeneration: randomUUID(),
             });
-            env[SESSION_TOKEN_ENV] = capability.token;
-            // U6 (KTD-22, U12 notes): token lifecycle audit. The token value
-            // itself is never logged (the 48-hex shape auto-redacts anyway).
+            mcpServers[WECOM_MCP_KEY] = {
+              type: 'http', url: `${getSidecarBaseUrl()}/mcp/wecom/${session.id}`,
+              headers: { Authorization: `Bearer ${capability.token}` },
+            };
+            options.mcpServers = mcpServers;
+            env.MCP_TOOL_TIMEOUT = String(WECOM_TOOL_TIMEOUT_MS);
             botAuditLogger.logCapabilityTokenMinted(bot.id, { type: 'system' }, {
-              sessionId: session.id,
-              workspaceId: workspace.id,
-              expiresAt: capability.expiresAt,
+              sessionId: session.id, workspaceId: workspace.id, expiresAt: capability.expiresAt,
             });
-          } catch (err) {
-            diagLog(
-              `[ChatService] capability token mint failed for session=${session.id}: ${err instanceof Error ? err.message : String(err)}`,
-            );
-          }
-
-          // Context relocation (U12): the wecom CLI context now lives in the
-          // session user's `.runtime/` dir, passed via env — the legacy
-          // workspace-root file and upward-walk discovery are gone, so a
-          // planted `.claude/wecom-context.json` cannot win.
-          if (channel === 'wecom' && channelUserId) {
-            try {
-              const identity = validateUserDirName(channelUserId);
-              if (channelSettings.wecom?.enabled && identity.ok) {
-                const contextPath = writeSessionWecomContext({
-                  workspaceFolder: workspace.folderPath,
-                  userDirName: identity.userDirName,
-                  workspaceId: workspace.id,
-                  botId: bot.id,
-                  serverUrl: getSidecarBaseUrl(),
-                });
-                env[WECOM_CONTEXT_FILE_ENV] = contextPath;
-              }
-            } catch (err) {
-              diagLog(
-                `[ChatService] wecom session context write failed for session=${session.id}: ${err instanceof Error ? err.message : String(err)}`,
-              );
-            }
           }
 
           if (workspace.settings.botPermissionSandboxDisabled === true) {
@@ -3341,6 +3301,12 @@ export class ChatService {
                 : null;
               const rolePolicy = botService.getRolePolicy(bot.id);
               const decision = evaluateBotToolPermission(rolePolicy?.normalToolPolicy ?? SAFE_PRESET, role, toolName);
+              // Legacy sessions have no remote approval flow. Do not give an
+              // untrusted member implicit access to the bot's shared account.
+              if (toolName.startsWith(WECOM_MCP_PREFIX) && !isOwnerOrAdmin(role) &&
+                  !['current_user', 'discover'].includes(toolName.slice(WECOM_MCP_PREFIX.length)) && decision === 'unknown') {
+                return { behavior: 'deny' as const, message: 'WeCom operation requires bot administrator authorization.' };
+              }
               // 'unknown' = tool not in any category (MCP, Skill, future SDK built-in
               // without a category fit). Fall through to today's allow-all behavior
               // per R10. The brainstorm explicitly defers MCP and Skills gating.
@@ -3494,7 +3460,6 @@ export class ChatService {
                 childEnv: env,
                 builtinSkillsRoot: resolveBuiltinSkillsRoot(),
                 builtinSkillsCliPath: resolveSkillsCliPath(),
-                wecomEnabled: channel === 'wecom' && (channelSettings.wecom?.enabled ?? false),
               },
             );
 
@@ -3544,7 +3509,7 @@ export class ChatService {
             // would short-circuit the gate and widen the sandbox boundary.
             options.settingSources = [];
 
-            // KTD-3 re-attachment: the bot's plugin set (incl. bundled wecom)
+            // KTD-3 re-attachment: the bot plugin set
             // comes through Options.plugins, not any settings file.
             if (derivation.plugins.length > 0) {
               options.plugins = derivation.plugins;
@@ -3793,7 +3758,9 @@ export class ChatService {
                 if (!runtime) {
                   return denyRouted('final', 'missing-runtime');
                 }
-                const command = typeof input.command === 'string' ? input.command : undefined;
+                const command = toolName.startsWith(WECOM_MCP_PREFIX) && typeof input.method === 'string'
+                  ? input.method
+                  : typeof input.command === 'string' ? input.command : undefined;
                 const requester = {
                   channel: escapeActor.channelKey ?? 'unknown',
                   channelUserId: escapeActor.channelUserId ?? '',
@@ -4130,10 +4097,15 @@ export class ChatService {
               // (Scope Boundaries deferral).
               const mcpTool = parseMcpToolName(toolName, mcpServerNames);
               if (mcpTool) {
-                const annotations = await this.getSessionMcpToolAnnotations(session.id);
+                // Even read-only CLI calls can return the bot owner's mail,
+                // chat or documents. Ordinary members need supervision unless
+                // the bot policy explicitly trusts this tool.
+                const annotations = mcpTool.server === WECOM_MCP_KEY
+                  ? { readOnly: isWecomReadTool(mcpTool.tool) && (mcpTool.tool !== 'query' || isOwnerOrAdmin(freshRole)) }
+                  : (await this.getSessionMcpToolAnnotations(session.id)).get(toolName);
                 const mcpClass = classifyMcpTool({
                   tool: mcpTool.tool,
-                  annotations: annotations.get(toolName),
+                  annotations,
                   override: rolePolicyFresh?.mcpClassification?.[mcpTool.server],
                 });
                 if (mcpClass !== 'read') {

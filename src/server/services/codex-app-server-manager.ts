@@ -90,8 +90,6 @@ export class CodexAppServerManager extends EventEmitter {
       throw new Error(`Codex version mismatch: expected ${CODEX_EXPECTED_VERSION}, got ${version}`);
     }
     const env = sanitizeSubprocessEnv(this.sessionEnv ?? process.env as Record<string, string | undefined>);
-    // Preserve the app's executable path, not ambient WECOM channel secrets.
-    if (this.sessionEnv?.WECOM_CLI_PATH) env.WECOM_CLI_PATH = this.sessionEnv.WECOM_CLI_PATH;
     // CODEX_HOME deliberately survives sanitization: native CLI and Comate share identity/history.
     if (process.env.CODEX_HOME) env.CODEX_HOME = process.env.CODEX_HOME;
     const child = spawn(binary, ['app-server'], { env, stdio: ['pipe', 'pipe', 'pipe'] });

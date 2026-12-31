@@ -4,9 +4,8 @@
  * open set" problem:
  *
  *  1. Per-session capability tokens: task runtimes receive browser/API
- *     audiences, while bots receive an independent WeCom-CLI audience. Both
- *     are injected into their owning subprocess environment and bind callers
- *     to a concrete session + workspace. Lifecycle:
+ *     audiences, while bots receive an independent WeCom MCP audience. Both
+ *     bind callers to a concrete session + workspace. Lifecycle:
  *       - TTL: 24h backstop (runtimes idle-close after 10 minutes, so a live
  *         token never approaches this in practice).
  *       - Rotation: runtime (re)creation revokes only the matching capability
@@ -29,10 +28,7 @@
  *
  * Token hygiene (V7-style): token values are 48-char random hex, so the
  * audit log's >32-char redaction heuristic masks them automatically; the
- * middleware never logs Authorization headers; and the env names are in the
- * derivation's benign list ONLY so the session's own credential stays visible
- * to its own sandboxed commands (the credential sweep must not hide it from
- * the CLI that needs it).
+ * middleware never logs Authorization headers.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -40,14 +36,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { store as defaultStore, type SqliteStore } from '../storage/sqlite-store.js';
 import { getStorageDir } from '../storage/data-dir.js';
-import { validateUserDirName } from './bot-access-policy.js';
 import { sha256Hex } from '../utils/sha256.js';
 import { diagLog } from '../utils/diag-logger.js';
 
 /** Env var carrying the per-session capability token into the sandbox. */
 export const SESSION_TOKEN_ENV = 'COMATE_SESSION_TOKEN';
-/** Env var carrying the absolute path of the per-session wecom context file. */
-export const WECOM_CONTEXT_FILE_ENV = 'COMATE_WECOM_CONTEXT_FILE';
 
 /** Desktop credential file name inside the Comate data dir (mode 0600). */
 export const DESKTOP_AUTH_FILE_NAME = 'desktop-auth.json';
@@ -68,12 +61,12 @@ export interface MintedCapability {
 }
 
 export type SessionCapabilityKind = 'task' | 'broker' | 'wecom' | 'managed-mcp';
-export type SessionCapabilityAudience = 'browser-mcp' | 'api-broker' | 'wecom-cli' | 'managed-mcp';
+export type SessionCapabilityAudience = 'browser-mcp' | 'api-broker' | 'wecom-mcp' | 'managed-mcp';
 
 const ALLOWED_AUDIENCES: Record<SessionCapabilityKind, ReadonlySet<SessionCapabilityAudience>> = {
   task: new Set(['browser-mcp', 'api-broker']),
   broker: new Set(['api-broker']),
-  wecom: new Set(['wecom-cli']),
+  wecom: new Set(['wecom-mcp']),
   'managed-mcp': new Set(['managed-mcp']),
 };
 
@@ -115,7 +108,7 @@ export class SessionCapabilityService {
   /**
    * Mint a fresh capability token for a session. Any prior live token of the
    * same kind is revoked first (rotation-on-rebuild). The plaintext token
-   * exists only in the return value and the session's injected env.
+   * is passed to the owning runtime only.
    */
   mintForSession(input: {
     sessionId: string;
@@ -129,7 +122,7 @@ export class SessionCapabilityService {
   }): MintedCapability {
     const now = input.now ?? new Date();
     const kind = input.kind ?? 'wecom';
-    const audiences = input.audiences ?? ['wecom-cli'];
+    const audiences = input.audiences ?? ['wecom-mcp'];
     const runtimeGeneration = input.runtimeGeneration ?? 'legacy';
     if (audiences.length === 0 || new Set(audiences).size !== audiences.length ||
         audiences.some((audience) => !ALLOWED_AUDIENCES[kind].has(audience))) {
@@ -257,42 +250,6 @@ export class SessionCapabilityService {
       );
     }
   }
-}
-
-/**
- * Write the per-session wecom CLI context file into the session user's
- * `.runtime/` dir (U12): `<workspace>/data/<userDirName>/.runtime/wecom-context.json`.
- * The CLI receives the absolute path via COMATE_WECOM_CONTEXT_FILE; the
- * legacy upward-walk discovery is gone, so a context planted anywhere else
- * (e.g. a user-writable `.claude/`) cannot win. Returns the absolute path.
- * Throws on an invalid dir name (the caller fail-softs: no context, no CLI).
- */
-export function writeSessionWecomContext(input: {
-  workspaceFolder: string;
-  userDirName: string;
-  workspaceId: string;
-  botId: string;
-  serverUrl: string;
-}): string {
-  const identity = validateUserDirName(input.userDirName);
-  if (!identity.ok) {
-    throw new Error(`invalid userDirName for context file: ${identity.reason}`);
-  }
-  const workspaceRoot = path.resolve(input.workspaceFolder);
-  const runtimeDir = path.join(workspaceRoot, 'data', identity.userDirName, '.runtime');
-  const resolvedRuntime = path.resolve(runtimeDir);
-  if (!resolvedRuntime.startsWith(workspaceRoot + path.sep)) {
-    throw new Error('context runtime dir escapes the workspace');
-  }
-  fs.mkdirSync(resolvedRuntime, { recursive: true });
-  const filePath = path.join(resolvedRuntime, 'wecom-context.json');
-  const content = JSON.stringify(
-    { workspaceId: input.workspaceId, botId: input.botId, serverUrl: input.serverUrl },
-    null,
-    2,
-  );
-  fs.writeFileSync(filePath, content, { mode: 0o600 });
-  return filePath;
 }
 
 export const sessionCapabilityService = new SessionCapabilityService();

@@ -57,7 +57,6 @@ This architecture lets us ship a self-contained desktop app while keeping the UI
 | `electron/` | Electron desktop shell (main process, preload, sidecar lifecycle) |
 | `resources/` | Staged runtime resources (build output of `scripts/build-sidecar.ts`; shipped via electron-builder `extraResources`) |
 | `claude-code-plugin/` | Built-in local plugin marketplace (shipped with the app bundle) |
-| `packages/wecom-cli/` | WeChat Work (WeCom) CLI tool |
 | `scripts/` | Build scripts and code generation |
 
 ## Building for Production
@@ -108,9 +107,11 @@ For server-side browser debugging, start any Chromium with `--remote-debugging-p
 
 The CDP contract suite (`npm run test:shell-cdp`) drives Playwright's `chrome-headless-shell` binary — run `npx playwright install chromium` once per checkout (the full Chromium's `--headless=new` never answers `Page.captureScreenshot` over raw CDP, so the suite deliberately uses the headless shell with `--site-per-process`).
 
-## WeCom Plugin
+## WeCom MCP
 
-The WeCom send skill is distributed as a built-in Claude Code plugin in `claude-code-plugin/plugins/wecom/`. After installing the `wecom` plugin from the built-in marketplace, users can invoke it with `/wecom:send-wecom-msg`. The plugin content can be updated independently of the app release by editing `claude-code-plugin/plugins/wecom/SKILL.md`.
+Comate registers `comate-wecom` for WeCom bot conversations and their scheduled runs on Claude Code, OpenCode and Codex. The sidecar verifies the session and bot binding on every request. It handles message queues, file permissions and workbook export locally. The built-in skills are in `skills/wecom/.claude/skills/`.
+
+For other operations, `discover` lists available services and methods from the pinned official `@wecom/cli`. Use `query` for reads and `execute` for writes. The sidecar obtains a token using the configured bot credentials and runs the platform binary in a temporary directory. WeCom grants still apply. The build stages the official binary from npm. There is no global install step.
 
 ## Contributing
 

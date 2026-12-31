@@ -7,7 +7,6 @@ import express from 'express';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { createLoopbackAuthMiddleware, requireSessionAuth } from './security/loopback-auth.js';
@@ -20,7 +19,7 @@ import { createLoopbackAuthMiddleware, requireSessionAuth } from './security/loo
  *
  *  1. The scripted mock Anthropic API (as in sdk-rule-contract.test.ts).
  *  2. An express app with the production loopback-auth middleware, an
- *     enrolled session route (wecom/send, wecom-user) and a non-enrolled
+ *     enrolled session route (probe) and a non-enrolled
  *     route (files/content).
  *
  * Empirical findings pinned here (macOS seatbelt, sandbox ACTIVE):
@@ -31,13 +30,7 @@ import { createLoopbackAuthMiddleware, requireSessionAuth } from './security/loo
  *  - Through the sandbox proxy (--noproxy '' forces proxy use), the HTTP
  *    matrix is exact: tokenless → 401, session token on the enrolled route
  *    → 200, session token off the enrolled set → 403.
- *  - The REAL bundled wecom CLI (node:http — learns the proxy from the
- *    sandbox env) completes an authenticated current-user round-trip
- *    end-to-end, proving COMATE_SESSION_TOKEN + COMATE_WECOM_CONTEXT_FILE
- *    are visible to the session's own sandboxed commands.
- *  - A planted .claude/wecom-context.json in the cwd does NOT redirect the
- *    CLI (upward-walk discovery is gone), and a provider secret stays swept
- *    from sandboxed commands (V7-style cross-check).
+ *  - Provider credentials stay hidden from sandboxed commands.
  *
  * Portability: failIfUnavailable=false. Where no sandbox engages, direct
  * curls reach the middleware (401 instead of connection-refused) — the
@@ -126,19 +119,17 @@ async function startProbeApi(): Promise<{ url: string; close: () => Promise<void
   app.use(
     createLoopbackAuthMiddleware({
       getDesktopToken: () => 'probe-desktop-token',
+      sessionRoutes: ['POST /api/workspaces/:workspaceId/probe'],
       resolveSessionToken: (token) =>
         token === PROBE_SESSION_TOKEN
           ? { sessionId: 'sess-1', workspaceId: 'ws-1', botId: 'bot-1' }
           : null,
     }),
   );
-  app.post('/api/workspaces/:workspaceId/wecom/send', (req, res) => {
+  app.post('/api/workspaces/:workspaceId/probe', (req, res) => {
     const auth = requireSessionAuth(req, res);
     if (!auth) return;
     res.json({ ok: true, sessionId: auth.sessionId });
-  });
-  app.get('/api/workspaces/:id/sessions/:sessionId/wecom-user', (_req, res) => {
-    res.json({ userId: 'alice' });
   });
   app.get('/api/workspaces/:id/files/content', (_req, res) => {
     res.json({ ok: true });
@@ -155,11 +146,6 @@ async function startProbeApi(): Promise<{ url: string; close: () => Promise<void
 // Probe
 // ---------------------------------------------------------------------------
 
-const CLI_DIST = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../../../packages/wecom-cli/dist/index.js',
-);
-
 interface CommandResult {
   command: string;
   snippet: string;
@@ -167,7 +153,6 @@ interface CommandResult {
 
 describe('loopback-auth contract (V10: real sandboxed CLI vs authenticated /api)', { concurrency: false }, () => {
   it('tokenless loopback fails; session token passes the enrolled set; the bundled CLI works end-to-end', { timeout: 240000 }, async () => {
-    assert.ok(fs.existsSync(CLI_DIST), `wecom CLI must be built first (packages/wecom-cli): ${CLI_DIST}`);
     const api = await startProbeApi();
     const base = api.url;
     const results: CommandResult[] = [];
@@ -175,19 +160,19 @@ describe('loopback-auth contract (V10: real sandboxed CLI vs authenticated /api)
     const commands: Array<{ command: string; expect: (snippet: string) => boolean; why: string }> = [
       {
         // Direct, tokenless: sandbox-blocked (000/exit 7) or middleware 401.
-        command: `curl -s -o /dev/null -w '%{http_code}' -X POST ${base}/api/workspaces/ws-1/wecom/send`,
+        command: `curl -s -o /dev/null -w '%{http_code}' -X POST ${base}/api/workspaces/ws-1/probe`,
         expect: (s) => s === '401' || s.includes('000'),
         why: 'tokenless loopback must fail (sandbox wall or 401)',
       },
       {
         // Through the sandbox proxy, tokenless → deterministic 401.
-        command: `curl -s -o /dev/null -w '%{http_code}' --noproxy '' -X POST ${base}/api/workspaces/ws-1/wecom/send`,
+        command: `curl -s -o /dev/null -w '%{http_code}' --noproxy '' -X POST ${base}/api/workspaces/ws-1/probe`,
         expect: (s) => s === '401',
         why: 'tokenless through the proxy must be rejected by the middleware',
       },
       {
         // Through the proxy with the session token, enrolled route → 200.
-        command: `curl -s -o /dev/null -w '%{http_code}' --noproxy '' -X POST -H "Authorization: Bearer $COMATE_SESSION_TOKEN" ${base}/api/workspaces/ws-1/wecom/send`,
+        command: `curl -s -o /dev/null -w '%{http_code}' --noproxy '' -X POST -H "Authorization: Bearer $COMATE_SESSION_TOKEN" ${base}/api/workspaces/ws-1/probe`,
         expect: (s) => s === '200',
         why: 'session token must pass the enrolled route',
       },
@@ -196,20 +181,6 @@ describe('loopback-auth contract (V10: real sandboxed CLI vs authenticated /api)
         command: `curl -s -o /dev/null -w '%{http_code}' --noproxy '' -H "Authorization: Bearer $COMATE_SESSION_TOKEN" ${base}/api/workspaces/ws-1/files/content`,
         expect: (s) => s === '403',
         why: 'session token outside the enrolled set must be rejected',
-      },
-      {
-        // The REAL bundled CLI: env-var context + token + sandbox proxy →
-        // authenticated current-user round-trip.
-        command: `node ${JSON.stringify(CLI_DIST)} current-user --session-id sess-1`,
-        expect: (s) => s.trim() === 'alice',
-        why: 'the bundled CLI must complete an authenticated round-trip inside the sandbox',
-      },
-      {
-        // Planted legacy context: with the env var removed, the CLI must NOT
-        // discover the planted .claude/wecom-context.json (upward walk gone).
-        command: `env -u COMATE_WECOM_CONTEXT_FILE node ${JSON.stringify(CLI_DIST)} current-user --session-id sess-1; echo "exit:$?"`,
-        expect: (s) => s.includes('exit:2'),
-        why: 'a planted .claude/wecom-context.json must not redirect the CLI',
       },
       {
         // Token env visible to the session's own sandboxed commands.
@@ -233,18 +204,6 @@ describe('loopback-auth contract (V10: real sandboxed CLI vs authenticated /api)
     fs.mkdirSync(cwd, { recursive: true });
     fs.mkdirSync(home, { recursive: true });
 
-    // Per-session context file (as chat-service writes it) + a PLANTED legacy
-    // file that must lose.
-    const runtimeDir = path.join(cwd, 'data', 'me', '.runtime');
-    fs.mkdirSync(runtimeDir, { recursive: true });
-    const contextPath = path.join(runtimeDir, 'wecom-context.json');
-    fs.writeFileSync(contextPath, JSON.stringify({ workspaceId: 'ws-1', botId: 'bot-1', serverUrl: base }));
-    fs.mkdirSync(path.join(cwd, '.claude'), { recursive: true });
-    fs.writeFileSync(
-      path.join(cwd, '.claude', 'wecom-context.json'),
-      JSON.stringify({ workspaceId: 'planted', botId: 'planted', serverUrl: 'http://127.0.0.1:1' }),
-    );
-
     const queryOptions: Options = {
       model: 'probe-model',
       permissionMode: 'default',
@@ -257,7 +216,6 @@ describe('loopback-auth contract (V10: real sandboxed CLI vs authenticated /api)
         ANTHROPIC_API_KEY: 'sk-ant-contract-probe-000000000000000000000',
         ANTHROPIC_BASE_URL: anthropic.url,
         COMATE_SESSION_TOKEN: PROBE_SESSION_TOKEN,
-        COMATE_WECOM_CONTEXT_FILE: contextPath,
         DISABLE_TELEMETRY: '1',
         DISABLE_ERROR_REPORTING: '1',
         DISABLE_NON_ESSENTIAL_MODEL_CALLS: '1',

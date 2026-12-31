@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **WeCom** — Claude Code, OpenCode and Codex now receive built-in WeCom tools in bot sessions and their scheduled runs. Comate handles delivery, file access and Excel export, and uses the official WeCom CLI for general operations.
+
 ## [0.4.12] - 2026-12-31
 
 ### Changed

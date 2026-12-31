@@ -8,7 +8,6 @@ import path from 'node:path';
 import { store as workspaceStore } from '../storage/sqlite-store.js';
 import {
   SessionCapabilityService,
-  writeSessionWecomContext,
   DESKTOP_AUTH_FILE_NAME,
 } from './session-capability-service.js';
 
@@ -21,8 +20,6 @@ import {
  *  - boot invalidation: constructing the service revokes every live token
  *  - storage: only the SHA-256 hash is persisted, never the plaintext
  *  - desktop credential: per-boot mint, 0600 file for the dev proxy
- *  - wecom context relocation: written under data/<user>/.runtime, 0600,
- *    invalid dir names fail closed
  */
 
 describe('session-capability-service', { concurrency: false }, () => {
@@ -88,21 +85,21 @@ describe('session-capability-service', { concurrency: false }, () => {
     });
     const wecom = service.mintForSession({
       sessionId: 's1', workspaceId: 'w1', botId: 'b1',
-      kind: 'wecom', audiences: ['wecom-cli'], runtimeGeneration: 'runtime-1',
+      kind: 'wecom', audiences: ['wecom-mcp'], runtimeGeneration: 'runtime-1',
     });
     assert.equal(service.resolveForAudience(task.token, 'browser-mcp')?.runtimeGeneration, 'runtime-1');
     assert.equal(service.resolveForAudience(task.token, 'api-broker')?.sessionId, 's1');
-    assert.equal(service.resolveForAudience(task.token, 'wecom-cli'), null);
+    assert.equal(service.resolveForAudience(task.token, 'wecom-mcp'), null);
     assert.equal(service.resolveForAudience(wecom.token, 'browser-mcp'), null);
-    assert.ok(service.resolveForAudience(wecom.token, 'wecom-cli'));
+    assert.ok(service.resolveForAudience(wecom.token, 'wecom-mcp'));
     assert.equal(service.revokeKind('s1', 'task'), 1);
     assert.equal(service.resolveForAudience(task.token, 'browser-mcp'), null);
-    assert.ok(service.resolveForAudience(wecom.token, 'wecom-cli'));
+    assert.ok(service.resolveForAudience(wecom.token, 'wecom-mcp'));
   });
 
   it('rotates only the matching capability kind and binds the runtime generation', () => {
     const wecom = service.mintForSession({
-      sessionId: 's1', workspaceId: 'w1', botId: 'b1', kind: 'wecom', audiences: ['wecom-cli'],
+      sessionId: 's1', workspaceId: 'w1', botId: 'b1', kind: 'wecom', audiences: ['wecom-mcp'],
     });
     const first = service.mintForSession({
       sessionId: 's1', workspaceId: 'w1', botId: null,
@@ -115,13 +112,13 @@ describe('session-capability-service', { concurrency: false }, () => {
     assert.equal(service.resolveForAudience(first.token, 'browser-mcp'), null);
     assert.equal(service.resolveForAudience(second.token, 'browser-mcp', { runtimeGeneration: 'g1' }), null);
     assert.ok(service.resolveForAudience(second.token, 'browser-mcp', { runtimeGeneration: 'g2' }));
-    assert.ok(service.resolveForAudience(wecom.token, 'wecom-cli'));
+    assert.ok(service.resolveForAudience(wecom.token, 'wecom-mcp'));
   });
 
   it('refuses cross-kind or empty audience sets at the minting boundary', () => {
     assert.throws(() => service.mintForSession({
       sessionId: 's1', workspaceId: 'w1', botId: null,
-      kind: 'task', audiences: ['wecom-cli'],
+      kind: 'task', audiences: ['wecom-mcp'],
     }), /invalid audiences/);
     assert.throws(() => service.mintForSession({
       sessionId: 's1', workspaceId: 'w1', botId: 'b1',
@@ -165,42 +162,5 @@ describe('session-capability-service', { concurrency: false }, () => {
     assert.notStrictEqual(second, token);
     const reparsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as { token: string };
     assert.strictEqual(reparsed.token, second);
-  });
-
-  it('wecom context: written under data/<user>/.runtime with the server URL', () => {
-    const ws = path.join(tmpDir, 'ws');
-    fs.mkdirSync(ws, { recursive: true });
-    const filePath = writeSessionWecomContext({
-      workspaceFolder: ws,
-      userDirName: 'alice',
-      workspaceId: 'w1',
-      botId: 'b1',
-      serverUrl: 'http://127.0.0.1:3000',
-    });
-    assert.strictEqual(filePath, path.join(ws, 'data', 'alice', '.runtime', 'wecom-context.json'));
-    const stat = fs.statSync(filePath);
-    assert.strictEqual(stat.mode & 0o777, 0o600);
-    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Record<string, string>;
-    assert.deepStrictEqual(parsed, { workspaceId: 'w1', botId: 'b1', serverUrl: 'http://127.0.0.1:3000' });
-  });
-
-  it('wecom context: adversarial dir names fail closed', () => {
-    const ws = path.join(tmpDir, 'ws');
-    fs.mkdirSync(ws, { recursive: true });
-    for (const bad of ['..', 'a/b', 'A*', '~x', 'anonymous', 'ANONYMOUS', '']) {
-      assert.throws(
-        () =>
-          writeSessionWecomContext({
-            workspaceFolder: ws,
-            userDirName: bad,
-            workspaceId: 'w1',
-            botId: 'b1',
-            serverUrl: 'http://127.0.0.1:3000',
-          }),
-        /invalid userDirName/,
-        `expected fail-closed for "${bad}"`,
-      );
-    }
-    assert.ok(!fs.existsSync(path.join(ws, 'data')), 'no directory may be created on failure');
   });
 });

@@ -69,6 +69,17 @@ async function withInterruptResponse(
 }
 
 describe('toAnthropicBaseUrl (via buildServeConfig)', () => {
+  it('registers the session-local WeCom server with an environment reference only for eligible sessions', async () => {
+    const { __testables } = await import('./opencode-adapter.js');
+    assert.deepEqual(__testables.buildSessionMcpConfig('s1'), {});
+    const config = __testables.buildSessionMcpConfig('s1', undefined, {
+      'comate-wecom': { type: 'http', url: 'https://example.org', headers: { Authorization: 'secret' } },
+    }) as Record<string, { headers: { Authorization: string }; url: string }>;
+    assert.match(config['comate-wecom'].url, /^http:\/\/127\.0\.0\.1:\d+\/mcp\/wecom\/s1$/);
+    assert.equal(config['comate-wecom'].headers.Authorization, '{env:COMATE_WECOM_MCP_AUTH}');
+    assert.ok(!JSON.stringify(config).includes('secret'));
+  });
+
   it('uses the same task capability in the browser MCP Authorization header', async () => {
     const { __testables } = await import('./opencode-adapter.js');
     const config = __testables.buildSessionMcpConfig('s1', 'same-task-token') as Record<

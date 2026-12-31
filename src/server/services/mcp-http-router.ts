@@ -3,6 +3,30 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { diagLog } from '../utils/diag-logger.js';
 
+function isLoopbackHost(rawHost: string | undefined): boolean {
+  if (!rawHost || rawHost.includes(',')) return false;
+  try {
+    const hostname = new URL(`http://${rawHost}`).hostname.toLowerCase();
+    return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
+function originAllowed(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    return parsed.protocol === 'http:' && parsed.host.toLowerCase() === host?.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+export function isLoopbackRequest(req: Request): boolean {
+  return isLoopbackHost(req.headers.host) && originAllowed(req.headers.origin, req.headers.host);
+}
+
 export interface McpHttpAuthorization<TContext = unknown> {
   ok: boolean;
   status?: number;
