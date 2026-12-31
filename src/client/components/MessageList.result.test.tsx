@@ -23,6 +23,7 @@ vi.mock('./ChatMessageRenderer', () => {
   })
   return {
     default: MockedChatMessageRenderer,
+    ConversationMessage: MockedChatMessageRenderer,
     CompactBoundary: () => <div data-testid="compact-boundary" />,
   }
 })

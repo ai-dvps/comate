@@ -2,7 +2,7 @@ import { memo, useMemo, type ComponentProps } from 'react'
 import { AlertCircle } from 'lucide-react'
 import type { PluggableList } from 'unified'
 import { defaultRehypePlugins } from 'streamdown'
-import { useTranslation } from 'react-i18next'
+import { useMessageLabels, type MessageLabels } from './use-message-labels'
 
 import { summarizeToolInput } from '../lib/summarize-tool-input'
 import { detectStructuredReport } from '../lib/structured-report'
@@ -17,7 +17,6 @@ import {
 import CompactableText from './ai-elements/compactable-text'
 import { CompactableContainer } from './ai-elements/compactable-container'
 import { StructuredReport } from './ai-elements/structured-report'
-import { AgentIcon } from './AgentIcon'
 import type { BackendId } from '../stores/backend-store'
 import HighlightText from './HighlightText'
 import AssistantLink from './AssistantLink'
@@ -213,13 +212,15 @@ function extractWorkflowRunId(
 /*  Component                                                           */
 /* ------------------------------------------------------------------ */
 
-function ChatMessageRenderer({
+type ConversationMessageProps = ChatMessageRendererProps & { labels: MessageLabels }
+
+function MessageBody({
   message,
   resultMap,
   onOpenWorkflow,
   sessionId,
   autoApprovedTools,
-  backend = 'claude',
+  labels,
   searchMatches = [],
   currentMatch = null,
   displayMode = 'linear',
@@ -229,8 +230,7 @@ function ChatMessageRenderer({
   fullWidth = false,
   animateCollapsibleItems = false,
   lightweightToolHeaders = false,
-}: ChatMessageRendererProps) {
-  const { t } = useTranslation('chat')
+}: ConversationMessageProps) {
   const hasAnyMatch = searchMatches.some((m) => m.messageId === message.id)
   const isResultMode = displayMode === 'result' && message.role === 'assistant'
   const regions = useMemo(
@@ -335,8 +335,7 @@ function ChatMessageRenderer({
     >
       {!fullWidth && (
         <div className="turn-meta">
-          {message.role === 'user' ? <span className="turn-user">D</span> : <AgentIcon backendId={backend} className="turn-agent" />}
-          <strong>{message.role === 'user' ? t('common:shell.you') : t(`backend.${backend}`)}</strong>
+          {message.role === 'user' ? labels.user : labels.assistant}
           {showTimestamp && <MessageTimestamp timestamp={message.timestamp} align="right" />}
         </div>
       )}
@@ -385,8 +384,8 @@ function ChatMessageRenderer({
                     compactHeight={300}
                     fadeWhenCollapsed
                     alwaysExpanded={hasMatchInPart}
-                    showMoreLabel={t('expandUserPrompt')}
-                    showLessLabel={t('collapseUserPrompt')}
+                    showMoreLabel={labels.expand}
+                    showLessLabel={labels.collapse}
                   >
                     <MessageResponse
                       components={USER_PROMPT_MARKDOWN_COMPONENTS}
@@ -612,8 +611,13 @@ function areEqual(
   return true
 }
 
-const MemoizedChatMessageRenderer = memo(ChatMessageRenderer, areEqual)
-export default MemoizedChatMessageRenderer
+export const ConversationMessage = memo(MessageBody, (prev, next) =>
+  prev.labels === next.labels && areEqual(prev, next))
+
+export default function ChatMessageRenderer(props: ChatMessageRendererProps) {
+  const labels = useMessageLabels(props.backend)
+  return <ConversationMessage {...props} labels={labels} />
+}
 
 /* ------------------------------------------------------------------ */
 /*  Re-export compact boundary for consumers that need it               */

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { DisplayMode } from '../hooks/use-app-settings'
 import { useConversationFollow } from '../hooks/use-conversation-follow'
+import { useMessageLabels } from './use-message-labels'
 import type { MessageSearchMatch } from '../hooks/useMessageSearch'
 import type { ConversationProjection } from '../lib/conversation-view'
 import { useChatStore } from '../stores/chat-store'
@@ -41,7 +42,7 @@ export default function ConversationList({
 }: ConversationListProps) {
   const { t } = useTranslation('chat')
   const agent = useChatStore(state => state.sessions?.[workspaceId ?? '']?.find(s => s.id === sessionId)?.backend)
-  const backend = agent === 'codex' || agent === 'opencode' || agent === 'deepseek' ? agent : 'claude'
+  const labels = useMessageLabels(agent === 'codex' || agent === 'opencode' || agent === 'deepseek' ? agent : 'claude')
   const isCompacting = useChatStore((state) => state.isCompacting[sessionId] || false)
   const follow = useConversationFollow()
   const scrollerRef = useRef<HTMLDivElement | null>(null)
@@ -85,7 +86,11 @@ export default function ConversationList({
     const observer = new ResizeObserver(() => {
       if (!follow.isFollowingRef.current) return
       if (frame !== null) cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(alignToBottom)
+      frame = requestAnimationFrame(() => {
+        frame = null
+        // A wheel or search jump can leave follow mode after the resize.
+        if (follow.isFollowingRef.current) alignToBottom()
+      })
     })
     observer.observe(content)
     return () => {
@@ -187,7 +192,7 @@ export default function ConversationList({
               data-item-key={row.key}
             >
               <ConversationRow
-                backend={backend}
+                labels={labels}
                 row={row}
                 onOpenWorkflow={onOpenWorkflow}
                 sessionId={sessionId}

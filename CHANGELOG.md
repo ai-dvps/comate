@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Conversation controls** — Expand process steps and subagent activity inline. Review pending questions and approvals in distinct cards. Inspect progress and usage in popovers and rename a session in the title bar.
 - **Tasks and usage** — Create todos with details and scheduling options, group by status or workspace and review daily usage for the last 7 or 30 days.
 
+### Fixed
+
+- **Long conversations** — Reuse speaker labels when opening long histories and keep your reading position when you scroll up during a layout change.
+
 ## [0.4.11] - 2026-12-29
 
 ### Added

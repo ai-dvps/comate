@@ -1,4 +1,4 @@
-import type { BackendId } from '../stores/backend-store'
+import type { MessageLabels } from './use-message-labels'
 import { memo } from 'react'
 
 import type { DisplayMode } from '../hooks/use-app-settings'
@@ -7,7 +7,7 @@ import type { ViewItem } from '../lib/cli-meta'
 import type { ResultFocusRegion } from '../lib/result-focus-view'
 import { MutedSystemNote } from './ai-elements/muted-system-note'
 import SlashCommandMessage from './ai-elements/slash-command-message'
-import ChatMessageRenderer, { CompactBoundary, type RenderablePart } from './ChatMessageRenderer'
+import { ConversationMessage, CompactBoundary, type RenderablePart } from './ChatMessageRenderer'
 import { adaptChatMessage } from './chat-message-adapter'
 
 const EMPTY_RESULT_MAP = new Map<string, Extract<RenderablePart, { type: 'tool_result' }>>()
@@ -22,7 +22,7 @@ export interface ConversationRenderRow {
 }
 
 interface ConversationRowProps {
-  backend?: BackendId
+  labels: MessageLabels
   row: ConversationRenderRow
   onOpenWorkflow?: (runId: string) => void
   sessionId: string
@@ -45,7 +45,7 @@ function sameViewItem(left: ViewItem, right: ViewItem): boolean {
 
 function ConversationRow({
   row,
-  backend,
+  labels,
   onOpenWorkflow,
   sessionId,
   autoApprovedTools,
@@ -73,8 +73,8 @@ function ConversationRow({
     : EMPTY_RESULT_MAP
 
   return (
-    <ChatMessageRenderer
-      backend={backend}
+    <ConversationMessage
+      labels={labels}
       message={adapted}
       resultMap={messageResultMap}
       onOpenWorkflow={onOpenWorkflow}
@@ -98,7 +98,7 @@ export default memo(ConversationRow, (previous, next) => (
   previous.row.pendingToolUseId === next.row.pendingToolUseId &&
   previous.row.resultMap === next.row.resultMap &&
   previous.onOpenWorkflow === next.onOpenWorkflow &&
-  previous.backend === next.backend &&
+  previous.labels === next.labels &&
   previous.sessionId === next.sessionId &&
   previous.autoApprovedTools === next.autoApprovedTools &&
   previous.searchMatches === next.searchMatches &&

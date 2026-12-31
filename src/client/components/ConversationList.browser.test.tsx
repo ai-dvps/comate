@@ -449,13 +449,16 @@ describe('ConversationList result mode streaming scroll', () => {
 
     const scrollContainer = document.querySelector('[data-testid="conversation-list-scroll"]') as HTMLDivElement
     await waitFor(() => expect(scrollContainer.scrollHeight).toBeGreaterThan(scrollContainer.clientHeight))
+    const readingPosition = Math.floor(scrollContainer.scrollHeight / 2)
     await act(async () => {
       scrollContainer.dispatchEvent(new WheelEvent('wheel', { deltaY: -400 }))
-      scrollContainer.scrollTop = Math.floor(scrollContainer.scrollHeight / 2)
+      scrollContainer.scrollTop = readingPosition
       scrollContainer.dispatchEvent(new Event('scroll'))
     })
     await new Promise((resolve) => setTimeout(resolve, 50))
 
+    // A queued resize must not pull the reader back before we record the anchor.
+    expect(scrollContainer.scrollTop).toBeCloseTo(readingPosition, 0)
     const containerTop = scrollContainer.getBoundingClientRect().top
     const visibleRows = Array.from(scrollContainer.querySelectorAll<HTMLElement>('[data-item-key]'))
       .filter((row) => row.getBoundingClientRect().bottom > containerTop)
