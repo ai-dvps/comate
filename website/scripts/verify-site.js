@@ -3,9 +3,12 @@ import { resolve, join, relative, extname } from 'node:path';
 import { readdirSync, statSync } from 'node:fs';
 
 const BASE = '/comate';
-const PUBLIC_ORIGIN = 'https://ai-dvps.github.io';
-const RELEASE_HOST = 'github.com';
-const RELEASE_PATH_PREFIX = '/ai-dvps/comate/releases';
+const PUBLIC_ORIGIN = new URL(process.env.PUBLIC_SITE_ORIGIN || 'https://ai-dvps.github.io').origin;
+const icp = process.env.PUBLIC_ICP_NUMBER?.trim();
+const RELEASES = 'https://github.com/ai-dvps/comate/releases';
+const manifest = process.env.COMATE_DOWNLOAD_MANIFEST;
+const release = manifest ? JSON.parse(readFileSync(manifest, 'utf-8')) : null;
+const mirror = release && `${PUBLIC_ORIGIN}/downloads/${release.tagName}`;
 const DIST = resolve(import.meta.dirname, '../dist');
 const SRC = resolve(import.meta.dirname, '../src');
 
@@ -158,6 +161,9 @@ for (const filePath of walk(DIST)) {
     if (ogMatches.length !== 1 || ogMatches[0]?.[1] !== expectedPageUrl) {
       errors.push(`Open Graph URL is not exactly ${expectedPageUrl} in ${outputName}`);
     }
+    if (icp && (!html.includes('href="https://beian.miit.gov.cn/"') || !html.includes(icp))) {
+      errors.push(`Missing ICP link in ${outputName}`);
+    }
     const priorOwner = canonicalOwners.get(expectedPageUrl);
     if (priorOwner) errors.push(`Duplicate canonical route ${expectedPageUrl}: ${priorOwner} and ${outputName}`);
     canonicalOwners.set(expectedPageUrl, outputName);
@@ -186,27 +192,31 @@ for (const filePath of walk(DIST)) {
   }
 
   if (/^(?:zh|en)\/download\/index\.html$/.test(outputName)) {
-    const platformKeys = [...html.matchAll(/data-platform-download="(macos|windows|linux)"/g)].map((match) => match[1]);
+    const platformKeys = [...html.matchAll(/data-platform-card="(macos|windows|linux)"/g)].map((match) => match[1]);
     if (platformKeys.join(',') !== 'macos,windows,linux') {
       errors.push(`Download platforms must stay in stable macOS, Windows, Linux order in ${outputName}`);
     }
+    const installers = new Set();
+    const backup = release && `${RELEASES}/tag/${release.tagName}`;
     for (const anchor of html.match(/<a\b[^>]*>/g) ?? []) {
       if (!anchor.includes('data-analytics-location="download_')) continue;
       if (!anchor.includes('data-analytics-event="release_download_click"')) {
         errors.push(`Release link lacks the primary analytics hook in ${outputName}: ${anchor}`);
       }
-      if (!anchor.includes('data-analytics-stage="github_releases"')) {
-        errors.push(`Release link lacks the destination-stage hook in ${outputName}: ${anchor}`);
-      }
       const href = anchor.match(/href="([^"]+)"/)?.[1];
-      try {
-        const destination = new URL(href ?? '');
-        if (destination.protocol !== 'https:' || destination.hostname !== RELEASE_HOST || !destination.pathname.startsWith(RELEASE_PATH_PREFIX)) {
-          errors.push(`Release link uses an unapproved destination in ${outputName}: ${href}`);
+      if (release && anchor.includes('data-platform-download=')) {
+        const file = release.assets.find(asset => href === `${mirror}/${asset.name}`);
+        if (!file || !anchor.includes(`download="${file.name}"`) ||
+          !anchor.includes('data-analytics-stage="direct_download"')) {
+          errors.push(`Invalid direct download in ${outputName}: ${anchor}`);
         }
-      } catch {
-        errors.push(`Release link is not an absolute HTTPS URL in ${outputName}: ${href ?? '(missing)'}`);
+        installers.add(href);
+      } else if ((href !== RELEASES && href !== backup) || !anchor.includes('data-analytics-stage="github_releases"')) {
+        errors.push(`Invalid GitHub release link in ${outputName}: ${anchor}`);
       }
+    }
+    if (release && (installers.size !== 8 || !html.includes(`href="${mirror}/SHA256SUMS"`) || !html.includes(`href="${backup}"`))) {
+      errors.push(`Missing installers, checksums, or GitHub fallback in ${outputName}`);
     }
     if (!html.includes('id="provider-prerequisite"') || !html.includes('#provider-setup')) {
       errors.push(`Provider prerequisite is not adjacent to download decisions in ${outputName}`);

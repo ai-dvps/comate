@@ -99,7 +99,7 @@ test('blocked analytics never blocks the official Releases navigation', async ({
 
   await Promise.all([
     page.waitForURL(releaseUrl),
-    page.locator('[data-platform-download="windows"]').click(),
+    page.locator('[data-analytics-location="download_all_releases"]').click(),
   ]);
   await expect(page).toHaveURL(releaseUrl);
 });
