@@ -1,4 +1,4 @@
-import type { TemplateCard, WsFrame } from '@wecom/aibot-node-sdk';
+import type { BaseMessage, TemplateCard, WsFrame } from '@wecom/aibot-node-sdk';
 import type { SseEvent } from '../types/message.js';
 import { debounce } from '../utils/debounce.js';
 import { getRandomAcknowledgment } from '../utils/bot-placeholder.js';
@@ -49,7 +49,7 @@ export interface StreamReplyConnection {
   client: {
     replyStream: (frame: WsFrame<any>, streamId: string, text: string, finish?: boolean) => Promise<unknown>;
     replyStreamNonBlocking: (frame: WsFrame<any>, streamId: string, text: string, finish?: boolean) => Promise<unknown>;
-    sendMessage: (userId: string, body: any) => Promise<unknown>;
+    sendMessage: (chatId: string, body: any) => Promise<unknown>;
   };
   /** Optional callback used to send a template-card message for pending approvals. */
   sendTemplateCard?: (card: TemplateCard) => Promise<unknown>;
@@ -85,13 +85,16 @@ export interface StreamReplyCallbacks {
 
 export function createStreamReply(
   conn: StreamReplyConnection,
-  frame: WsFrame<any>,
+  frame: WsFrame<BaseMessage>,
   sessionId: string,
   wecomUserId: string,
   callbacks?: StreamReplyCallbacks,
 ): StreamReplyResult {
   const streamId = `${sessionId}-${Date.now()}`;
   const placeholderMessage = getRandomAcknowledgment();
+  const groupChatId = frame.body?.chattype === 'group' ? frame.body.chatid?.trim() : undefined;
+  const sendReplyMarkdown = (content: string) =>
+    conn.client.sendMessage(groupChatId || wecomUserId, { msgtype: 'markdown', markdown: { content } });
 
   let responseText = '';
   let collecting = false;
@@ -116,7 +119,9 @@ export function createStreamReply(
   let finalizedNotified = false;
   const sentTemplateCards = new Set<string>();
 
-  diagLog(`[WeComStreamReply ${sessionId}] create streamId=${streamId} user=${wecomUserId}`);
+  diagLog(
+    `[WeComStreamReply ${sessionId}] create streamId=${streamId} user=${wecomUserId} replyTo=${groupChatId ? 'group' : 'user'}`,
+  );
 
   // Behavior-preserving send logger: logs attempt + settle (OK/FAIL) without
   // altering the promise chain the caller sees. Logs lengths/flags only — never
@@ -287,15 +292,7 @@ export function createStreamReply(
         console.error('Failed to send WeCom stream final frame:', err);
         diagLog(`[WeComStreamReply ${sessionId}] final replyStream failed, falling back to sendMessage`);
         if (finalText.trim()) {
-          logSend(
-            'final-fallback',
-            finalText.length,
-            undefined,
-            conn.client.sendMessage(wecomUserId, {
-              msgtype: 'markdown',
-              markdown: { content: finalText },
-            }),
-          )
+          logSend('final-fallback', finalText.length, undefined, sendReplyMarkdown(finalText))
             .then(() => {
               markBubbleDelivered();
             })
@@ -327,15 +324,10 @@ export function createStreamReply(
     emitFinalized();
     let aborted = false;
     const sendOne = (chunk: string, index: number): Promise<void> =>
-      logSend(
-        `proactive#${index + 1}/${chunks.length}`,
-        chunk.length,
-        undefined,
-        conn.client.sendMessage(wecomUserId, { msgtype: 'markdown', markdown: { content: chunk } }),
-      )
+      logSend(`proactive#${index + 1}/${chunks.length}`, chunk.length, undefined, sendReplyMarkdown(chunk))
         .catch((err: Error) => {
           console.error('Failed to send WeCom proactive chunk, retrying:', err);
-          return conn.client.sendMessage(wecomUserId, { msgtype: 'markdown', markdown: { content: chunk } });
+          return sendReplyMarkdown(chunk);
         })
         .catch((err: Error) => {
           console.error('Failed to send WeCom proactive chunk after retry, aborting:', err);
@@ -392,12 +384,7 @@ export function createStreamReply(
     stopAnimation();
     stopPlaceholderAnimation();
     flushStream.abort();
-    logSend(
-      'safeguard-notice',
-      LONG_TASK_NOTICE.length,
-      undefined,
-      conn.client.sendMessage(wecomUserId, { msgtype: 'markdown', markdown: { content: LONG_TASK_NOTICE } }),
-    ).catch((err: Error) => {
+    logSend('safeguard-notice', LONG_TASK_NOTICE.length, undefined, sendReplyMarkdown(LONG_TASK_NOTICE)).catch((err: Error) => {
       console.error('Failed to send WeCom long-task notice:', err);
     });
   }

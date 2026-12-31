@@ -66,10 +66,10 @@ function truncateSummary(text: string, max: number): string {
  * The workspace is read once per inbound message; if absent, defaults to
  * allowing Reply (defensive — should not happen for bot-enabled workspaces).
  */
-async function resolveStreamReplyIfNeeded<TFrame>(
+async function resolveStreamReplyIfNeeded(
   workspaceId: string,
   conn: StreamReplyConnection,
-  frame: WsFrame<TFrame>,
+  frame: WsFrame<BaseMessage>,
   sessionId: string,
   wecomUserId: string,
   sendTemplateCard?: (card: TemplateCard) => Promise<unknown>,
@@ -88,7 +88,7 @@ async function resolveStreamReplyIfNeeded<TFrame>(
   }
   return createStreamReply(
     { ...conn, sendTemplateCard },
-    frame as WsFrame<unknown>,
+    frame,
     sessionId,
     wecomUserId,
     callbacks,

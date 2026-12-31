@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **WeCom group chats** — When you mention a bot in a group, follow-up answers and long-task updates now return to that group. Direct messages and approval requests stay private.
 - **Workspace navigation** — Align the Workspace and Focus indicator with both buttons. Drag the sidebar wider to read long session titles, including when files are open.
 - **Long conversations** — Reuse speaker labels when opening long histories and keep your reading position when you scroll up during a layout change.
 
