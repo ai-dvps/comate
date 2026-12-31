@@ -1,0 +1,23 @@
+---
+title: Git changes and history
+description: Use Git Changes for uncommitted work and Git Graph to investigate previous changes. Open a workspace that contains a Git repository.
+alt: Branch lines and files in the selected commit on the Git Graph
+---
+
+## Inspect pending changes
+
+1. Open **Tools → Git Changes** above the chat. Select the file you want to review.
+2. Switch between unified and side-by-side diffs. Inspect additions and removals, including any local edits that existed before the task.
+3. Ask for a read-only review before deciding what to keep.
+
+```text
+Review the current Git diff. For each file list the intent, potential impact and verification steps. Do not edit, stage or commit anything.
+```
+
+## Trace a commit
+
+Choose a repository under **Tools → Git Graph**. Locate a commit by branch, author or message. Select it for details, then select a file to read its diff. Refresh the graph after changing branches outside Comate.
+
+## Find missing changes
+
+Verify the workspace, repository and branch. Look for committed work in the graph. Binary files have no text diff and large diffs may be truncated. Use local Git tools to inspect the full change.

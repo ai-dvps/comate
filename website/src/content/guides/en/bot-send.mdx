@@ -1,0 +1,32 @@
+---
+title: Send via Bot
+description: Both WeCom and Feishu support replies in the current chat. For proactive delivery to a specific person, use the built-in WeCom Skill described here.
+---
+
+## Verify the recipient
+
+1. Confirm the WeCom Bot is connected to the active project. Ask the recipient to message that same Bot first so they have an active session in this workspace.
+2. Check their plaintext user ID under **Settings → Bots → Members**. Use the verified ID to avoid ambiguous display names or group names.
+3. Type `/` in the corresponding session and look for `send-wecom-msg`. If unavailable, check the installed Skills and selected Agent and start a fresh chat. The bundled Skill requires the matching `wecom` CLI version 1.2.0 or later in the execution environment.
+
+## Preview before sending
+
+Replace `USERID` with the verified ID. Start with your own test account.
+
+```text
+/send-wecom-msg Preview a WeCom message for USERID saying “This week's report is ready in the project folder.” Show the recipient and body and wait for confirmation before sending.
+```
+
+Check the recipient, text and sharing scope. Then reply “Confirmed. Send the reviewed message once to that recipient.” Inspect any tool approval before proceeding.
+
+## Verify delivery
+
+Delivery to yourself in the same WeCom session can be direct. Other messages may enter a queue. **Queued** means accepted for processing. Check receipt before retrying.
+
+- `recipient_not_resolved` — Ask the recipient to contact the Bot and verify their plaintext ID is resolved.
+- `recipient_no_session` — Ask the person to start a session in the corresponding workspace.
+- `bot_not_connected` — Check the WeCom channel connection before retrying.
+
+## Send a file
+
+Use `send-wecom-file` with the intended recipient and a workspace-relative path such as `reports/weekly.pdf`. Verify the file and sharing scope first. These proactive Skills target WeCom. In Feishu, use replies in the original conversation.

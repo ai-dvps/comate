@@ -1,47 +1,36 @@
 ---
+import { getRelativeLocaleUrl } from 'astro:i18n';
 import type { Lang } from '../i18n/utils.js';
 import { financeScenarioStages } from '../lib/site-facts.js';
-
+import Icon from './Icon.astro';
+import Screen from './Screen.astro';
 interface Props { locale: Lang }
 const { locale } = Astro.props;
-
+const zh = locale === 'zh';
 ---
-
-<section class="border-y border-border bg-surface/60" aria-labelledby="finance-workflow-heading" data-finance-workflow>
-  <div class="mx-auto max-w-6xl px-4 py-16 md:py-24">
-    <div class="max-w-3xl">
-      <p class="font-mono text-sm font-semibold uppercase tracking-wider text-accent">
-        {locale === 'zh' ? '一个真实的异步任务' : 'A realistic asynchronous task'}
-      </p>
-      <h2 id="finance-workflow-heading" class="mt-3 text-3xl font-bold tracking-tight text-text-primary md:text-4xl">
-        {locale === 'zh' ? '从一条 IM 消息，到一份可交付的财务报告' : 'From one IM message to a delivered finance report'}
-      </h2>
-      <p class="mt-5 text-lg leading-8 text-text-secondary">
-        {locale === 'zh'
-          ? '任务不需要占住聊天窗口。Comate 先确认，再在批准的边界内后台执行；需要你时暂停，完成后主动通知。'
-          : 'The task does not need to occupy the chat window. Comate acknowledges first, works in the background within approved boundaries, pauses when you are needed, and notifies you when it is done.'}
-      </p>
+<section class="workflow" data-finance-workflow>
+  <div class="site-wrap">
+    <div>
+      <h2 class="display section-title">{zh ? '把月报交给定时任务' : 'Put your report on a schedule'}</h2>
+      <p class="my-5 leading-7 text-text-secondary">{zh ? '先在会话里试跑一次月报，再把同样的要求保存为重复待办。下面是团队已接入内部模型、工具和消息渠道时的示例。' : 'Test your monthly report in chat, then save the instructions as a recurring to-do. This example assumes team tools, models and messaging are configured.'}</p>
+      <Screen locale={locale} image="once" alt={zh ? '选择待办的执行方式和时间' : 'Set the run mode and time for a to-do'} />
+      <a class="link-arrow mt-6" href={getRelativeLocaleUrl(locale,'/usage/schedule/')}>{zh ? '设置定时任务' : 'Schedule a task'}<Icon name="arrow-right" /></a>
     </div>
-
-    <ol class="mt-10 grid gap-4 md:grid-cols-2" aria-label={locale === 'zh' ? '财务报告任务流程' : 'Finance report task flow'}>
-      {financeScenarioStages.map((stage, index) => (
-        <li class:list={["relative rounded-xl border border-border bg-bg p-5", index === financeScenarioStages.length - 1 && "md:col-span-2"]} data-finance-stage={stage.key}>
-          <div class="flex items-start gap-4">
-            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-accent/40 bg-surface font-mono text-xs font-semibold text-accent" aria-hidden="true">
-              {String(index + 1).padStart(2, '0')}
-            </span>
-            <div>
-              <h3 class="font-semibold text-text-primary">{stage.label[locale]}</h3>
-              <p class="mt-2 text-sm leading-6 text-text-secondary">{stage.detail[locale]}</p>
-              {'status' in stage && (
-                <p class="mt-3 inline-flex rounded-md bg-surface px-2.5 py-1 font-mono text-xs text-text-tertiary">
-                  {stage.status[locale]}
-                </p>
-              )}
-            </div>
-          </div>
+    <ol aria-label={zh ? '财务报告任务流程' : 'Finance report task flow'}>
+      {financeScenarioStages.map((stage, i) => (
+        <li data-finance-stage={stage.key}>
+          <span>0{i+1}</span><div><h3>{stage.label[locale]}</h3><p>{stage.detail[locale]}</p></div>
         </li>
       ))}
     </ol>
   </div>
 </section>
+<style>
+  .workflow { background: var(--color-surface-hover); }
+  .site-wrap { display: grid; grid-template-columns: 1.2fr 1fr; gap: 8vw; padding-block: clamp(52px,7vw,104px); align-items: center; }
+  li { display: flex; gap: 18px; padding: 14px 0; }
+  li span { color: var(--color-accent); font: italic 21px var(--serif); }
+  li h3 { font-weight: 600; }
+  li p { color: var(--color-text-secondary); font-size: 14px; margin-top: 6px; line-height: 1.75; }
+  @media(max-width: 780px) { .site-wrap { grid-template-columns: 1fr; } }
+</style>

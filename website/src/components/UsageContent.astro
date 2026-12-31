@@ -2,74 +2,109 @@
 import { getCollection, render } from 'astro:content';
 import { getRelativeLocaleUrl } from 'astro:i18n';
 import { getLocalizedEntries, type Lang } from '../i18n/utils.js';
-import { providerPrerequisite } from '../lib/site-facts.js';
-import ProductEvidence from './ProductEvidence.astro';
+import { sections, steps, topics } from '../lib/handbook';
+import Icon from './Icon.astro';
+import Screen from './Screen.astro';
+import '../styles/handbook.css';
 
-interface Props {
-  locale: Lang;
-}
-
-const { locale } = Astro.props;
-const allEntries = await getCollection('usage');
-const entries = getLocalizedEntries(allEntries, locale).sort((a, b) => a.data.step - b.data.step);
-const rendered = await Promise.all(
-  entries.map(async (entry) => {
-    const { Content } = await render(entry);
-    return { id: entry.id, data: entry.data, Content };
-  })
-);
+interface Props { locale: Lang; topic?: string }
+const { locale, topic } = Astro.props;
+const zh = locale === 'zh';
+const root = getRelativeLocaleUrl(locale, '/usage/');
+const start = getLocalizedEntries(await getCollection('usage'), locale).sort((a,b) => a.data.step - b.data.step);
+const guides = await getCollection('guides');
+const articles = getLocalizedEntries(guides, locale);
+const pages = topics.map(item => {
+  const entry = articles.find(e => e.id.endsWith('/' + item.id));
+  if (!entry) throw new Error('Missing article ' + item.id);
+  return { ...item, entry, label: entry.data.title, href: root + item.id + '/' };
+});
+const navigation = [
+  ...steps.map((item, i) => ({ ...item, section: 0, label: item[locale], href: root + '#' + item.id, entry: start[i] })),
+  ...pages,
+];
+const index = pages.findIndex(p => p.id === topic);
+const current = pages[index];
+const previous = index > 0 ? pages[index - 1] : { label: sections[0][locale], href: root };
+const next = pages[index + 1];
+const article = current && await render(current.entry);
+const tutorial = current ? [] : await Promise.all(start.map(async (entry, i) => ({
+  ...steps[i], ...entry.data, Content: (await render(entry)).Content,
+})));
+const toc = article ? article.headings.filter(h => h.depth === 2) : tutorial.map(step => ({slug: step.id, text: step[locale]}));
+const peer = topic && getLocalizedEntries(guides, zh ? 'en' : 'zh').find(entry => entry.id.endsWith('/' + topic));
+const translations = peer ? (await render(peer)).headings.filter(h => h.depth === 2) : [];
+if (peer && translations.length !== toc.length) throw new Error('Mismatched sections in ' + topic);
+const guide = zh ? '用户手册' : 'User guide';
 ---
-
-<main class="mx-auto max-w-3xl px-4 py-16 md:py-24">
-  <h1 class="text-4xl font-bold text-text-primary md:text-5xl">
-    {locale === 'zh' ? '使用方法' : 'Usage'}
-  </h1>
-  <p class="mt-4 max-w-2xl text-lg text-text-secondary">
-    {locale === 'zh'
-      ? '从选择安装包、配置模型 Provider，到完成并复核第一个任务。'
-      : 'From choosing an installer and configuring a model Provider to completing and reviewing your first task.'}
-  </p>
-
-  <aside class="mt-8 rounded-xl border border-accent/30 bg-accent/5 p-5" data-provider-disclosure="usage">
-    <h2 class="font-semibold text-text-primary">{locale === 'zh' ? '先了解执行前提' : 'Know the execution prerequisite'}</h2>
-    <p class="mt-2 text-sm leading-6 text-text-secondary">{providerPrerequisite.disclosure[locale]}</p>
-  </aside>
-
-  <ol class="mt-12 space-y-8">
-    {
-      rendered.map(({ id, data, Content }, index) => (
-        <li
-          id={data.step === 2 ? 'provider-setup' : undefined}
-          class="relative scroll-mt-24 rounded-lg border border-border bg-surface p-6"
-          data-usage-step
-          data-usage-step-number={data.step}
-          data-content-id={id}
-        >
-          <span class="absolute -top-3 left-6 inline-flex h-7 w-7 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">
-            {index + 1}
-          </span>
-          <h2 class="text-xl font-semibold text-text-primary">{data.title}</h2>
-          <div class="prose mt-3 max-w-none text-text-secondary">
-            <Content />
-          </div>
-        </li>
-      ))
-    }
-  </ol>
-
-  <ProductEvidence locale={locale} variant="usage" />
-
-  <div class="mt-12 rounded-2xl border border-border bg-surface p-7 text-center">
-    <h2 class="text-2xl font-semibold text-text-primary">{locale === 'zh' ? '准备开始？' : 'Ready to begin?'}</h2>
-    <p class="mx-auto mt-2 max-w-xl text-text-secondary">{locale === 'zh' ? '先选择适合当前设备的安装包，再按以上顺序完成配置。' : 'Choose the installer for this device, then follow the setup sequence above.'}</p>
-    <a
-      href={getRelativeLocaleUrl(locale, '/download/')}
-      data-analytics-event="download_cta_click"
-      data-analytics-locale={locale}
-      data-analytics-location="usage_closing"
-      data-analytics-platform="all"
-      data-analytics-stage="download_page"
-      class="mt-5 inline-flex min-h-12 items-center justify-center rounded-lg bg-conversion px-7 py-3 font-semibold text-conversion-foreground no-underline shadow-sm shadow-conversion/20 hover:bg-conversion-hover"
-    >{locale === 'zh' ? '前往下载' : 'Go to Download'}</a>
+<main class="handbook">
+  <div class="book-menu">
+    <button type="button" aria-controls="book-index" aria-expanded="false">
+      <Icon name="menu-2" />{zh ? '目录与搜索' : 'Contents & search'}<Icon name="chevron-down" size={16}/>
+    </button>
   </div>
+  <nav id="book-index" aria-label={guide}>
+    <a class="book-home" href={root}><Icon name="book-2" size={22}/>{guide}</a>
+    <label class="book-search">
+      <Icon name="search" size={17}/>
+      <input type="search" aria-label={zh ? '搜索手册' : 'Search guide'} placeholder={zh ? '搜索手册' : 'Search guide'}/>
+      <kbd aria-hidden="true">/</kbd>
+    </label>
+    <div class="chapters">
+      {sections.map((section, i) => (
+        <div class="chapter">
+          <p>{section[locale]}</p>
+          {navigation.filter(item => item.section === i).map(item => (
+            <a href={item.href} aria-current={item.id === topic ? 'page' : undefined}
+              data-section={item.id}
+              data-search={[item.label, item.id, section[locale], item.entry.data.title, 'description' in item.entry.data ? item.entry.data.description : '', item.entry.body].join(' ').toLowerCase()}>
+              <Icon name={item.icon} size={17}/>{item.label}
+            </a>
+          ))}
+        </div>
+      ))}
+      <p id="no-match" role="status" hidden>{zh ? '没有匹配的章节，试试文件、权限或 Bot。' : 'No matches. Try files, approvals or Bot.'}</p>
+    </div>
+  </nav>
+  <article class="reading">
+    <div class="crumbs"><a href={root}>{guide}</a><span>/</span>{sections[current?.section ?? 0][locale]}</div>
+    <h1 class="display">{current?.label ?? (zh ? '从安装到第一次对话' : 'From install to first chat')}</h1>
+    <p class="lead">{current?.entry.data.description ?? (zh ? '用一个本地文件夹试跑 Comate。先准备模型服务的凭据和一份可以分享给模型的项目说明，例如 README.md。' : 'Try Comate with a local folder. Have model credentials and a project note you can share with the model, such as README.md, ready.')}</p>
+    {current && article ? (
+      <>
+        {current.image && <Screen locale={locale} image={current.image} alt={current.entry.data.alt ?? current.label} eager/>}
+        <div class="lesson"><article.Content /></div>
+      </>
+    ) : (
+      <>
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-4">
+          <a href={getRelativeLocaleUrl(locale, '/download/')} class="action bg-conversion text-conversion-foreground hover:bg-conversion-hover"
+            data-analytics-event="download_cta_click" data-analytics-locale={locale} data-analytics-location="usage_closing"
+            data-analytics-platform="all" data-analytics-stage="download_page">
+            <Icon name="download"/>{zh ? '下载 Comate' : 'Download Comate'}
+          </a>
+          <a class="link-arrow text-sm" href={getRelativeLocaleUrl(locale,'/features/')}>{zh ? '浏览全部功能' : 'Browse the features'}<Icon name="arrow-right" size={16}/></a>
+        </div>
+        {tutorial.map(step => (
+          <section class="lesson" id={step.id} data-usage-step data-usage-step-number={step.step}>
+            <h2 data-number={`0${step.step}`}>{step.title}</h2>
+            <step.Content />
+            {step.image && <Screen locale={locale} image={step.image} alt={step.title} />}
+          </section>
+        ))}
+      </>
+    )}
+    <nav class="turn" aria-label={zh ? '章节导航' : 'Guide navigation'}>
+      {current && <a href={previous.href}><Icon name="arrow-left"/>{previous.label}</a>}
+      {next && <a class="forward" href={next.href}>{next.label}<Icon name="arrow-right"/></a>}
+    </nav>
+  </article>
+  <aside class="book-toc">
+    <p>{zh ? '本页内容' : 'On this page'}</p>
+    {toc.map((h, i) => <a href={'#'+h.slug} data-translation={translations[i]?.slug}>{h.text}</a>)}
+    <a href={getRelativeLocaleUrl(locale,'/faq/')} class="faq-link">{zh ? '常见问题' : 'FAQ'}<Icon name="arrow-up-right" size={15}/></a>
+  </aside>
 </main>
+<script>
+  import '../lib/handbook-ui';
+</script>

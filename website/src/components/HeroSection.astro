@@ -1,89 +1,64 @@
 ---
+import type { CollectionEntry } from 'astro:content';
 import { getRelativeLocaleUrl } from 'astro:i18n';
 import type { Lang } from '../i18n/utils.js';
-import DemoMockup from './DemoMockup.astro';
 import { providerPrerequisite } from '../lib/site-facts.js';
+import ProductEvidence from './ProductEvidence.astro';
+import Icon from './Icon.astro';
 
-interface Props {
-  locale: Lang;
-  headline: string;
-  subheadline: string;
-  ctaText: string;
-  ctaHref: string;
-  secondaryCtaText?: string;
-  secondaryCtaHref?: string;
-}
-
-const { locale, headline, subheadline, ctaText, ctaHref, secondaryCtaText, secondaryCtaHref } = Astro.props;
-const providerSetupHref = `${getRelativeLocaleUrl(locale, '/usage/')}#provider-setup`;
+interface Props { locale: Lang; data: CollectionEntry<'home'>['data'] }
+const { locale, data } = Astro.props;
 ---
-
-<section class="relative overflow-hidden px-4 pt-16 pb-20 md:pt-24 md:pb-32">
-  <div
-    class="pointer-events-none absolute inset-0 -z-10 opacity-40 dark:opacity-30"
-    aria-hidden="true"
-  >
-    <div
-      class="absolute -top-1/2 left-1/2 h-[600px] w-[800px] -translate-x-1/2 rounded-full bg-accent/20 blur-[120px]"
-    >
+<section class="summit" aria-labelledby="headline">
+  <img src="/comate/images/valley.webp" width="1942" height="809" class="valley" alt="" fetchpriority="high" />
+  <div class="intro">
+    <h1 id="headline" class="display">{data.headline}</h1>
+    <p>{data.subheadline}</p>
+    <div class="mt-7 flex justify-center gap-3">
+      <a class="action bg-conversion text-conversion-foreground hover:bg-conversion-hover"
+        href={getRelativeLocaleUrl(locale, data.ctaHref)}
+        data-analytics-event="download_cta_click" data-analytics-location="home_hero"
+        data-analytics-locale={locale} data-analytics-platform="all" data-analytics-stage="download_page">
+        <Icon name="download" />{data.ctaText}
+      </a>
+      <a class="action secondary" href={getRelativeLocaleUrl(locale, data.secondaryCtaHref)}>
+        <Icon name="book-2" />{data.secondaryCtaText}
+      </a>
     </div>
-    <div
-      class="absolute top-1/3 right-0 h-[400px] w-[500px] translate-x-1/3 rounded-full bg-accent-secondary/10 blur-[100px]"
-    >
-    </div>
+    <div class="platforms">macOS <i/> Windows <i/> Linux</div>
   </div>
-
-  <div class="mx-auto max-w-6xl">
-    <div class="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
-      <div class="flex flex-col items-start gap-6">
-        <div class="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-sm text-text-secondary shadow-sm">
-          <span class="h-2 w-2 rounded-full bg-accent" aria-hidden="true"></span>
-          {locale === 'zh' ? '通用 Agent 任务工作区' : 'General-purpose Agent task workspace'}
-        </div>
-
-        <h1 class="text-balance text-4xl font-bold tracking-tight text-text-primary md:text-5xl lg:text-6xl">
-          {headline}
-        </h1>
-
-        <p class="text-balance text-lg text-text-secondary md:text-xl">
-          {subheadline}
-        </p>
-
-        <div class="mt-2 flex flex-wrap items-center gap-4">
-          <a
-            href={getRelativeLocaleUrl(locale, ctaHref)}
-            data-analytics-event="download_cta_click"
-            data-analytics-locale={locale}
-            data-analytics-location="home_hero"
-            data-analytics-platform="all"
-            data-analytics-stage="download_page"
-            class="inline-flex min-h-12 items-center justify-center rounded-lg bg-conversion px-6 py-3 text-base font-semibold text-conversion-foreground no-underline shadow-lg shadow-conversion/20 hover:bg-conversion-hover hover:shadow-conversion/30 focus-visible:ring-2 focus-visible:ring-conversion focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-          >
-            {ctaText}
-          </a>
-          {
-            secondaryCtaText && secondaryCtaHref && (
-              <a
-                href={getRelativeLocaleUrl(locale, secondaryCtaHref)}
-                class="inline-flex min-h-12 items-center justify-center rounded-lg border border-border bg-surface px-6 py-3 text-base font-semibold text-text-primary no-underline hover:border-border-hover hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-              >
-                {secondaryCtaText}
-              </a>
-            )
-          }
-        </div>
-
-        <aside class="max-w-xl border-l-2 border-accent/50 pl-4 text-sm leading-6 text-text-secondary" data-provider-disclosure="home_hero">
-          <p>{providerPrerequisite.disclosure[locale]}</p>
-          <a class="mt-1 inline-flex font-medium" href={providerSetupHref}>
-            {locale === 'zh' ? '查看 Provider 配置方法' : 'See how to configure a Provider'}
-          </a>
-        </aside>
-      </div>
-
-      <div class="reveal">
-        <DemoMockup locale={locale} />
-      </div>
-    </div>
-  </div>
+  <ProductEvidence locale={locale} />
+  <p class="disclosure" data-provider-disclosure="home_hero">
+    {providerPrerequisite.disclosure[locale]} <a href={getRelativeLocaleUrl(locale,'/usage/')+'#provider-setup'}>{locale === 'zh' ? '如何配置' : 'Set up a Provider'}</a>
+  </p>
 </section>
+<style>
+  .summit { position: relative; isolation: isolate; margin-top: -65px; padding-top: 65px; text-align: center; }
+  .valley {
+    position: absolute; inset: 0 0 auto; width: 100%; height: clamp(690px, 55vw, 1000px); z-index: -1;
+    mask-image: linear-gradient(black 76%, transparent 100%);
+  }
+  :global(.dark) .valley { filter: grayscale(.25) brightness(.33) hue-rotate(122deg); opacity: .58; }
+  .intro { margin: clamp(55px, 5.2vw, 94px) auto clamp(46px, 5vw, 76px); padding: 0 20px; }
+  h1 { font-size: clamp(46px, 5.1vw, 84px); color: var(--color-text-primary); }
+  :global(html[lang="en"]) h1 { font-size: clamp(53px, 6.1vw, 96px); font-weight: 500; letter-spacing: -.059em; }
+  .intro p { margin: 17px auto 0; font-size: clamp(16px,1.28vw,20px); line-height: 1.75; text-wrap: balance; max-width: 41em; }
+  .platforms { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 16px; font-size: 13px; letter-spacing: .025em; }
+  .platforms i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .6; }
+  .disclosure { font-size: 13px; color: var(--color-text-tertiary); max-width: min(90%,740px); margin: 24px auto 0; line-height: 1.8; text-wrap: balance; }
+  .disclosure a { text-decoration: underline; white-space: nowrap; }
+  @media(max-width: 960px) {
+    .valley { height: 610px; }
+    .intro p { max-width: 29em; }
+  }
+  @media(max-width: 670px) {
+    .summit { background: linear-gradient(#fff1dc, transparent 600px); }
+    :global(.dark) .summit { background: none; }
+    .valley { height: 286px; top: 202px; mask-image: linear-gradient(transparent, black 54%, black 78%, transparent); }
+    .intro { margin: 42px auto 70px; padding-inline: 12px; }
+    h1 { font-size: clamp(26px,8.45vw,46px); }
+    :global(html[lang="en"]) h1 { font-size: clamp(38px,11vw,55px); line-height: 1.05; }
+    .intro p { font-size: 15px; max-width: 22em; }
+    .platforms { font-size: 12px; }
+  }
+</style>

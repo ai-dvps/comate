@@ -1,7 +1,8 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --color-bg: hsl(var(--color-bg-hsl));
@@ -30,23 +31,23 @@
 
 :root {
   color-scheme: light;
-  --color-bg-hsl: 220 24% 98%;
-  --color-surface-hsl: 0 0% 100%;
-  --color-surface-hover-hsl: 218 25% 96%;
-  --color-surface-active-hsl: 218 22% 93%;
-  --color-border-hsl: 218 20% 86%;
-  --color-border-hover-hsl: 217 18% 67%;
-  --color-accent-hsl: 221 78% 31%;
-  --color-accent-hover-hsl: 222 80% 24%;
-  --color-accent-secondary-hsl: 190 78% 53%;
-  --color-accent-secondary-hover-hsl: 190 82% 43%;
+  --color-bg-hsl: 48 35% 97%;
+  --color-surface-hsl: 48 45% 99%;
+  --color-surface-hover-hsl: 47 22% 93%;
+  --color-surface-active-hsl: 159 23% 91%;
+  --color-border-hsl: 45 12% 84%;
+  --color-border-hover-hsl: 158 9% 56%;
+  --color-accent-hsl: 168 64% 25%;
+  --color-accent-hover-hsl: 170 69% 18%;
+  --color-accent-secondary-hsl: 154 39% 45%;
+  --color-accent-secondary-hover-hsl: 162 52% 31%;
   --color-accent-foreground-hsl: 0 0% 100%;
-  --color-conversion-hsl: 24 95% 38%;
-  --color-conversion-hover-hsl: 20 94% 31%;
-  --color-conversion-foreground-hsl: 0 0% 100%;
-  --color-text-primary-hsl: 222 39% 11%;
-  --color-text-secondary-hsl: 217 19% 33%;
-  --color-text-tertiary-hsl: 215 16% 42%;
+  --color-conversion-hsl: 169 59% 19%;
+  --color-conversion-hover-hsl: 171 65% 13%;
+  --color-conversion-foreground-hsl: 45 42% 97%;
+  --color-text-primary-hsl: 167 32% 13%;
+  --color-text-secondary-hsl: 163 13% 31%;
+  --color-text-tertiary-hsl: 164 8% 39%;
   --color-destructive-hsl: 0 70% 50%;
   --color-success-hsl: 145 70% 40%;
   --color-warning-hsl: 38 90% 50%;
@@ -54,23 +55,23 @@
 
 .dark {
   color-scheme: dark;
-  --color-bg-hsl: 222 47% 7%;
-  --color-surface-hsl: 221 39% 11%;
-  --color-surface-hover-hsl: 219 31% 16%;
-  --color-surface-active-hsl: 217 26% 20%;
-  --color-border-hsl: 217 25% 23%;
-  --color-border-hover-hsl: 215 20% 36%;
-  --color-accent-hsl: 211 82% 67%;
-  --color-accent-hover-hsl: 211 88% 76%;
-  --color-accent-secondary-hsl: 190 82% 64%;
-  --color-accent-secondary-hover-hsl: 190 88% 72%;
-  --color-accent-foreground-hsl: 222 47% 11%;
-  --color-conversion-hsl: 25 96% 59%;
-  --color-conversion-hover-hsl: 27 96% 67%;
-  --color-conversion-foreground-hsl: 24 10% 8%;
-  --color-text-primary-hsl: 210 40% 96%;
-  --color-text-secondary-hsl: 215 20% 72%;
-  --color-text-tertiary-hsl: 215 16% 60%;
+  --color-bg-hsl: 170 21% 9%;
+  --color-surface-hsl: 170 17% 12%;
+  --color-surface-hover-hsl: 165 15% 17%;
+  --color-surface-active-hsl: 170 19% 20%;
+  --color-border-hsl: 160 12% 24%;
+  --color-border-hover-hsl: 166 13% 45%;
+  --color-accent-hsl: 158 51% 70%;
+  --color-accent-hover-hsl: 160 50% 83%;
+  --color-accent-secondary-hsl: 165 34% 71%;
+  --color-accent-secondary-hover-hsl: 156 44% 65%;
+  --color-accent-foreground-hsl: 170 30% 9%;
+  --color-conversion-hsl: 158 48% 76%;
+  --color-conversion-hover-hsl: 154 58% 83%;
+  --color-conversion-foreground-hsl: 170 33% 10%;
+  --color-text-primary-hsl: 47 31% 94%;
+  --color-text-secondary-hsl: 152 12% 79%;
+  --color-text-tertiary-hsl: 162 11% 69%;
   --color-destructive-hsl: 0 70% 55%;
   --color-success-hsl: 145 65% 50%;
   --color-warning-hsl: 38 90% 55%;
@@ -85,8 +86,6 @@
 
   body {
     @apply min-w-0 antialiased;
-    background-image: radial-gradient(circle at 50% -16rem, hsl(var(--color-accent-hsl) / 0.08), transparent 34rem);
-    background-repeat: no-repeat;
   }
 
   code,
@@ -104,6 +103,8 @@
     @apply text-accent hover:text-accent-hover transition-colors duration-200 ease-out;
     text-underline-offset: 0.2em;
   }
+
+  button, select, summary { cursor: pointer; }
 
   button,
   select {
@@ -150,36 +151,30 @@
   }
 }
 
-@layer utilities {
-  .reveal {
-    opacity: 0;
-    transform: translateY(1rem);
-    transition:
-      opacity 0.5s var(--ease-out-expo),
-      transform 0.5s var(--ease-out-expo);
-  }
-
-  .reveal.is-visible {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .reveal {
-      opacity: 1;
-      transform: none;
-      transition: none;
-    }
-  }
-
-  .text-balance {
-    text-wrap: balance;
-  }
-
-  .gradient-text {
-    background: linear-gradient(105deg, hsl(var(--color-text-primary-hsl)) 12%, hsl(var(--color-accent-hsl)) 88%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
+:root { --serif: "Iowan Old Style", Georgia, "Songti SC", "STSong", "Noto Serif CJK SC", serif; }
+html { scroll-padding-top: 92px; }
+::selection { background: #a7d6c4; color: #122d29; }
+.site-wrap { width: min(1160px, 90%); margin-inline: auto; }
+.action {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  font-weight: 600; min-height: 48px; padding: 0 24px; border-radius: 12px;
+  font-size: 15px; text-decoration: none; transition: background .2s, transform .25s, box-shadow .2s;
+}
+.action:hover { transform: translateY(-2px); box-shadow: 0 5px 15px #14252217; }
+.action:active { transform: scale(.98); }
+.action.secondary {
+  color: var(--color-text-primary); background: color-mix(in srgb, var(--color-surface) 78%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.action.secondary:hover { background: var(--color-surface); }
+.link-arrow { display: inline-flex; align-items: center; gap: 8px; color: var(--color-accent); font-weight: 550; }
+.link-arrow:hover { text-decoration: underline; }
+.display { font-family: var(--serif); line-height: 1.2; letter-spacing: -.04em; font-weight: 600; text-wrap: balance; }
+:lang(zh-CN) .display { letter-spacing: -.02em; }
+.section-title { font-size: clamp(30px, 3.5vw, 48px); }
+.paper-title { padding: clamp(32px, 5vw, 68px) 0 36px; }
+.paper-title h1 { font-size: clamp(38px, 5vw, 64px); }
+.paper-title p { text-wrap: balance; margin-top: 16px; line-height: 1.8; color: var(--color-text-secondary); max-width: 64ch; }
+@media (max-width: 600px) {
+  .action { padding: 0 clamp(10px, 3.5vw, 16px); font-size: 14px; gap: 7px; }
 }

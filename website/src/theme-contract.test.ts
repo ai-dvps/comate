@@ -6,14 +6,14 @@ import { describe, expect, it } from 'vitest';
 const srcRoot = fileURLToPath(new URL('.', import.meta.url));
 
 describe('website color roles', () => {
-  it('separates the blue-cyan brand palette from orange conversion actions', async () => {
+  it('uses paper and deep green in light mode with contrasting night actions', async () => {
     const styles = await readFile(path.join(srcRoot, 'styles/global.css'), 'utf8');
 
-    expect(styles).toContain('--color-accent-hsl: 221 78% 31%');
-    expect(styles).toContain('--color-accent-secondary-hsl: 190 78% 53%');
-    expect(styles).toContain('--color-conversion-hsl: 24 95% 38%');
-    expect(styles).toContain('--color-bg-hsl: 222 47% 7%');
-    expect(styles).toContain('--color-conversion-hsl: 25 96% 59%');
+    expect(styles).toContain('--color-accent-hsl: 168 64% 25%');
+    expect(styles).toContain('--color-accent-secondary-hsl: 154 39% 45%');
+    expect(styles).toContain('--color-conversion-hsl: 169 59% 19%');
+    expect(styles).toContain('--color-bg-hsl: 170 21% 9%');
+    expect(styles).toContain('--color-conversion-hsl: 158 48% 76%');
   });
 
   it('reserves conversion color for primary download actions', async () => {

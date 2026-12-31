@@ -2,6 +2,7 @@
 import { getRelativeLocaleUrl } from 'astro:i18n';
 import { useTranslations, type Lang, type UIKey } from '../i18n/utils.js';
 import BrandLogo from './BrandLogo.astro';
+import Icon from './Icon.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import MobileNav from './MobileNav.astro';
 
@@ -21,15 +22,15 @@ const navItems = [
 
 const currentPath = Astro.url.pathname;
 function isActive(href: string) {
-  return currentPath === href || currentPath.startsWith(href.replace(/\/$/, ''));
+  return currentPath === href || (href !== navItems[0].href && currentPath.startsWith(href));
 }
 ---
 
-<header class="sticky top-0 z-50 border-b border-border bg-bg/90 backdrop-blur-md">
-  <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+<header class="mast sticky top-0 z-50">
+  <div class="site-wrap flex h-16 items-center justify-between">
     <a
       href={getRelativeLocaleUrl(locale, '/')}
-      class="flex items-center gap-2 text-lg font-semibold text-text-primary no-underline hover:text-text-primary"
+      class="flex items-center gap-2 text-[22px] font-bold tracking-tight text-text-primary no-underline hover:text-text-primary"
     >
       <BrandLogo />
       <span>Comate</span>
@@ -37,18 +38,14 @@ function isActive(href: string) {
 
     <nav aria-label={navigationLabel} class="hidden items-center gap-1 md:flex">
       {
-        navItems.map((item) => (
+        navItems.filter(item => item.key !== "nav.download").map((item) => (
           <a
             href={item.href}
-            data-analytics-event={item.key === 'nav.download' ? 'download_cta_click' : undefined}
-            data-analytics-locale={item.key === 'nav.download' ? locale : undefined}
-            data-analytics-location={item.key === 'nav.download' ? 'nav_menu' : undefined}
-            data-analytics-platform={item.key === 'nav.download' ? 'all' : undefined}
-            data-analytics-stage={item.key === 'nav.download' ? 'download_page' : undefined}
+            aria-current={isActive(item.href) ? 'page' : undefined}
             class:list={[
               'rounded-md px-3 py-2 text-sm font-medium no-underline transition-colors duration-200',
               isActive(item.href)
-                ? 'bg-accent/10 text-accent'
+                ? 'text-accent font-bold underline decoration-1 underline-offset-8'
                 : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary',
             ]}
           >
@@ -59,6 +56,7 @@ function isActive(href: string) {
     </nav>
 
     <div class="hidden items-center gap-2 md:flex">
+      <a class="hidden h-11 w-10 items-center justify-center text-text-primary lg:inline-flex" href="https://github.com/ai-dvps/comate" aria-label="GitHub"><Icon name="brand-github" size={21}/></a>
       <ThemeToggle label={themeLabel} />
       <slot name="language-picker" />
       <a
@@ -68,9 +66,9 @@ function isActive(href: string) {
         data-analytics-location="nav_primary"
         data-analytics-platform="all"
         data-analytics-stage="download_page"
-        class="ml-2 inline-flex min-h-9 items-center justify-center rounded-lg bg-conversion px-4 py-2 text-sm font-semibold text-conversion-foreground no-underline shadow-sm shadow-conversion/20 hover:bg-conversion-hover"
+        class="ml-2 inline-flex min-h-10 items-center gap-2 justify-center rounded-lg bg-conversion px-4 py-2 text-sm font-semibold text-conversion-foreground no-underline shadow-sm shadow-conversion/20 hover:bg-conversion-hover"
       >
-        {t('nav.downloadCta')}
+        <Icon name="download" size={16}/>{t('nav.downloadCta')}
       </a>
     </div>
 
@@ -80,3 +78,20 @@ function isActive(href: string) {
     </div>
   </div>
 </header>
+
+<style>
+  .mast { background: color-mix(in srgb, var(--color-bg) 94%, transparent); backdrop-filter: blur(16px); border-bottom: 1px solid var(--color-border); }
+  :global(body:has(.summit)) .mast:not(.scrolled) { background: transparent; border-color: transparent; backdrop-filter: none; }
+  @media (min-width: 768px) and (max-width: 980px) {
+    .site-wrap { width: 96%; }
+    nav a { padding-inline: 6px; }
+  }
+</style>
+<script>
+  const header = document.querySelector('.mast');
+  if (header && document.querySelector('.summit')) {
+    const update = () => header.classList.toggle('scrolled', window.scrollY > 12);
+    update();
+    window.addEventListener('scroll', update, {passive: true});
+  }
+</script>

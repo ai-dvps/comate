@@ -1,0 +1,32 @@
+---
+import type { Lang } from '../i18n/utils.js';
+import { getRelativeLocaleUrl } from 'astro:i18n';
+import Icon from './Icon.astro';
+interface Props { locale: Lang }
+const { locale } = Astro.props;
+const zh = locale === 'zh';
+---
+<main class="site-wrap pb-24">
+  <div class="paper-title">
+    <h1 class="display">{zh ? '关于 Comate' : 'Comate for real work'}</h1>
+    <p>{zh ? 'Comate 是开源的桌面 AI 工作区。它把你正在读的文件、与 Agent 的对话和需要跟进的任务放在一起。' : 'Comate is an open-source desktop AI workspace. It brings the files you are reading, your conversation with an Agent and the work you want to follow up on into one place.'}</p>
+  </div>
+  <img class="landscape" src="/comate/images/valley.webp" alt="" width="1942" height="809" />
+  <section>
+    <h2 class="display">{zh ? '项目和模型，由你选择' : 'Your project, your model'}</h2>
+    <p>{zh ? '用本地文件夹划分项目，自行选择模型服务、智能体和扩展工具。让 Agent 读取资料前，先确认工作区范围、服务商的数据处理方式和工具权限。' : 'Organize projects around local folders and choose the model service, Agent and tools. Review workspace scope, Provider data handling and tool permissions before sharing material.'}</p>
+    <a class="link-arrow" href={getRelativeLocaleUrl(locale,'/usage/')}>{zh ? '开始使用' : 'Get started'}<Icon name="arrow-right"/></a>
+  </section>
+  <section>
+    <h2 class="display">{zh ? '参与开源项目' : 'Contribute to Comate'}</h2>
+    <p>{zh ? '项目采用 Apache License 2.0。你可以在 GitHub 查看源码、阅读发布说明，或提交带复现步骤的问题。提交前请移除日志和截图中的凭据与个人资料。' : 'Comate is available under Apache License 2.0. Browse the source and releases on GitHub or file an issue with reproduction steps. Remove credentials and personal information from logs and screenshots first.'}</p>
+    <a class="link-arrow" href="https://github.com/ai-dvps/comate"><Icon name="brand-github"/>GitHub<Icon name="arrow-up-right"/></a>
+  </section>
+</main>
+<style>
+  .landscape { width: 100%; object-fit: cover; object-position: center 75%; height: clamp(170px,22vw,300px); border-radius: 16px; }
+  section { display: grid; grid-template-columns: 1fr 1.5fr auto; align-items: center; gap: 5vw; padding: 40px 0; border-bottom: 1px solid var(--color-border); }
+  section h2 { font-size: 29px; }
+  section p { line-height: 1.85; color: var(--color-text-secondary); }
+  @media(max-width: 780px) { section { grid-template-columns: 1fr; } }
+</style>

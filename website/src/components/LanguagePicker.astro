@@ -19,8 +19,7 @@ const locales: { code: Lang; label: string }[] = [
   <select
     data-language-picker
     aria-label={accessibleLabel}
-    class="min-h-11 rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary hover:border-border-hover focus-visible:ring-2 focus-visible:ring-accent"
-    onchange="window.location.href = this.value"
+    class="min-h-11 cursor-pointer rounded-md bg-transparent px-1 py-2 text-sm text-text-primary hover:border-border-hover focus-visible:ring-2 focus-visible:ring-accent"
   >
     {
       locales.map((loc) => {
@@ -34,3 +33,15 @@ const locales: { code: Lang; label: string }[] = [
     }
   </select>
 </div>
+
+<script>
+  for (const select of document.querySelectorAll<HTMLSelectElement>('[data-language-picker]')) {
+    select.addEventListener('change', () => {
+      const link = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-translation]'))
+        .find(item => item.hash === location.hash);
+      const target = new URL(select.value, location.href);
+      target.hash = link?.dataset.translation ?? location.hash;
+      location.assign(target);
+    });
+  }
+</script>

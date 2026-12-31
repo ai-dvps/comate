@@ -1,36 +1,37 @@
 ---
+import { getRelativeLocaleUrl } from 'astro:i18n';
 import type { Lang } from '../i18n/utils.js';
 import { controlPillars } from '../lib/site-facts.js';
+import Icon from './Icon.astro';
 
 interface Props { locale: Lang }
 const { locale } = Astro.props;
-
+const zh = locale === 'zh';
+const links = ['#workspace', '#provider-setup', '#permissions','skills/', 'bot-setup/'];
+const icons = ['folder','settings','shield-check','puzzle','robot'] as const;
 ---
-
-<section class="mx-auto max-w-6xl px-4 py-16 md:py-24" aria-labelledby="control-heading">
-  <div class="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
-    <div>
-      <p class="font-mono text-sm font-semibold uppercase tracking-wider text-accent">
-        {locale === 'zh' ? '企业环境中的个人生产力' : 'Personal productivity in enterprise environments'}
-      </p>
-      <h2 id="control-heading" class="mt-3 text-3xl font-bold tracking-tight text-text-primary md:text-4xl">
-        {locale === 'zh' ? '能力可以扩展，边界始终清晰' : 'Extensible capability, explicit boundaries'}
-      </h2>
-      <p class="mt-5 text-lg leading-8 text-text-secondary">
-        {locale === 'zh'
-          ? 'Comate 让个人用 Agent 推进日常工作，同时保留企业所需的环境适配、权限确认与执行可见性。'
-          : 'Comate helps individuals move daily work forward with Agents while preserving the environment fit, permission decisions, and execution visibility enterprises need.'}
-      </p>
-    </div>
-
-    <ol class="grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2" data-control-pillars>
-      {controlPillars.map((pillar, index) => (
-        <li class:list={["bg-surface p-6", index === controlPillars.length - 1 && "sm:col-span-2"]} data-control-pillar={pillar.key}>
-          <span class="font-mono text-xs text-text-tertiary">{String(index + 1).padStart(2, '0')}</span>
-          <h3 class="mt-3 text-lg font-semibold text-text-primary">{pillar.label[locale]}</h3>
-          <p class="mt-2 text-sm leading-6 text-text-secondary">{pillar.description[locale]}</p>
-        </li>
-      ))}
-    </ol>
+<section class="site-wrap path" data-control-pillars>
+  <div>
+    <p class="mb-5 text-sm font-medium text-accent">{zh ? '通用 Agent 任务工作区' : 'General-purpose Agent task workspace'}</p>
+    <h2 class="display section-title">{zh ? '从一个文件夹开始' : 'Start with a folder'}</h2>
+    <p class="my-6 max-w-sm leading-8 text-text-secondary">{zh ? '选好项目目录和模型，告诉 Comate 你要的结果。你可以随时展开执行步骤，查看文件变更，在关键操作前做决定。' : 'Pick a project folder and a model, then describe the result you want. Inspect individual steps, check the files that changed and review requests for permission.'}</p>
+    <a class="link-arrow" href={getRelativeLocaleUrl(locale, '/features/')}>{zh ? '查看全部功能' : 'Explore all features'}<Icon name="arrow-right" /></a>
   </div>
+  <ul>
+    {controlPillars.map((item, i) => (
+      <li data-control-pillar={item.key}>
+        <a href={getRelativeLocaleUrl(locale,'/usage/') + links[i]}>
+          <Icon name={icons[i]} size={22}/><span>{item.label[locale]}</span><Icon name="arrow-up-right"/>
+        </a>
+      </li>
+    ))}
+  </ul>
 </section>
+<style>
+  .path { display: grid; grid-template-columns: 1fr 1fr; gap: 6vw; align-items: center; padding-block: clamp(64px, 9vw, 144px); }
+  li a { border-top: 1px solid var(--color-border); display: flex; align-items: center; gap: 18px; padding: 22px 6px; font-weight: 550; }
+  li:last-child { border-bottom: 1px solid var(--color-border); }
+  li span { flex: 1; color: var(--color-text-primary); }
+  li a:hover span { color: var(--color-accent); }
+  @media(max-width: 750px) { .path { grid-template-columns: 1fr; gap: 36px; } }
+</style>

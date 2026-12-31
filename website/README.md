@@ -20,6 +20,12 @@ The Playwright installation is a one-time prerequisite on a clean machine. Brows
 
 After that one-time install, `npm run verify` runs the same local check-through-browser sequence. Set `PUBLIC_GA_MEASUREMENT_ID` before it only when intentionally exercising a non-secret public test or production value.
 
+## User guide
+
+The two languages share the same URLs below `/comate/{zh,en}/usage/`. The seven first-run steps live in `src/content/usage`. Topic pages come from `src/content/guides`, ordered and grouped in `src/lib/handbook.ts`. Keep the Chinese and English filenames and section order paired so the language switch preserves the reader’s position.
+
+Search runs on the page without a remote service. Use only fictional data in screenshots under `public/images/guide/{zh,en}`. The current examples use the desktop UI with simulated API responses. Run `npm run verify` after edits. Set `PLAYWRIGHT_CHROME=1` to run browser checks against locally installed Chrome.
+
 ## Consented analytics
 
 Analytics is disabled when `PUBLIC_GA_MEASUREMENT_ID` is unset or invalid. Production receives this public value from the GitHub Actions repository variable with the same name. Do not commit a Measurement ID.

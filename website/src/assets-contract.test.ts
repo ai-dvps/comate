@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 const srcRoot = fileURLToPath(new URL('.', import.meta.url));
 const websiteRoot = path.resolve(srcRoot, '..');
 const productRoot = path.join(websiteRoot, 'public/images/product');
-const featuresRoot = path.join(srcRoot, 'content/features');
+const guideRoot = path.join(websiteRoot, 'public/images/guide');
 
 const assetContract = [
   ['finance-request.webp', 1440, 900],
@@ -49,12 +49,6 @@ function readWebpDimensions(bytes: Buffer): { width: number; height: number } {
   };
 }
 
-async function featureSources(locale: 'en' | 'zh-CN') {
-  const directory = path.join(featuresRoot, locale);
-  const names = (await readdir(directory)).filter((name) => name.endsWith('.mdx')).sort();
-  return Promise.all(names.map(async (name) => ({ name, source: await readFile(path.join(directory, name), 'utf8') })));
-}
-
 describe('product evidence asset contract', () => {
   it('uses the desktop app icon as the shared website brand source', async () => {
     const [brandLogo, nav, footer, layout, redirect] = await Promise.all([
@@ -85,41 +79,33 @@ describe('product evidence asset contract', () => {
     expect(committedImages.sort()).toEqual(assetContract.map(([name]) => name).sort());
   });
 
-  it('uses current product evidence instead of placeholder feature art in both locales', async () => {
-    const [english, chinese] = await Promise.all([featureSources('en'), featureSources('zh-CN')]);
-    expect(english.map(({ name }) => name)).toEqual(chinese.map(({ name }) => name));
-
-    for (const entries of [english, chinese]) {
-      for (const { name, source } of entries) {
-        expect(source, name).not.toContain('/images/features/');
-        expect(source, name).toMatch(/^image: \/comate\/images\/product\/finance-(?:request|progress|approval|report|notification)-detail\.webp$/m);
-        const alt = source.match(/^imageAlt: (.+)$/m)?.[1]?.trim();
-        expect(alt, `${name} needs meaningful localized alt text`).toBeTruthy();
-        expect(alt, name).not.toMatch(/^(?:screenshot|截图|.+ screenshot)$/i);
+  it('ships matching optimized desktop examples in both languages', async () => {
+    const shots = ['file','graph','tools','new','todos','once','skills','analytics','providers','prefs','mcp','botnew'].sort();
+    for (const locale of ['zh', 'en']) {
+      const folder = path.join(guideRoot, locale);
+      expect((await readdir(folder)).sort()).toEqual(shots.map(name => name + '.webp'));
+      for (const shot of shots) {
+        const bytes = await readFile(path.join(folder, shot + '.webp'));
+        expect(bytes.byteLength).toBeLessThanOrEqual(150 * 1024);
+        expect(readWebpDimensions(bytes)).toEqual({width: 1680, height: 1063});
       }
     }
+    const landscape = await readFile(path.join(websiteRoot, 'public/images/valley.webp'));
+    expect(landscape.byteLength).toBeLessThan(350 * 1024);
+    expect(readWebpDimensions(landscape)).toEqual({ width: 1942, height: 809 });
   });
 
-  it('declares responsive dimensions and bilingual alt text for every evidence stage', async () => {
-    const [component, screenshot, home, usage] = await Promise.all([
-      readFile(path.join(srcRoot, 'components/ProductEvidence.astro'), 'utf8'),
-      readFile(path.join(srcRoot, 'components/ProductScreenshot.astro'), 'utf8'),
-      readFile(path.join(srcRoot, 'components/HomeContent.astro'), 'utf8'),
-      readFile(path.join(srcRoot, 'components/UsageContent.astro'), 'utf8'),
-    ]);
-
-    for (const key of ['request', 'progress', 'approval', 'report', 'notification']) {
-      const block = component.match(new RegExp(`key: '${key}',[\\s\\S]*?(?=\\n  \\{|\\n\\] as const)`))?.[0];
-      expect(block, `missing ${key} evidence key`).toBeTruthy();
-      expect(block, `${key} needs Chinese alt text`).toMatch(/alt:\s*\{[\s\S]*?zh:\s*'[^']+'/);
-      expect(block, `${key} needs English alt text`).toMatch(/alt:\s*\{[\s\S]*?en:\s*'[^']+'/);
+  it('declares responsive evidence and translated scene descriptions', async () => {
+    const [scenes, screenshot, screen] = await Promise.all(
+      ['ProductEvidence', 'ProductScreenshot', 'Screen'].map(name =>
+        readFile(path.join(srcRoot, 'components', name + '.astro'), 'utf8'))
+    );
+    for (const key of ['file', 'graph', 'todos', 'skills', 'analytics']) {
+      const scene = scenes.split('\\n').find(line => line.includes("key: '" + key + "'"));
+      expect(scene).toMatch(/alt: \{ zh: '[^']+', en: '[^']+' \}/);
     }
-
     expect(screenshot).toContain('<picture>');
-    expect(screenshot).toContain('width={width}');
-    expect(screenshot).toContain('height={height}');
     expect(screenshot).toContain('type="image/webp"');
-    expect(home).toContain('<ProductEvidence locale={locale} />');
-    expect(usage).toContain('<ProductEvidence locale={locale} variant="usage" />');
+    expect(screen).toContain('width={1680} height={1063}');
   });
 });

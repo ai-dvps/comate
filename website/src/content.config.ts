@@ -13,15 +13,6 @@ const home = defineCollection({
     ctaHref: z.string(),
     secondaryCtaText: z.string().optional(),
     secondaryCtaHref: z.string().optional(),
-    stats: z
-      .array(
-        z.object({
-          label: z.string(),
-          value: z.string(),
-          icon: z.string().optional(),
-        })
-      )
-      .optional(),
   }),
 });
 
@@ -29,14 +20,9 @@ const features = defineCollection({
   loader: glob({ pattern: '**/*.mdx', base: './src/content/features' }),
   schema: z.object({
     title: z.string(),
-    description: z.string(),
     category: z.string(),
-    icon: z.string().optional(),
-    image: z.string().optional(),
-    imageAlt: z.string().optional(),
-    order: z.number().default(0),
-    gradientFrom: z.string().optional(),
-    gradientTo: z.string().optional(),
+    guide: z.string(),
+    order: z.number(),
   }),
 });
 
@@ -48,6 +34,15 @@ const usage = defineCollection({
   }),
 });
 
+const guides = defineCollection({
+  loader: glob({ pattern: '**/*.mdx', base: './src/content/guides' }),
+  schema: z.object({
+    title: z.string(),
+    description: z.string(),
+    alt: z.string().optional(),
+  }),
+});
+
 const faq = defineCollection({
   loader: glob({ pattern: '**/*.mdx', base: './src/content/faq' }),
   schema: z.object({
@@ -56,4 +51,4 @@ const faq = defineCollection({
   }),
 });
 
-export const collections = { home, features, usage, faq };
+export const collections = { home, features, usage, guides, faq };

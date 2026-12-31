@@ -3,15 +3,15 @@ import { expect, test } from '@playwright/test';
 const localeCases = [
   {
     locale: 'zh',
-    featureGroups: ['组织工作与上下文', '控制执行与证据', '跟踪进度与自动化', '扩展获批工作流', '桌面连续性与治理'],
-    terms: ['Agent 后端', 'Provider', 'Skills', 'MCP', '内嵌浏览器', '定时任务', '企业 IM', 'SkillHub', '企业专区'],
+    featureGroups: ['项目与对话', '文件、网页与 Git', '模型与扩展', '待办与自动化', '团队协作与用量'],
+    terms: ['Agent 后端', 'Provider', 'Skills', 'MCP', '内嵌浏览器', '定时任务', '企业 IM', 'SkillHub', 'Git 图谱'],
     steps: ['选择平台并安装', '配置并验证模型 Provider', '创建工作区', '创建并起草会话', '运行第一个任务', '处理权限与待关注请求', '复核结果与证据'],
     recovery: ['如果还没有 Provider', '如果凭据或服务地址检查失败', '如果任务需要权限或人工关注'],
   },
   {
     locale: 'en',
-    featureGroups: ['Organize work and context', 'Control execution and evidence', 'Track progress and automation', 'Extend approved workflows', 'Desktop continuity and governance'],
-    terms: ['Agent backend', 'Provider', 'Skills', 'MCP', 'embedded browser', 'scheduled tasks', 'enterprise IM', 'SkillHub', 'Enterprise Zone'],
+    featureGroups: ['Projects and chat', 'Files, browser and Git', 'Models and extensions', 'Tasks and automation', 'Teamwork and usage'],
+    terms: ['Agent backend', 'Provider', 'Skills', 'MCP', 'embedded browser', 'scheduled tasks', 'enterprise IM', 'SkillHub', 'Git Graph'],
     steps: ['Choose your platform and install', 'Configure a model Provider and verify it', 'Create a Workspace', 'Create and draft a Session', 'Run the first task', 'Handle permission and attention requests', 'Review the result and evidence'],
     recovery: ['If no Provider is configured', 'If the credential or endpoint check fails', 'If the task needs permission or attention'],
   },

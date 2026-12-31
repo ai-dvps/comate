@@ -3,10 +3,10 @@ title: 选择平台并安装
 step: 1
 ---
 
-先打开 Comate 下载页，再从[官方 GitHub Releases](https://github.com/ai-dvps/comate/releases)选择当前设备对应的安装产物：
+打开[下载页](/comate/zh/download/)，选中你的系统。进入官方 GitHub Releases 后，在对应版本的 **Assets** 中展开文件列表。先核对版本说明和处理器架构，跳过 Source code 源码包。
 
-- **macOS：**按版本说明选择 Apple 芯片或 Intel 安装包。
-- **Windows：**选择受支持的 64 位安装包。
-- **Linux：**选择 x64 AppImage 或 Debian 软件包。
+- **macOS**　在“关于本机”中查看芯片。Apple 芯片选 arm64，Intel 选 x64。打开 DMG，将 Comate 拖入“应用程序”，再从那里启动。
+- **Windows**　选择 x64 安装程序（.exe），按向导安装，从开始菜单启动。选择 ZIP 时，先完整解压再运行程序。
+- **Linux**　x64 的 Debian 系发行版可用系统软件安装器打开 .deb。使用 AppImage 时，在文件属性的权限中允许作为程序执行，再双击打开。
 
-安装前请查看版本说明中的最新系统要求。首次启动时，请按操作系统提示完成应用验证。
+第一次启动后，找到左下角的 **设置**。如果系统提示来源或签名异常，先核实发布页和安装包，再继续。
