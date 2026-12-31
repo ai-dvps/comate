@@ -2,6 +2,28 @@
 
 The localized static site is built with Astro and published under `/comate` on GitHub Pages.
 
+For a second host, export `PUBLIC_SITE_ORIGIN` (its HTTPS origin without a path) and, if applicable, `PUBLIC_ICP_NUMBER` before running `npm run verify`. Serve the contents of `dist/` at `/comate/` and redirect the host root to `/comate/zh/`. Without these variables, the build keeps the GitHub Pages origin and omits the ICP footer link.
+
+## Mainland installer mirror
+
+[Sync Tencent mirror](../.github/workflows/sync-tencent.yml) runs when a stable GitHub Release is published. Use **Actions → Sync Tencent mirror → Run workflow → main** to retry, update the website between releases, or backfill the latest release. A draft build or prerelease leaves the live site unchanged. GitHub Pages and the desktop updater keep their existing release channels.
+
+The workflow builds the current website from `main` with `COMATE_DOWNLOAD_MANIFEST` pointing to the published GitHub metadata. Leave this variable unset for GitHub Pages. The repository variable `TENCENT_ICP_NUMBER` supplies the filing number. To verify a direct-download build locally, export `PUBLIC_SITE_ORIGIN` and `PUBLIC_ICP_NUMBER` and run these commands from `website/`.
+
+```sh
+set -eu
+work=$(mktemp -d)
+export COMATE_DOWNLOAD_MANIFEST="$work/release.json"
+gh release view -R ai-dvps/comate --json tagName,isDraft,isPrerelease,assets > "$COMATE_DOWNLOAD_MANIFEST"
+npm run verify
+```
+
+The `tencent-mirror` environment accepts `main` and `v*.*.*` tags. Its `TENCENT_DEPLOY_KEY` secret is a dedicated SSH key and `TENCENT_KNOWN_HOSTS` pins the server host key. The restricted account runs only the [receiver](../.github/scripts/tencent_mirror.py). Keep its root-owned copy at `/usr/local/libexec/comate-mirror.py` in sync when changing the transfer protocol. Run the offline tests from the repository root with `python3 -B -m unittest discover -s .github/scripts`.
+
+The server checks GitHub independently, resumes partial transfers and validates the eight SHA-256 digests before exposing `/downloads/<tag>/`. It refuses to overwrite an existing version with different bytes. If checksums change, publish a new version. If available disk space falls below the required transfer plus 2 GiB, the run stops. Monitor free space and retain version directories for existing links.
+
+The server switches `/var/www/comate/published/current` atomically and restores the previous target if either locale fails its HTTPS check. For manual recovery, repoint that symlink to a verified earlier site directory. Leave the parent `/var/www/comate/current` link pointing to `published/current`.
+
 ## Development
 
 Run commands from this directory:
@@ -34,7 +56,7 @@ Analytics is disabled when `PUBLIC_GA_MEASUREMENT_ID` is unset or invalid. Produ
 
 The site loads GA4 only after an explicit or persisted analytics grant. Rejecting, making no choice, or returning with a persisted denial loads no Google resource. Revoking consent persists denial, stops future site events, and removes known `_ga` cookies and site-owned analytics state; it cannot erase requests already sent before revocation. All ad consent remains denied. Each granted page load sends one explicit `page_view` with only the normalized site path; download events carry only enumerated locale, CTA location, platform, and destination-stage values. Download links never wait for analytics.
 
-`release_download_click` is the sole primary Key Event and is reserved for outbound actions on the Download page. `download_cta_click` is diagnostic. Enhanced Measurement outbound clicks must remain outside KPI reporting.
+`release_download_click` is the sole primary Key Event. On the Download page, the destination stage distinguishes installer links (`direct_download`) from GitHub links (`github_releases`). `download_cta_click` is diagnostic. Enhanced Measurement outbound clicks must remain outside KPI reporting.
 
 Before enabling production measurement, the release owner must record the named measurement owner and privacy/legal approver outside this repository and obtain approval for the bilingual disclosure. Freeze an aggregate-only measurement specification containing:
 

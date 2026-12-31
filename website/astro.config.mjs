@@ -7,7 +7,7 @@ import tailwindcss from '@tailwindcss/vite';
 // https://astro.build/config
 export default defineConfig({
   output: 'static',
-  site: 'https://ai-dvps.github.io',
+  site: process.env.PUBLIC_SITE_ORIGIN || 'https://ai-dvps.github.io',
   base: '/comate',
   trailingSlash: 'always',
   integrations: [mdx(), sitemap()],

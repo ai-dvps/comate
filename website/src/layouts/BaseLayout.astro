@@ -13,7 +13,7 @@ interface Props {
 const { title, description, ogImage } = Astro.props;
 const locale = Astro.currentLocale ?? 'zh';
 const htmlLang = locale === 'zh' ? 'zh-CN' : 'en';
-const siteUrl = 'https://ai-dvps.github.io';
+const siteUrl = Astro.site?.origin ?? Astro.url.origin;
 const pageUrl = `${siteUrl}${Astro.url.pathname}`;
 const ogImageUrl = ogImage
   ? ogImage.startsWith('http')

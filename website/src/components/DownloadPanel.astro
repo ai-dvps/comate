@@ -1,5 +1,7 @@
 ---
+import { readFileSync } from 'node:fs';
 import { getRelativeLocaleUrl } from 'astro:i18n';
+import { downloadRelease } from '../lib/downloads';
 import { platformFacts, providerPrerequisite, releaseDestination } from '../lib/site-facts.js';
 import { useTranslations, type Lang } from '../i18n/utils.js';
 
@@ -12,16 +14,40 @@ interface Props {
 const { locale } = Astro.props;
 const t = useTranslations(locale);
 const releasesUrl = releaseDestination.url;
+const manifest = process.env.COMATE_DOWNLOAD_MANIFEST;
+if (manifest && !process.env.PUBLIC_SITE_ORIGIN) {
+  throw new Error('Set PUBLIC_SITE_ORIGIN for a direct-download build');
+}
+const release = manifest && Astro.site
+  ? downloadRelease(JSON.parse(readFileSync(manifest, 'utf8')), Astro.site.origin)
+  : null;
 const providerSetupUrl = `${getRelativeLocaleUrl(locale, '/usage/')}#provider-setup`;
 ---
 
 <section aria-labelledby="download-headline">
   <div class="paper-title text-center">
     <h1 class="display" id="download-headline">{t('download.headline')}</h1>
-    <p class="mx-auto">{t('download.description')}</p>
+    <p class="mx-auto">{release ? `${release.tagName} · ${t('download.direct')}` : t('download.description')}</p>
+    {release && (
+      <div class="mt-3 flex flex-wrap justify-center gap-x-5 text-sm font-semibold text-accent">
+        <a class="inline-flex min-h-10 items-center gap-1.5 hover:underline" href={release.checksums}>
+          {t('download.checksums')}
+        </a>
+        <a class="inline-flex min-h-10 items-center gap-1.5 hover:underline"
+          href={`${releasesUrl}/tag/${release.tagName}`}
+          data-analytics-event="release_download_click"
+          data-analytics-locale={locale}
+          data-analytics-location="download_backup"
+          data-analytics-platform="all"
+          data-analytics-stage="github_releases"
+        >
+          <Icon name="brand-github" size={16}/>{t('download.backup')}
+        </a>
+      </div>
+    )}
   </div>
 
-  <div class="grid gap-5 md:grid-cols-3" data-platform-options>
+  <div class:list={['grid gap-5', release ? 'lg:grid-cols-3' : 'md:grid-cols-3']} data-platform-options>
     {
       platformFacts.map((platform, index) => (
         <article class="relative flex min-h-full flex-col rounded-2xl border border-border bg-surface p-6 transition-colors" data-platform-card={platform.key} data-recommended="false">
@@ -31,20 +57,50 @@ const providerSetupUrl = `${getRelativeLocaleUrl(locale, '/usage/')}#provider-se
           </span>
           <h2 class="mt-6 text-2xl font-semibold text-text-primary">{platform.label[locale]}</h2>
           <p class="mt-2 grow text-sm leading-6 text-text-secondary">{platform.requirement[locale]}</p>
-          <p class="mt-3 text-xs font-medium uppercase tracking-wide text-text-tertiary">{platform.artifactKinds.join(' · ')}</p>
-          <a
-            href={releasesUrl}
-            data-platform-download={platform.key}
-            data-analytics-event="release_download_click"
-            data-analytics-locale={locale}
-            data-analytics-location={index === 0 ? 'download_primary' : 'download_secondary'}
-            data-analytics-platform={platform.key}
-            data-analytics-stage="github_releases"
-            class="mt-5 gap-2 inline-flex min-h-12 items-center justify-center rounded-lg bg-conversion px-4 py-3 text-center text-sm font-semibold text-conversion-foreground no-underline shadow-sm shadow-conversion/20 hover:bg-conversion-hover focus-visible:ring-2 focus-visible:ring-conversion focus-visible:ring-offset-2"
-          >
-            {t(`download.${platform.key}` as 'download.macos' | 'download.windows' | 'download.linux')}
-            <Icon name="arrow-up-right" size={17}/>
-          </a>
+          {release ? (
+            <div class="mt-5 flex flex-wrap gap-x-4 gap-y-2">
+              {release.files.filter(file => file.platform === platform.key).map(file => (
+                <a
+                  href={file.href}
+                  download={file.name}
+                  title={`${file.name} · ${file.size}`}
+                  data-platform-download={platform.key}
+                  data-analytics-event="release_download_click"
+                  data-analytics-locale={locale}
+                  data-analytics-location={index === 0 ? 'download_primary' : 'download_secondary'}
+                  data-analytics-platform={platform.key}
+                  data-analytics-stage="direct_download"
+                  class:list={[
+                    'inline-flex items-center gap-2 rounded-lg font-semibold no-underline focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2',
+                    file.alternative
+                      ? 'min-h-9 text-xs text-accent hover:underline'
+                      : 'min-h-12 w-full bg-conversion px-4 py-3 text-sm text-conversion-foreground hover:bg-conversion-hover',
+                  ]}
+                >
+                  <Icon name="download" size={file.alternative ? 14 : 17}/>
+                  {file.label[locale]}
+                  <span class:list={[file.alternative ? 'sr-only' : 'ml-auto whitespace-nowrap text-xs font-normal tabular-nums']}>{file.size}</span>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <>
+              <p class="mt-3 text-xs font-medium uppercase tracking-wide text-text-tertiary">{platform.artifactKinds.join(' · ')}</p>
+              <a
+                href={releasesUrl}
+                data-platform-download={platform.key}
+                data-analytics-event="release_download_click"
+                data-analytics-locale={locale}
+                data-analytics-location={index === 0 ? 'download_primary' : 'download_secondary'}
+                data-analytics-platform={platform.key}
+                data-analytics-stage="github_releases"
+                class="mt-5 gap-2 inline-flex min-h-12 items-center justify-center rounded-lg bg-conversion px-4 py-3 text-center text-sm font-semibold text-conversion-foreground no-underline shadow-sm shadow-conversion/20 hover:bg-conversion-hover focus-visible:ring-2 focus-visible:ring-conversion focus-visible:ring-offset-2"
+              >
+                {t(`download.${platform.key}`)}
+                <Icon name="arrow-up-right" size={17}/>
+              </a>
+            </>
+          )}
         </article>
       ))
     }

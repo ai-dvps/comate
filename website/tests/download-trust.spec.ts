@@ -1,7 +1,48 @@
-import { expect, test, type Browser } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
 const consentKey = 'comate-analytics-consent';
 const releaseUrl = 'https://github.com/ai-dvps/comate/releases';
+const direct = !!process.env.COMATE_DOWNLOAD_MANIFEST;
+
+test('both languages offer every platform without JavaScript', async ({ browser }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 360, height: 800 } });
+  for (const locale of ['zh', 'en']) {
+    await page.goto(`/comate/${locale}/download/`);
+    const links = page.locator('[data-platform-download]');
+    await expect(links).toHaveCount(direct ? 8 : 3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    if (direct) {
+      await expect(page.locator('[data-analytics-location="download_backup"]')).toHaveAttribute('href', /^https:\/\/github\.com\/ai-dvps\/comate\/releases\/tag\/v/);
+      for (const [platform, target] of [['macos', 'mac-'], ['windows', 'win-'], ['linux', 'linux-']]) {
+        const files = page.locator(`[data-platform-download="${platform}"]`);
+        await expect(files).toHaveCount(platform === 'macos' ? 4 : 2);
+        for (const file of await files.all()) {
+          expect(await file.getAttribute('download')).toContain(target);
+        }
+      }
+    } else {
+      for (const link of await links.all()) await expect(link).toHaveAttribute('href', releaseUrl);
+    }
+  }
+  await page.close();
+});
+
+async function clickPackage(page: Page, platform: string) {
+  const link = page.locator(`[data-platform-download="${platform}"]`).first();
+  if (!direct) {
+    await Promise.all([page.waitForURL(releaseUrl), link.click()]);
+    return;
+  }
+  const href = (await link.getAttribute('href'))!;
+  await page.route(href, route => route.fulfill({
+    headers: { 'Content-Disposition': 'attachment' },
+    contentType: 'application/octet-stream',
+    body: 'test installer',
+  }));
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  expect(download.suggestedFilename()).toBe(href.split('/').pop());
+  expect(await download.failure()).toBeNull();
+}
 
 async function platformState(browser: Browser, userAgent: string) {
   const context = await browser.newContext({ userAgent });
@@ -68,8 +109,7 @@ test('consented release click emits one allowlisted event and navigates immediat
   });
 
   await page.goto('/comate/en/download/');
-  const download = page.locator('[data-platform-download="linux"]');
-  await Promise.all([page.waitForURL(releaseUrl), download.click()]);
+  await clickPackage(page, 'linux');
 
   expect(events).toHaveLength(1);
   expect(events[0]?.[1]).toBe('release_download_click');
@@ -77,7 +117,7 @@ test('consented release click emits one allowlisted event and navigates immediat
     locale: 'en',
     cta_location: 'download_secondary',
     platform: 'linux',
-    destination_stage: 'github_releases',
+    destination_stage: direct ? 'direct_download' : 'github_releases',
   });
   await context.close();
 });
@@ -101,7 +141,7 @@ test('denied consent emits no event and never blocks release navigation', async 
     if (message.text().includes('COMATE_ANALYTICS:["event"')) events.push(message.text());
   });
   await page.goto('/comate/zh/download/');
-  await Promise.all([page.waitForURL(releaseUrl), page.locator('[data-platform-download="macos"]').click()]);
+  await clickPackage(page, 'macos');
   expect(events).toEqual([]);
   await context.close();
 });

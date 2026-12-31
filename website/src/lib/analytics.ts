@@ -18,11 +18,12 @@ const CTA_LOCATIONS = [
   'usage_closing',
   'download_primary',
   'download_secondary',
+  'download_backup',
   'download_all_releases',
   'download_release_notes',
 ] as const;
 const PLATFORMS = ['macos', 'windows', 'linux', 'all'] as const;
-const DESTINATION_STAGES = ['download_page', 'github_releases'] as const;
+const DESTINATION_STAGES = ['download_page', 'github_releases', 'direct_download'] as const;
 const PAYLOAD_KEYS = ['locale', 'cta_location', 'platform', 'destination_stage'] as const;
 
 type ConsentChoice = 'unknown' | 'granted' | 'denied';
