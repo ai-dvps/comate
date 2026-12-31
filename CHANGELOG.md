@@ -7,10 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.13] - 2026-12-31
+
+### Added
+
+- **Settings → About** — Check your Comate version, report a bug or suggest a feature. Bug reports include your app version. The Chinese interface also lets you scan a WeChat code to contact the community administrator.
+- **Website** — Open localized GitHub issue drafts from the footer, About page and FAQ. The [mainland site](https://comate.syintelli.cn/comate/zh/download/) offers direct downloads and SHA-256 checksums.
+
 ### Changed
 
 - **WeCom** — Claude Code, OpenCode and Codex now receive built-in WeCom tools in bot sessions and their scheduled runs. Comate handles delivery, file access and Excel export, and uses the official WeCom CLI for general operations.
-
 - **Chat** — Your messages now appear on the right, with assistant replies on the left.
 
 ## [0.4.12] - 2026-12-31

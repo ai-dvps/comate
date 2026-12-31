@@ -108,7 +108,7 @@ export class CodexAppServerManager extends EventEmitter {
     });
     try {
       await client.request('initialize', {
-        clientInfo: { name: 'comate', title: 'Comate', version: '0.4.12' },
+        clientInfo: { name: 'comate', title: 'Comate', version: '0.4.13' },
         capabilities: null,
       }, 10_000);
       client.notify('initialized');
