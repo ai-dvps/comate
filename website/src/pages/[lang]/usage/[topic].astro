@@ -1,0 +1,23 @@
+---
+import { getCollection } from 'astro:content';
+import { getLocalizedEntries, type Lang } from '../../../i18n/utils.js';
+import { topics } from '../../../lib/handbook';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import Nav from '../../../components/Nav.astro';
+import Footer from '../../../components/Footer.astro';
+import LanguagePicker from '../../../components/LanguagePicker.astro';
+import UsageContent from '../../../components/UsageContent.astro';
+
+export function getStaticPaths() {
+  return ['zh', 'en'].flatMap(lang => topics.map(({id}) => ({params: {lang, topic: id}})));
+}
+const locale = Astro.params.lang as Lang;
+const topic = Astro.params.topic;
+const entry = getLocalizedEntries(await getCollection('guides'), locale).find(e => e.id.endsWith('/' + topic));
+if (!entry) throw new Error('Missing guide ' + topic);
+---
+<BaseLayout title={entry.data.title + (locale === 'zh' ? ' — Comate 用户手册' : ' — Comate User Guide')} description={entry.data.description}>
+  <Nav><LanguagePicker slot="language-picker" /><LanguagePicker slot="language-picker-mobile" /></Nav>
+  <UsageContent locale={locale} topic={topic} />
+  <Footer />
+</BaseLayout>

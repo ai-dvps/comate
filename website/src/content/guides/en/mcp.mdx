@@ -1,0 +1,23 @@
+---
+title: Connect MCP tools
+description: Connect third-party tools to Claude, Codex or OpenCode desktop sessions. Have trusted server instructions and credentials ready.
+alt: MCP settings with configuration scope, Add server and Import JSON controls
+---
+
+## Choose a scope
+
+Open **Settings → MCP**. Select the workspace scope and target project for a project-specific service. **Global** services are inherited by every workspace.
+
+## Add a server
+
+Choose **Add server**, name it and follow the connection type supplied by its operator.
+
+- **Remote** — Enter the full server URL and required headers. For OAuth, enable browser login, save and authorize when prompted.
+- **Local program (stdio)** — Enter the installed executable or path, one complete argument per line, and credentials in the required environment variables. Check the program source and permissions first.
+- **Existing configuration** — Choose **Import JSON** and paste a configuration with `mcpServers`. Review commands, addresses and duplicate names before importing.
+
+## Verify the tools
+
+Save the server, check that it is enabled and use **Test connection and view tools**. In chat, request a single read-only query from the tool list and verify the result. Sign in again if authorization has expired.
+
+> A workspace entry with the same name replaces the entire global configuration. Supply credentials again. Removing that entry restores inheritance. Use the workspace-only disable action to stop using an inherited server here.

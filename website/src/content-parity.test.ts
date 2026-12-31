@@ -12,7 +12,7 @@ import {
   siteLocales,
 } from './lib/site-facts.js';
 
-const collections = ['home', 'features', 'usage', 'faq'] as const;
+const collections = ['home', 'features', 'usage', 'guides', 'faq'] as const;
 
 async function contentIds(collection: (typeof collections)[number]): Promise<string[]> {
   const root = new URL(`./content/${collection}/`, import.meta.url);

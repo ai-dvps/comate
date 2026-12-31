@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Website** — Explore Comate in a redesigned desktop preview and searchable Chinese and English guides covering setup, files, browsing, Git, Skills, MCP, scheduled tasks, Bots and usage analytics.
+
 ## [0.4.11] - 2026-12-29
 
 ### Added

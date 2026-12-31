@@ -4,14 +4,14 @@ const locales = [
   {
     locale: 'zh',
     category: '通用 Agent 任务工作区',
-    heading: /把复杂工作交给 Agent/,
+    heading: /让 AI 在你的项目里工作/,
     workflow: '财务报告任务流程',
     provider: /运行 Agent 并完成任务前，需要提供模型凭据或配置 Provider/,
   },
   {
     locale: 'en',
     category: 'General-purpose Agent task workspace',
-    heading: /Give complex work to an Agent/,
+    heading: /Give AI a place to work/,
     workflow: 'Finance report task flow',
     provider: /running an Agent and completing a task requires model credentials or a configured Provider/,
   },

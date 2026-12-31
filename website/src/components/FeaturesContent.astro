@@ -2,95 +2,77 @@
 import { getCollection, render } from 'astro:content';
 import { getRelativeLocaleUrl } from 'astro:i18n';
 import { getLocalizedEntries, type Lang } from '../i18n/utils.js';
-import FeatureCard from './FeatureCard.astro';
+import Screen from './Screen.astro';
+import Icon from './Icon.astro';
 
-interface Props {
-  locale: Lang;
-}
-
+interface Props { locale: Lang }
 const { locale } = Astro.props;
-const allEntries = await getCollection('features');
-const localizedEntries = getLocalizedEntries(allEntries, locale).sort((a, b) => a.data.order - b.data.order);
-const entries = await Promise.all(localizedEntries.map(async (entry) => {
-  const { Content } = await render(entry);
-  return { ...entry, Content };
-}));
-
-const categories = [...new Set(entries.map((e) => e.data.category))];
+const zh = locale === 'zh';
+const base = getRelativeLocaleUrl(locale, '/usage/');
+const entries = await Promise.all(getLocalizedEntries(await getCollection('features'), locale)
+  .sort((a,b) => a.data.order - b.data.order)
+  .map(async entry => ({...entry.data, Content: (await render(entry)).Content})));
+const groups = [...new Set(entries.map(e => e.category))];
+const previews = [
+  {image: 'new', zh: '在新对话中选择工作区', en: 'Choose a project for a new chat'},
+  {image: 'graph', zh: '在对话旁检查提交历史', en: 'Inspect commit history beside the conversation'},
+  {image: 'skills', zh: '按项目查看已安装的技能', en: 'See installed Skills by project'},
+  {image: 'todos', zh: '在待办中查看工作进展', en: 'Review work in the Todos view'},
+  {image: 'analytics', zh: '全局分析中的用量趋势', en: 'Usage trends across projects'},
+];
+const related = [
+  ['git/', 'Git 图谱', 'Git Graph'], ['mcp/', 'MCP 服务', 'MCP servers'],
+  ['bot-chat/', '使用 Bot', 'Chat with a Bot'], ['bot-send/', 'Bot 发消息', 'Send via Bot'],
+];
 ---
-
-<main class="mx-auto max-w-6xl px-4 py-16 md:py-24">
-  <div class="mb-12 flex flex-col items-start justify-between gap-6 md:flex-row md:items-end">
-    <div class="max-w-2xl">
-      <h1 class="text-4xl font-bold tracking-tight text-text-primary md:text-5xl">
-        {locale === 'zh' ? '功能特性' : 'Features'}
-      </h1>
-      <p class="mt-4 text-lg text-text-secondary">
-        {
-          locale === 'zh'
-            ? 'Comate 围绕任务结果组织上下文、Agent、模型、工具与权限，让个人效率与企业管控同时成立。'
-            : 'Comate organizes context, Agents, models, tools, and permissions around task outcomes—for individual momentum with enterprise control.'
-        }
-      </p>
+<main class="site-wrap catalog">
+  <div class="paper-title">
+    <div>
+      <h1 class="display">{zh ? 'Comate 能做什么' : 'Explore Comate'}</h1>
+      <p>{zh ? '从读懂一个项目，到每周按时整理报告。选择你要完成的事，打开对应的操作指南。' : 'From reading a new project to preparing a weekly report, choose a task and open its guide.'}</p>
     </div>
-    <a
-      href={getRelativeLocaleUrl(locale, '/download/')}
-      data-analytics-event="download_cta_click"
-      data-analytics-locale={locale}
-      data-analytics-location="features_header"
-      data-analytics-platform="all"
-      data-analytics-stage="download_page"
-      class="inline-flex min-h-12 items-center justify-center rounded-lg bg-conversion px-6 py-3 text-base font-semibold text-conversion-foreground no-underline shadow-lg shadow-conversion/20 hover:bg-conversion-hover hover:shadow-conversion/30"
-    >
-      {locale === 'zh' ? '立即下载体验' : 'Download and try it now'}
+    <a href={getRelativeLocaleUrl(locale,'/download/')} class="action bg-conversion text-conversion-foreground hover:bg-conversion-hover"
+      data-analytics-event="download_cta_click" data-analytics-location="features_header"
+      data-analytics-locale={locale} data-analytics-platform="all" data-analytics-stage="download_page">
+      <Icon name="download"/>{zh ? '下载 Comate' : 'Download Comate'}
     </a>
   </div>
-
-  {
-    categories.map((category, categoryIndex) => (
-      <section class="reveal mt-12 first:mt-0" data-feature-group data-feature-group-order={categoryIndex + 1} aria-labelledby={`feature-group-${categoryIndex + 1}`}>
-        <h2 id={`feature-group-${categoryIndex + 1}`} class="mb-4 text-xl font-semibold text-text-primary">{category}</h2>
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {entries
-            .filter((e) => e.data.category === category)
-            .map((entry) => (
-              <FeatureCard
-                title={entry.data.title}
-                description={entry.data.description}
-                category={entry.data.category}
-                icon={entry.data.icon}
-                image={entry.data.image}
-                imageAlt={entry.data.imageAlt}
-                gradientFrom={entry.data.gradientFrom}
-                gradientTo={entry.data.gradientTo}
-              >
-                <entry.Content />
-              </FeatureCard>
-            ))}
-        </div>
-      </section>
-    ))
-  }
-
-  <div class="reveal mt-16 rounded-2xl border border-border bg-surface p-8 text-center">
-    <h2 class="text-2xl font-bold text-text-primary md:text-3xl">
-      {locale === 'zh' ? '亲自体验这些能力' : 'Experience it yourself'}
-    </h2>
-    <p class="mx-auto mt-3 max-w-xl text-text-secondary">
-      {locale === 'zh'
-        ? '下载 Comate，配置你选择的模型 Provider，然后把第一个真实任务交给 Agent。'
-        : 'Download Comate, configure your chosen model Provider, and give an Agent your first real task.'}
-    </p>
-    <a
-      href={getRelativeLocaleUrl(locale, '/download/')}
-      data-analytics-event="download_cta_click"
-      data-analytics-locale={locale}
-      data-analytics-location="features_closing"
-      data-analytics-platform="all"
-      data-analytics-stage="download_page"
-      class="mt-6 inline-flex min-h-12 items-center justify-center rounded-lg bg-conversion px-8 py-3 text-base font-semibold text-conversion-foreground no-underline shadow-lg shadow-conversion/20 hover:bg-conversion-hover"
-    >
-      {locale === 'zh' ? '立即下载' : 'Download now'}
+  {groups.map((category, i) => (
+    <section data-feature-group data-feature-group-order={i+1}>
+      <h2 class="display">{category}</h2>
+      <div class="examples">
+        {entries.filter(e => e.category === category).map(entry => (
+          <article data-feature-card>
+            <h3><a class="link-arrow" href={base + entry.guide}>{entry.title}<Icon name="arrow-up-right" size={18}/></a></h3>
+            <entry.Content />
+          </article>
+        ))}
+      </div>
+      <figure><Screen locale={locale} image={previews[i].image} alt={previews[i][locale]} eager={i===0}/></figure>
+    </section>
+  ))}
+  <div class="related">
+    {related.map(([slug, cn, en]) => <a class="link-arrow" href={base + slug}>{zh ? cn : en}<Icon name="arrow-right" size={16}/></a>)}
+  </div>
+  <div class="pb-24 text-center">
+    <a href={getRelativeLocaleUrl(locale,'/download/')} class="action bg-conversion text-conversion-foreground hover:bg-conversion-hover"
+      data-analytics-event="download_cta_click" data-analytics-location="features_closing"
+      data-analytics-locale={locale} data-analytics-platform="all" data-analytics-stage="download_page">
+      {zh ? '获取桌面应用' : 'Get the desktop app'}<Icon name="download"/>
     </a>
   </div>
 </main>
+<style>
+  .paper-title, .related { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 24px; }
+  .related { justify-content: center; margin: 8px auto 42px; }
+  section { border-top: 1px solid var(--color-border); padding-block: 60px; display: grid; grid-template-columns: 1fr 1.35fr; gap: 0 6%; }
+  h2 { font-size: clamp(28px, 2.75vw, 38px); align-self: end; }
+  article { margin-top: 28px; }
+  article h3 { font-size: 18px; }
+  article :global(p) { margin-top: 8px; line-height: 1.8; color: var(--color-text-secondary); }
+  figure { grid-column: 2; grid-row: 1 / span 2; align-self: center; box-shadow: 0 14px 46px -20px #133d382b; }
+  @media(max-width: 850px) {
+    section { display: block; padding-block: 36px; }
+    figure { margin-top: 24px; }
+  }
+</style>

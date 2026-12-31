@@ -23,6 +23,11 @@ const requiredPaths = [
   '/comate/en/about/',
   '/comate/zh/faq/',
   '/comate/en/faq/',
+  ...['zh','en'].flatMap(locale =>
+    readdirSync(join(SRC, 'content/guides', locale === 'zh' ? 'zh-CN' : 'en'))
+      .filter(name => name.endsWith('.mdx'))
+      .map(name => `/comate/${locale}/usage/${name.slice(0, -4)}/`)
+  ),
 ];
 
 function toFilesystemPath(urlPath) {
@@ -59,7 +64,7 @@ function* walkSource(dir) {
 function extractUrls(html) {
   const urls = [];
   const push = (raw) => {
-    if (!raw || raw.startsWith('#') || raw.startsWith('mailto:') || raw.startsWith('data:')) return;
+    if (!raw || raw === '#' || raw.startsWith('mailto:') || raw.startsWith('data:')) return;
     urls.push(raw);
   };
 
@@ -102,7 +107,6 @@ function resolveUrl(url, sourceFile) {
 
 const errors = [];
 const expectedCtaLocations = new Set([
-  'nav_menu',
   'nav_primary',
   'mobile_nav_menu',
   'mobile_nav_primary',
@@ -132,10 +136,14 @@ for (const filePath of walk(DIST)) {
   const outputName = relative(DIST, filePath);
   const urls = extractUrls(html);
   for (const url of urls) {
-    const resolved = resolveUrl(url, filePath);
+    const resolved = url.startsWith('#') ? filePath : resolveUrl(url, filePath);
     if (!resolved) continue;
     if (!existsSync(resolved)) {
       errors.push(`Broken link in ${relative(DIST, filePath)}: ${url}`);
+    } else if (resolved.endsWith('.html') && url.includes('#')) {
+      const id = decodeURIComponent(url.split('#')[1]);
+      const target = resolved === filePath ? html : readFileSync(resolved, 'utf-8');
+      if (id && !target.includes(`id="${id}"`)) errors.push(`Broken section in ${outputName}: ${url}`);
     }
   }
 

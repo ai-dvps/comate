@@ -1,0 +1,49 @@
+---
+import type { Lang } from '../i18n/utils.js';
+import Icon from './Icon.astro';
+import ProductScreenshot from './ProductScreenshot.astro';
+
+interface Props { locale: Lang; image: string; alt: string; eager?: boolean }
+const { locale, image, alt, eager } = Astro.props;
+---
+<button type="button" class="screen" data-zoom aria-label={(locale === 'zh' ? '放大查看 · ' : 'Enlarge · ') + alt}>
+  <ProductScreenshot src={`/comate/images/guide/${locale}/${image}.webp`} alt={alt}
+    width={1680} height={1063} loading={eager ? 'eager' : 'lazy'} />
+  <span class="expand"><Icon name="arrows-maximize" /></span>
+</button>
+<style>
+  .screen { display: block; width: 100%; position: relative; cursor: zoom-in; border-radius: 12px; overflow: hidden; border: 1px solid #152d2522; }
+  .screen :global(img) { width: 100%; height: auto; }
+  .expand { position: absolute; bottom: 10px; right: 10px; background: var(--color-surface); border: 1px solid var(--color-border); padding: 7px; border-radius: 9px; opacity: 0; transition: opacity .2s; }
+  .screen:is(:hover,:focus-visible) .expand { opacity: 1; }
+</style>
+<script>
+  const viewer = document.createElement('dialog');
+  viewer.className = 'screen-viewer';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '×';
+  close.setAttribute('aria-label', document.documentElement.lang === 'en' ? 'Close' : '关闭');
+  close.onclick = () => viewer.close();
+  viewer.addEventListener('click', (event) => {
+    if (event.target === viewer) viewer.close();
+  });
+  document.body.append(viewer);
+  document.querySelectorAll<HTMLButtonElement>('[data-zoom]').forEach(button => {
+    button.addEventListener('click', () => {
+      const img = button.querySelector('img')!.cloneNode(true) as HTMLImageElement;
+      img.loading = 'eager';
+      viewer.setAttribute('aria-label', img.alt);
+      viewer.replaceChildren(close, img);
+      viewer.showModal();
+      viewer.scrollTo(0, 0);
+    });
+  });
+</script>
+<style is:global>
+  html:has(.screen-viewer[open]) { overflow: hidden; }
+  .screen-viewer { margin: auto; border-radius: 12px; background: var(--color-bg); color: var(--color-text-primary); max-width: 96vw; max-height: 94dvh; }
+  .screen-viewer::backdrop { background: #071c1ac9; }
+  .screen-viewer img { width: clamp(1000px, min(95vw, 146dvh), 1680px); max-width: none; }
+  .screen-viewer button { position: fixed; top: 10px; right: 12px; border-radius: 50%; background: var(--color-bg); border: 1px solid var(--color-border); font-size: 24px; width: 44px; height: 44px; box-shadow: 0 2px 12px #12221f25; }
+</style>

@@ -1,0 +1,22 @@
+---
+title: Install and use Skills
+description: Bring a reusable procedure into chat. Search by capability or supply a trusted HTTPS or Git repository URL.
+alt: The Skills library with project and Agent filters and the Install Skill action
+---
+
+## Start in Skills
+
+1. Open the target workspace and select **Skills → Install Skill**. Comate prepares a New chat draft beginning with `/skill-manager`.
+2. Replace the example with your request, review the full draft and send it. If you have a repository URL, include it and the desired Skill name.
+
+```text
+/skill-manager Find a meeting notes Skill. Show the sources, dependencies and permissions. Wait for my choice, then install it for Claude Code in this project.
+```
+
+## Confirm scope
+
+Inspect the repository, `SKILL.md` and scripts. If there are several Skills, specify which to install, which Agents should use them and the scope. Choose project scope for one folder or user scope for reuse across projects. Check for local edits before overwriting an existing version.
+
+## Invoke the Skill
+
+Return to **Skills**, refresh the list and filter by project and Agent. Type `/` in chat, select the installed invocation name and describe the task. If absent, check the scope, Agent and dependencies, then start a fresh chat to reload Skills. For a Bot, also check the mounted Skills.

@@ -1,0 +1,27 @@
+---
+title: Chat with a Bot
+description: Start work in WeCom or Feishu, continue an earlier conversation and interrupt a running turn.
+---
+
+## Send the first message
+
+Check that the [Bot is connected](/comate/en/usage/bot-setup/) and keep the computer running Comate online. Find the Bot and send a private message. This example assumes the active workspace contains README.md.
+
+```text
+Read only README.md and describe this project in three sentences. If it is missing, tell me. Do not change files or forward anything to others.
+```
+
+Follow up in the same chat with “What needs clarification next?” If a question or approval card appears, inspect the request and respond using its controls.
+
+## Manage your sessions
+
+Send each command as a separate message.
+
+- `/new Weekly meeting` starts a named session. `/clear` also starts a fresh conversation and leaves prior sessions available.
+- `/resume` lists sessions so you can select one to continue.
+- `/stop` interrupts the current active turn. It cannot undo completed external actions.
+- `/workspace` lets an owner view or change the active workspace. Consider the effect on other members before switching.
+
+## Troubleshoot missing replies
+
+On the desktop, check channel status, active workspace, Provider and member permissions. Try a simple question in a new session. To notify a specific colleague, see [Send via Bot](/comate/en/usage/bot-send/).

@@ -30,6 +30,18 @@ function environment(overrides: Partial<AnalyticsEnvironment> = {}): AnalyticsEn
 }
 
 describe('analytics consent', () => {
+  it('reports only recognized guide pages after consent', () => {
+    const origin = 'https://example.test';
+    for (const [pathname, safePath] of [
+      ['/comate/zh/usage/bot-send/', '/comate/zh/usage/bot-send/'],
+      ['/comate/en/usage/private-query/', '/comate/'],
+    ]) {
+      const env = environment({ location: { origin, pathname } });
+      createAnalytics('G-TEST123', env).grant();
+      expect(env.dataLayer).toContainEqual(['event', 'page_view', expect.objectContaining({page_location: origin + safePath})]);
+    }
+  });
+
   it('keeps unknown and denied visitors completely offline', () => {
     for (const choice of ['unknown', 'denied'] as const) {
       const env = environment();

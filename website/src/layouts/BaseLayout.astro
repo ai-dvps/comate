@@ -41,11 +41,6 @@ const touchIcon = await getImage({ src: appIcon, width: 180, height: 180, format
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" sizes="32x32" href={favicon.src} />
     <link rel="apple-touch-icon" sizes="180x180" href={touchIcon.src} />
-    <link rel="preconnect" href="https://fonts.bunny.net" />
-    <link
-      href="https://fonts.bunny.net/css?family=inter:300,400,500,600,700|jetbrains-mono:400,500,600&display=swap"
-      rel="stylesheet"
-    />
     <script is:inline>
       (function () {
         const STORAGE_KEY = 'comate-website-theme';
@@ -82,32 +77,6 @@ const touchIcon = await getImage({ src: appIcon, width: 180, height: 180, format
           document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
             btn.addEventListener('click', onToggle);
           });
-        }
-      })();
-    </script>
-    <script is:inline>
-      (function () {
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        if (document.readyState === 'loading') {
-          document.addEventListener('DOMContentLoaded', init);
-        } else {
-          init();
-        }
-        function init() {
-          const nodes = document.querySelectorAll('.reveal');
-          if (!nodes.length) return;
-          const observer = new IntersectionObserver(
-            (entries) => {
-              entries.forEach((entry) => {
-                if (entry.isIntersecting) {
-                  entry.target.classList.add('is-visible');
-                  observer.unobserve(entry.target);
-                }
-              });
-            },
-            { threshold: 0.1, rootMargin: '0px 0px -50px 0px' }
-          );
-          nodes.forEach((node) => observer.observe(node));
         }
       })();
     </script>

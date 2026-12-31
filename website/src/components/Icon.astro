@@ -1,0 +1,76 @@
+---
+import svg0 from '@tabler/icons/outline/arrow-right.svg?raw';
+import svg1 from '@tabler/icons/outline/arrow-left.svg?raw';
+import svg2 from '@tabler/icons/outline/arrow-up-right.svg?raw';
+import svg3 from '@tabler/icons/outline/download.svg?raw';
+import svg4 from '@tabler/icons/outline/book-2.svg?raw';
+import svg5 from '@tabler/icons/outline/brand-github.svg?raw';
+import svg6 from '@tabler/icons/outline/copy.svg?raw';
+import svg7 from '@tabler/icons/outline/check.svg?raw';
+import svg8 from '@tabler/icons/outline/x.svg?raw';
+import svg9 from '@tabler/icons/outline/search.svg?raw';
+import svg10 from '@tabler/icons/outline/chevron-down.svg?raw';
+import svg11 from '@tabler/icons/outline/menu-2.svg?raw';
+import svg12 from '@tabler/icons/outline/arrows-maximize.svg?raw';
+import svg13 from '@tabler/icons/outline/folder.svg?raw';
+import svg14 from '@tabler/icons/outline/calendar-time.svg?raw';
+import svg15 from '@tabler/icons/outline/chart-histogram.svg?raw';
+import svg16 from '@tabler/icons/outline/messages.svg?raw';
+import svg17 from '@tabler/icons/outline/puzzle.svg?raw';
+import svg18 from '@tabler/icons/outline/git-branch.svg?raw';
+import svg19 from '@tabler/icons/outline/world.svg?raw';
+import svg20 from '@tabler/icons/outline/plug.svg?raw';
+import svg21 from '@tabler/icons/outline/robot.svg?raw';
+import svg22 from '@tabler/icons/outline/send.svg?raw';
+import svg23 from '@tabler/icons/outline/list-check.svg?raw';
+import svg24 from '@tabler/icons/outline/rocket.svg?raw';
+import svg25 from '@tabler/icons/outline/settings.svg?raw';
+import svg26 from '@tabler/icons/outline/terminal-2.svg?raw';
+import svg27 from '@tabler/icons/outline/file-text.svg?raw';
+import svg28 from '@tabler/icons/outline/shield-check.svg?raw';
+import svg29 from '@tabler/icons/outline/brand-apple.svg?raw';
+import svg30 from '@tabler/icons/outline/brand-windows.svg?raw';
+import svg31 from '@tabler/icons/outline/device-desktop.svg?raw';
+
+const icons = {
+  'arrow-right': svg0,
+  'arrow-left': svg1,
+  'arrow-up-right': svg2,
+  'download': svg3,
+  'book-2': svg4,
+  'brand-github': svg5,
+  'copy': svg6,
+  'check': svg7,
+  'x': svg8,
+  'search': svg9,
+  'chevron-down': svg10,
+  'menu-2': svg11,
+  'arrows-maximize': svg12,
+  'folder': svg13,
+  'calendar-time': svg14,
+  'chart-histogram': svg15,
+  'messages': svg16,
+  'puzzle': svg17,
+  'git-branch': svg18,
+  'world': svg19,
+  'plug': svg20,
+  'robot': svg21,
+  'send': svg22,
+  'list-check': svg23,
+  'rocket': svg24,
+  'settings': svg25,
+  'terminal-2': svg26,
+  'file-text': svg27,
+  'shield-check': svg28,
+  'brand-apple': svg29,
+  'brand-windows': svg30,
+  'device-desktop': svg31,
+};
+interface Props { name: keyof typeof icons; size?: number }
+const { name, size = 19 } = Astro.props;
+---
+<span aria-hidden="true" class="glyph" style={{width: size+'px', height: size+'px'}} set:html={icons[name]} />
+<style>
+  .glyph { display: inline-flex; flex-shrink: 0; vertical-align: middle; }
+  .glyph :global(svg) { width: 100%; height: 100%; stroke-width: 1.75; }
+</style>

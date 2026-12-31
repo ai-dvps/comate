@@ -1,3 +1,5 @@
+import { topics } from './handbook';
+
 export const ANALYTICS_CONSENT_VERSION = 1;
 export const CONSENT_STORAGE_KEY = 'comate-analytics-consent';
 
@@ -5,7 +7,6 @@ const OWNED_STORAGE_PREFIX = 'comate-analytics-';
 const EVENT_NAMES = ['download_cta_click', 'release_download_click'] as const;
 const LOCALES = ['zh', 'en'] as const;
 const CTA_LOCATIONS = [
-  'nav_menu',
   'nav_primary',
   'mobile_nav_menu',
   'mobile_nav_primary',
@@ -134,7 +135,9 @@ function validMeasurementId(measurementId: string) {
 
 function sanitizedPageLocation(location: AnalyticsEnvironment['location']) {
   const path = location.pathname;
-  const websitePath = /^\/comate\/(?:zh|en)(?:\/(?:features|usage|download|about|faq|404))?\/?$/.test(path)
+  const guideId = /^\/comate\/(?:zh|en)\/usage\/([a-z-]+)\/?$/.exec(path)?.[1];
+  const websitePath = topics.some(topic => topic.id === guideId)
+    || /^\/comate\/(?:zh|en)(?:\/(?:features|usage|download|about|faq|404))?\/?$/.test(path)
     || path === '/comate/'
     ? path
     : '/comate/';

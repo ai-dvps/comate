@@ -54,8 +54,8 @@ export const providerPrerequisite = {
   agentExecutionRequiresConfiguredProvider: true,
   freeInferenceIncluded: false,
   disclosure: {
-    zh: '你可以先创建工作区和草稿会话；运行 Agent 并完成任务前，需要提供模型凭据或配置 Provider。Comate 不附带免费推理服务。',
-    en: 'You can create a Workspace and draft Session first; running an Agent and completing a task requires model credentials or a configured Provider. Comate does not include free inference.',
+    zh: '你可以先创建工作区和草稿会话。运行 Agent 并完成任务前，需要提供模型凭据或配置 Provider。Comate 不附带免费推理服务。',
+    en: 'You can create a Workspace and draft a session before connecting a model. Comate does not include free inference, so running an Agent and completing a task requires model credentials or a configured Provider.',
   },
 } as const satisfies Readonly<{
   workspaceAndDraftSessionAllowedWithoutProvider: true;
@@ -98,7 +98,7 @@ export const controlPillars = [
   },
   {
     key: 'skills-and-mcp-extensibility',
-    label: { zh: '通过 Skills 与 MCP 扩展', en: 'Skills and MCP extensibility' },
+    label: { zh: '安装与使用 Skills', en: 'Install and use Skills' },
     description: {
       zh: '通过受控的 Skills 与 MCP 连接专业工具。',
       en: 'Connect specialist tools through governed Skills and MCP.',
@@ -106,7 +106,7 @@ export const controlPillars = [
   },
   {
     key: 'enterprise-environment-fit',
-    label: { zh: '适配企业模型、IM 与 Skill Market', en: 'Enterprise models, IM, and Skill Market fit' },
+    label: { zh: '在企业微信与飞书里使用 Bot', en: 'Use a Bot in WeCom or Feishu' },
     description: {
       zh: '接入企业内部模型、IM 与 Skill Market。',
       en: 'Fit internal models, IM, and a Skill Market into existing boundaries.',
@@ -134,10 +134,10 @@ export const financeScenarioStages = [
   },
   {
     key: 'acknowledge-with-task-id',
-    label: { zh: '即时确认并返回任务 ID', en: 'Acknowledge immediately with a task ID' },
+    label: { zh: '留下可追踪的待办', en: 'Create a to-do for the report' },
     detail: {
-      zh: 'IM 立即返回：任务 FIN-042 已创建，可随时查看进度。',
-      en: 'IM responds immediately: task FIN-042 is created and its progress is available.',
+      zh: '把报告要求保存为待办，选好工作区，核实执行时间。',
+      en: 'Save the instructions as a to-do and verify the workspace and schedule.',
     },
     status: { zh: 'FIN-042 · 已接收', en: 'FIN-042 · acknowledged' },
   },

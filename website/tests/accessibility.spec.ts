@@ -2,13 +2,15 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 const pages = [
+  { path: '/comate/zh/usage/', lang: 'zh-CN', navigation: '主导航' },
+  { path: '/comate/en/usage/bot-send/', lang: 'en', navigation: 'Primary navigation' },
   { path: '/comate/zh/', lang: 'zh-CN', navigation: '主导航' },
   { path: '/comate/en/features/', lang: 'en', navigation: 'Primary navigation' },
 ] as const;
 
 for (const entry of pages) {
   for (const theme of ['light', 'dark'] as const) {
-    test(`${entry.lang} ${theme} has accessible shared landmarks and no axe violations`, async ({ page }) => {
+    test(`${entry.path} ${theme} has accessible shared landmarks and no axe violations`, async ({ page }) => {
       await page.addInitScript(
         ({ value }) => localStorage.setItem('comate-website-theme', value),
         { value: theme },

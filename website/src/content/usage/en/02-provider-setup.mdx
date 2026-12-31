@@ -3,10 +3,13 @@ title: Configure a model Provider and verify it
 step: 2
 ---
 
-In **Settings → Providers**, add the endpoint, model, and credentials for a model service you or your organization supplies. The **Provider** configures model access; it is separate from the **Agent backend** that executes the task.
+A Provider connects Comate to a model service. Get the **endpoint, token, protocol and model ID** from your provider or team administrator. Enter secrets only in Settings.
 
-Save the Provider to run the endpoint reachability check, then select it for the Session. Comate does not include a free model Provider or free inference.
+1. Open **Settings → Providers → Add provider**. Name the connection and enter its Auth Token.
+2. Enable the **Anthropic** or **OpenAI** endpoint your service supports. Enter its API Base URL, preferably HTTPS. For OpenAI, also select the API type your service accepts.
+3. Under **Agent models**, enter the exact model ID for the Agent you intend to use. For example, configure the Anthropic endpoint and matching model for Claude Code. The Agent runs tasks using the model your Provider exposes.
+4. Select **Test endpoint** and **Save** once the check passes. Set it as default if desired. Check availability in **Settings → Agents**, then verify a real response with the read-only example below.
 
-**If no Provider is configured:** you may still create a Workspace and draft a Session, but Agent execution cannot complete. Return here before running the task.
+> **If no Provider is configured**, you can create a Workspace and draft a Session. Without usable model credentials, execution cannot complete. Comate does not include free inference.
 
-**If the credential or endpoint check fails:** do not rely on “save anyway” for your first run. Verify the endpoint, API key, model name, network access, and any enterprise proxy or certificate requirement, then retry the save/check.
+**If the credential or endpoint check fails**, verify the token, protocol, URL path, model access, network and corporate proxy. Test again after correcting the connection.

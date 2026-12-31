@@ -1,0 +1,83 @@
+.handbook {
+  width: min(94%, 1380px);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 234px minmax(0, 760px) 176px;
+  justify-content: center;
+  gap: clamp(28px, 4.3vw, 80px);
+  padding-bottom: 84px;
+}
+.book-menu { display: none; }
+#book-index, .book-toc {
+  position: sticky;
+  top: 65px;
+  align-self: start;
+  max-height: calc(100dvh - 65px);
+  padding: 32px 12px 30px 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 14px;
+}
+#book-index { display: flex; flex-direction: column; }
+.book-home, .book-search, .chapter a:not([hidden]), .turn a, .book-toc .faq-link, .crumbs, .book-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.book-home { font-size: 19px; font-weight: 650; color: var(--color-text-primary); }
+.book-search { border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); padding: 10px 12px; margin-block: 18px 10px; color: var(--color-text-secondary); }
+.book-search:focus-within { outline: 2px solid var(--color-accent); }
+.book-search input { min-width: 0; width: 100%; outline: 0; box-shadow: none; }
+.book-search input::placeholder { color: var(--color-text-tertiary); }
+.book-search kbd { border: 1px solid var(--color-border); padding-inline: 5px; border-radius: 4px; font-size: 12px; }
+.chapters { overflow: auto; padding-right: 6px; padding-bottom: 20px; }
+.chapter p, .book-toc p { font-size: 13px; color: var(--color-text-tertiary); font-weight: 600; margin: 20px 10px 8px; }
+.chapter a, .book-toc a { padding: 7px 10px; color: var(--color-text-secondary); border-radius: 8px; }
+.chapter a:hover, .book-toc a:hover { background: var(--color-surface-hover); }
+.chapter a:is([aria-current], .reading-now), .book-toc a.reading-now { color: var(--color-accent); background: var(--color-surface-active); font-weight: 600; }
+.book-toc p { margin-top: 6px; }
+.book-toc a { display: block; margin-block: 3px; }
+.book-toc .faq-link { margin-top: 22px; color: var(--color-accent); }
+.reading { padding-top: 42px; overflow-wrap: anywhere; }
+.crumbs { font-size: 14px; color: var(--color-text-tertiary); margin-bottom: 20px; }
+.crumbs span { opacity: .55; }
+.reading h1 { font-size: clamp(34px, 3.5vw, 52px); }
+.reading .lead { text-wrap: pretty; margin: 18px 0 26px; font-size: 17px; line-height: 1.85; color: var(--color-text-secondary); }
+.reading .screen { margin-top: 24px; box-shadow: 0 6px 18px #16393309; }
+.lesson { font-size: 16px; line-height: 1.92; color: var(--color-text-secondary); }
+.lesson h2 { font-size: clamp(21px, 2vw, 26px); margin: 44px 0 18px; color: var(--color-text-primary); font-weight: 630; line-height: 1.4; letter-spacing: -.02em; }
+.lesson h2[data-number]::before { content: attr(data-number); color: var(--color-accent); font: italic 24px var(--serif); padding-right: 12px; }
+.lesson h3 { font-size: 18px; font-weight: 600; margin-top: 24px; }
+.lesson a { text-decoration: underline; }
+.lesson strong, .lesson h3 { color: var(--color-text-primary); font-weight: 600; }
+.lesson p, .lesson ul, .lesson ol { margin-block: 14px; }
+.lesson ul { list-style: disc; }
+.lesson ol { list-style: decimal; }
+.lesson li { margin-block: 9px; margin-left: 1.3em; padding-left: 5px; }
+.lesson li::marker { color: var(--color-accent); font-weight: 600; }
+.lesson code { font-size: .9em; padding: .12em .34em; background: var(--color-surface-hover); border-radius: 4px; color: var(--color-text-primary); white-space: break-spaces; }
+.lesson blockquote { margin-block: 22px; padding: 4px 20px; border-left: 3px solid var(--color-accent); background: var(--color-surface-active); border-radius: 0 10px 10px 0; }
+.lesson pre { position: relative; margin: 20px 0; padding: 20px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-surface) !important; }
+.lesson pre code { display: block; background: transparent; color: var(--color-text-primary); line-height: 1.8; }
+.lesson pre button { display: block; margin: 12px 0 0 auto; padding: 3px 12px; background: var(--color-surface-active); color: var(--color-accent); font: 600 13px/2 var(--font-sans); border-radius: 6px; }
+.turn { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: 52px; border-top: 1px solid var(--color-border); padding-top: 18px; gap: 12px; }
+.turn a { font-weight: 600; padding-block: 12px; }
+.turn .forward { margin-left: auto; }
+.turn a:hover { text-decoration: underline; }
+@media (max-width: 1100px) {
+  .handbook { grid-template-columns: 212px minmax(0, 760px); }
+  .book-toc { display: none; }
+}
+@media (max-width: 800px) {
+  html:has(.handbook) { scroll-padding-top: 132px; }
+  .handbook { display: block; width: 90%; }
+  .book-menu { display: block; position: sticky; top: 65px; z-index: 4; background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
+  .book-menu button { font-size: 14px; font-weight: 550; min-height: 48px; width: 100%; }
+  #book-index { display: none; position: fixed; top: 114px; inset-inline: 0; padding: 12px 5%; z-index: 3; background: var(--color-bg); max-height: calc(100dvh - 114px); box-shadow: 0 14px 22px #18383115; border-bottom: 1px solid var(--color-border); }
+  #book-index.open { display: flex; }
+  .book-home, .book-search kbd { display: none; }
+  .book-search { margin: 0 0 8px; }
+  .reading { padding-top: 24px; }
+  .lesson { font-size: 15.5px; }
+  .lesson h2 { margin-top: 34px; }
+}

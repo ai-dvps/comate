@@ -1,0 +1,29 @@
+---
+title: Schedule a task
+description: Run the task manually first. For a weekday briefing, prepare a self-contained to-do that can run on this computer without further input.
+alt: A new to-do with Scheduled once selected and separate fields for due date and run time
+---
+
+## Write repeatable instructions
+
+Choose **New to-do**, add a title and select a workspace. Describe inputs, outputs and how to handle a repeated run. This example assumes a notes folder already exists.
+
+```text
+Read notes updated yesterday in the notes folder. Summarize progress, blockers and next steps. Save the report under reports using today's date as YYYY-MM-DD.md. If the file exists or there are no notes, report that fact. Do not overwrite or send anything.
+```
+
+## Choose a run mode
+
+- **Scheduled once** — Pick a future date and time.
+- **Recurring** — Supply five Cron fields in minute, hour, day of month, month and weekday order. The example below runs Monday through Friday at 9 AM in local time, including holidays.
+- **Night-idle** — Set the window under **Settings → General → Night-idle Todos**. Runs require both that time window and an idle app.
+
+```text
+0 9 * * 1-5
+```
+
+## Verify the next run
+
+Click **Add**, or **Save** when editing an existing item. Review the mode, enabled status and next run time. Keep the computer awake with Comate running, the Provider accessible and the folder available.
+
+Check **Execution history** for successful, failed, missed or skipped runs. Before retrying, check for files or messages already produced. To end future runs, switch back to manual execution and save.

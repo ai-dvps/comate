@@ -18,20 +18,22 @@ const rendered = await Promise.all(
 );
 ---
 
-<main class="mx-auto max-w-3xl px-4 py-16 md:py-24">
-  <h1 class="text-4xl font-bold text-text-primary md:text-5xl">
+<main class="site-wrap faq-layout">
+  <div class="paper-title"><h1 class="display">
     {locale === 'zh' ? '常见问题' : 'FAQ'}
   </h1>
   <p class="mt-4 max-w-2xl text-lg text-text-secondary">
     {locale === 'zh'
-      ? '了解模型 Provider、数据与权限边界、企业集成、平台支持、许可和网站分析偏好。'
+      ? '了解模型服务、工具权限和支持的平台。需要按步骤操作时，可以直接打开手册。'
       : 'Answers about model Providers, data and permission boundaries, enterprise integrations, platforms, licensing, and analytics preferences.'}
   </p>
 
-  <div class="mt-12 space-y-6">
+  <a class="link-arrow mt-5" href={`/comate/${locale}/usage/`}>{locale === 'zh' ? '打开用户手册' : 'Read the guide'} →</a>
+  </div>
+  <div class="answers">
     {
       rendered.map(({ data, Content, id }) => (
-        <details id={id} class="group scroll-mt-24 rounded-lg border border-border bg-surface p-6">
+        <details id={id} class="group border-b border-border py-6">
           <summary class="cursor-pointer list-none text-lg font-semibold text-text-primary">
             <span class="flex items-center justify-between">
               {data.question}
@@ -49,7 +51,7 @@ const rendered = await Promise.all(
               </svg>
             </span>
           </summary>
-          <div class="mt-4 text-text-secondary">
+          <div class="mt-4 leading-8 text-text-secondary">
             <Content />
           </div>
         </details>
@@ -57,3 +59,21 @@ const rendered = await Promise.all(
     }
   </div>
 </main>
+
+<style>
+  .faq-layout { display: grid; grid-template-columns: 1fr 1.8fr; gap: 8vw; padding-block: clamp(32px, 6vw, 88px) 112px; }
+  .faq-layout .paper-title { padding: 0; }
+  .answers { border-top: 1px solid var(--color-border); }
+  details :global(a) { text-decoration: underline; }
+  details[open] summary { color: var(--color-accent); }
+  summary svg { flex-shrink: 0; margin-left: 18px; }
+  @media (max-width: 800px) { .faq-layout { display: block; } .answers { margin-top: 40px; } }
+</style>
+<script>
+  function revealAnswer() {
+    const answer = document.getElementById(location.hash.slice(1));
+    if (answer instanceof HTMLDetailsElement) answer.open = true;
+  }
+  revealAnswer();
+  window.addEventListener('hashchange', revealAnswer);
+</script>
