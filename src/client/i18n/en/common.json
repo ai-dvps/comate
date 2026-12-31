@@ -6,8 +6,6 @@
     "description": "Start with a prompt and Comate will create the session for you.",
     "workspace": "Workspace",
     "promptPlaceholder": "What do you want to build?",
-    "startChat": "Start chat",
-    "submitHint": "Enter to send · Shift+Enter for a new line",
     "createWorkspace": "Create workspace",
     "createWorkspaceOption": "+ Create workspace…",
     "workspaceGateTitle": "Create a workspace to start chatting",
@@ -23,7 +21,6 @@
     "newWorkspace": "New workspace",
     "open": "Open",
     "scheduled": "Scheduled",
-    "botSession": "Bot session",
     "approval": "Awaiting approval",
     "question": "Awaiting answer",
     "noMatchingSessions": "No matching sessions",
@@ -31,14 +28,12 @@
     "showMoreSessionsInWorkspace": "Show more sessions in {{workspace}}",
     "toggleTheme": "Toggle theme",
     "userAccount": "User account",
-    "developer": "Developer",
     "capabilities": "Plugins / Skills",
     "plugins": "Plugins",
     "skills": "Skills",
     "capabilitiesNeedWorkspace": "Open a workspace to manage its plugins and skills.",
     "expandCommandCenter": "Expand command center",
     "collapseCommandCenter": "Collapse command center",
-    "expandContext": "Expand tools panel",
     "collapseContext": "Collapse tools panel",
     "contextTabs": "Tool tabs",
     "addContextTab": "Add tool tab",
@@ -57,7 +52,6 @@
     "browser": "Browser",
     "changes": "Git changes",
     "gitGraph": "Git Graph",
-    "gitGraphLoading": "Git Graph is ready for the graph view.",
     "loadingCommitDiff": "Loading commit diff…",
     "gitlinkDiffUnavailable": "This change updates a Git submodule pointer and has no text diff.",
     "desk": "Workspace",
@@ -162,31 +156,14 @@
     "todos": "Todos",
     "scheduledTasks": "Scheduled Tasks",
     "toggleTheme": "Toggle theme",
-    "settings": "Settings",
-    "userProfile": "User profile (coming soon)"
+    "settings": "Settings"
   },
   "sidebar": {
     "sessions": "Sessions",
     "todos": "Todos",
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
-    "showSessions": "Show sessions",
-    "showTodos": "Show todos",
     "noWorkspace": "Open a workspace to view sessions"
-  },
-  "status": {
-    "needs-me": {
-      "singular": "Needs approval or input",
-      "plural": "{{count}} sessions need approval or input"
-    },
-    "finished-unread": {
-      "singular": "Finished",
-      "plural": "{{count}} sessions finished"
-    },
-    "streaming": {
-      "singular": "Streaming",
-      "plural": "{{count}} sessions streaming"
-    }
   },
   "commandPicker": {
     "partialFallback": "Some built-in commands unavailable — check Claude credentials in Settings.",
@@ -208,12 +185,10 @@
   "markdownPreviewError": "Unable to render this Markdown preview. Restart Comate and try again.",
   "close": "Close",
   "clear": "Clear",
-  "pinSideBySide": "Pin side-by-side",
   "searchFiles": "Search files…",
   "refreshFiles": "Refresh files",
   "loadingFiles": "Loading files…",
   "noFilesMatch": "No files match{{filter}}",
-  "selectOrCreateWorkspace": "Select or create a workspace to get started",
   "noWorkspaceToBrowse": "Open a workspace to browse files",
   "emptyWorkspace": "Empty workspace",
   "emptyFolder": "Empty folder",
@@ -281,7 +256,6 @@
   },
   "gitChanges": {
     "panelTitle": "Git Changes",
-    "toggleTooltip": "Toggle Git changes panel",
     "emptyState": "No changes in this workspace",
     "loading": "Loading changes…",
     "refresh": "Refresh",
@@ -291,9 +265,6 @@
     "diffModeUnified": "Unified diff",
     "diffModeSideBySide": "Side-by-side diff",
     "statusModified": "Modified",
-    "statusAdded": "Added",
-    "statusDeleted": "Deleted",
-    "statusRenamed": "Renamed",
     "statusUntracked": "Untracked",
     "nestedRepository": "repository",
     "staged": "staged",
@@ -311,8 +282,6 @@
     "files": "Files",
     "gitChanges": "Git Changes",
     "browser": "Browser",
-    "showFiles": "Show files",
-    "showGitChanges": "Show git changes",
     "showBrowser": "Show browser",
     "collapse": "Collapse",
     "expand": "Expand",

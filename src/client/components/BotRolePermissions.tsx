@@ -25,7 +25,6 @@ interface BotRolePermissionsProps {
   bot: Bot;
   error?: string | null;
   onSave: (rolePolicy: BotRolePolicy) => void | Promise<void>;
-  onBack?: () => void;
   onDirtyChange?: (isDirty: boolean) => void;
 }
 
@@ -101,7 +100,7 @@ function sortedSkillKey(value: string[] | undefined): string {
 
 const BotRolePermissions = forwardRef<BotRolePermissionsHandle, BotRolePermissionsProps>(
   function BotRolePermissions(
-    { bot, error, onSave, onBack, onDirtyChange },
+    { bot, error, onSave, onDirtyChange },
     ref,
   ) {
     const { t } = useTranslation('settings');
@@ -313,20 +312,7 @@ const BotRolePermissions = forwardRef<BotRolePermissionsHandle, BotRolePermissio
 
     return (
       <div className="border border-border rounded-lg p-4 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            {onBack && (
-              <button
-                type="button"
-                onClick={onBack}
-                className="text-text-secondary hover:text-text-primary text-xs"
-              >
-                ← {t('bots.backToList')}
-              </button>
-            )}
-            <h4 className="text-xs font-medium text-text-secondary">{t('bots.roles.title')}</h4>
-          </div>
-        </div>
+        <h4 className="text-xs font-medium text-text-secondary">{t('bots.roles.title')}</h4>
 
         <p className="text-[10px] text-text-tertiary">{t('bots.roles.description')}</p>
 

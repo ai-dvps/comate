@@ -10,9 +10,6 @@ interface UnsavedChangesDialogProps {
   onDiscard: () => void;
   onKeepEditing: () => void;
   isSaving?: boolean;
-  saveLabel?: string;
-  discardLabel?: string;
-  keepEditingLabel?: string;
 }
 
 export default function UnsavedChangesDialog({
@@ -23,9 +20,6 @@ export default function UnsavedChangesDialog({
   onDiscard,
   onKeepEditing,
   isSaving = false,
-  saveLabel,
-  discardLabel,
-  keepEditingLabel,
 }: UnsavedChangesDialogProps) {
   const { t } = useTranslation('settings');
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -88,7 +82,7 @@ export default function UnsavedChangesDialog({
             disabled={isSaving}
             className="px-4 py-2 text-xs font-medium text-text-secondary hover:text-text-primary bg-surface-hover hover:bg-surface-active disabled:opacity-50 rounded-lg transition-colors"
           >
-            {keepEditingLabel ?? t('unsavedDialog.keepEditing')}
+            {t('unsavedDialog.keepEditing')}
           </button>
           <button
             type="button"
@@ -96,7 +90,7 @@ export default function UnsavedChangesDialog({
             disabled={isSaving}
             className="px-4 py-2 text-xs font-medium text-text-secondary hover:text-text-primary bg-surface-hover hover:bg-surface-active disabled:opacity-50 rounded-lg transition-colors"
           >
-            {discardLabel ?? t('unsavedDialog.discard')}
+            {t('unsavedDialog.discard')}
           </button>
           <button
             type="button"
@@ -112,7 +106,7 @@ export default function UnsavedChangesDialog({
             ) : (
               <>
                 <Save className="w-3.5 h-3.5" />
-                {saveLabel ?? t('unsavedDialog.saveChanges')}
+                {t('unsavedDialog.saveChanges')}
               </>
             )}
           </button>

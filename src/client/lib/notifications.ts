@@ -9,14 +9,8 @@ import type { SchedulerRunEventPayload } from '@/lib/scheduled-task-events';
 
 let permissionState: 'unknown' | 'granted' | 'denied' = 'unknown';
 
-/**
- * Desktop notification bridge (R15): the client receives scheduler run events
- * over the WebSocket relay and turns them into desktop notifications via the
- * Electron bridge. When the OS permission is missing we request it once; when
- * the user denies, runs degrade silently to the in-app badge (macOS grant
- * rate is not guaranteed — degraded path is first-class).
- */
-export async function ensureNotificationPermission(): Promise<boolean> {
+// Cache OS permission for this renderer so repeated completions only prompt once.
+async function ensureNotificationPermission(): Promise<boolean> {
   if (permissionState === 'granted') return true;
   if (permissionState === 'denied') return false;
   try {
@@ -28,7 +22,7 @@ export async function ensureNotificationPermission(): Promise<boolean> {
     permissionState = granted ? 'granted' : 'denied';
     return granted;
   } catch {
-    // Bridge absent (e.g. plain browser dev server) — degrade to in-app only.
+    // The desktop bridge is absent in the plain browser.
     permissionState = 'denied';
     return false;
   }

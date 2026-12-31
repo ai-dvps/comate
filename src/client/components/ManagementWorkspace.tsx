@@ -30,21 +30,19 @@ export default function ManagementWorkspace({
 
   return (
     <section data-testid="management-workspace" className="flex min-w-0 flex-1 flex-col overflow-hidden bg-surface">
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {destination === 'todos' ? <TodosPanel isOpen onClose={onClose} presentation="embedded" /> : null}
-        {destination === 'analytics' ? <AnalyticsPanel isOpen onClose={onClose} presentation="embedded" /> : null}
+      <div className="h-full min-h-0 w-full flex-1 overflow-hidden">
+        {destination === 'todos' ? <TodosPanel onClose={onClose} /> : null}
+        {destination === 'analytics' ? <AnalyticsPanel onClose={onClose} /> : null}
         {destination === 'settings' ? (
           <SettingsPanel
-            isOpen
             onClose={onClose}
-            presentation="embedded"
             closeRequestToken={settingsCloseRequestToken}
             onCloseCancelled={onSettingsCloseCancelled}
             initialWorkspaceId={settingsWorkspaceId}
           />
         ) : null}
         {destination === 'capabilities' && workspaceId ? (
-          <SkillsPage onInstallSkill={onInstallSkill} workspaceId={workspaceId} isOpen onClose={onClose} presentation="embedded" />
+          <SkillsPage onInstallSkill={onInstallSkill} workspaceId={workspaceId} onClose={onClose} />
         ) : null}
         {destination === 'capabilities' && !workspaceId ? (
           <div className="flex h-full items-center justify-center text-sm text-text-tertiary">

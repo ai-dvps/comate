@@ -32,7 +32,6 @@ import McpSettingsPage, { type McpSettingsPageHandle } from './McpSettingsPage'
 import DeleteWorkspaceDialog from './DeleteWorkspaceDialog'
 import BotManagementPage, { type BotManagementPageHandle } from './BotManagementPage'
 import UnsavedChangesDialog from './UnsavedChangesDialog'
-import ModalPanel, { type PanelPresentation } from './ModalPanel'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 
 /**
@@ -236,9 +235,7 @@ function TodoNightWindowSetting() {
 }
 
 interface SettingsPanelProps {
-  isOpen: boolean
   onClose: () => void
-  presentation?: PanelPresentation
   closeRequestToken?: number
   onCloseCancelled?: () => void
   /** Deep-link target: seeds the workspace selection and opens the workspace tab. */
@@ -274,9 +271,7 @@ function buildWorkspaceFormState(workspace: Workspace): WorkspaceFormState {
 }
 
 export default function SettingsPanel({
-  isOpen,
   onClose,
-  presentation,
   closeRequestToken = 0,
   onCloseCancelled,
   initialWorkspaceId,
@@ -704,13 +699,6 @@ export default function SettingsPanel({
 
   return (
     <>
-    <ModalPanel
-      open={isOpen}
-      onClose={handleClose}
-      ignoreBackdropClick={showUnsavedDialog}
-      presentation={presentation}
-    >
-      {/* Card */}
       <div className="settings-page relative w-full h-full flex flex-col overflow-hidden">
         {/* Header */}
         <div className="page-head">
@@ -852,10 +840,7 @@ export default function SettingsPanel({
               />
             )}
           </div>
-
-          {/* Footer removed: per-tab local controls */}
         </div>
-      </ModalPanel>
 
       <UnsavedChangesDialog
         isOpen={showUnsavedDialog}

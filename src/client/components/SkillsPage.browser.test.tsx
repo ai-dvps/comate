@@ -17,7 +17,7 @@ function show(installed: unknown[] = []) {
   vi.stubGlobal('fetch', fetch)
   const onClose = vi.fn()
   const onInstallSkill = vi.fn()
-  render(<I18nextProvider i18n={i18n}><div style={{ height: 760 }}><SkillsPage onInstallSkill={onInstallSkill} workspaceId="ws" isOpen onClose={onClose} presentation="embedded" /></div></I18nextProvider>)
+  render(<I18nextProvider i18n={i18n}><div style={{ height: 760 }}><SkillsPage onInstallSkill={onInstallSkill} workspaceId="ws" onClose={onClose} /></div></I18nextProvider>)
   return { fetch, onClose, onInstallSkill }
 }
 const project = { ...manager, id: 'project', name: 'review', scope: 'project', version: '1.2', source: 'owner/repo', installPath: '/project/.agents/skills/review', realPath: '/project/.agents/skills/review', backends: ['codex', 'opencode'] }

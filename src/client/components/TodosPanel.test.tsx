@@ -127,7 +127,7 @@ describe('TodosPanel — panel-open sync (AE5 regression)', () => {
 
   it('triggers POST /api/todos/sync on mount when connected (AE5)', async () => {
     stubFetch(true);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
     await waitFor(() => {
       expect(calls).toContain('POST /api/todos/sync');
     });
@@ -135,53 +135,11 @@ describe('TodosPanel — panel-open sync (AE5 regression)', () => {
 
   it('does not trigger sync on mount when not connected', async () => {
     stubFetch(false);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
     await waitFor(() => expect(calls).toContain('GET /api/todos'));
     await new Promise((r) => setTimeout(r, 50));
     expect(calls).not.toContain('POST /api/todos/sync');
     expect(screen.getByRole('button', { name: 'GitHub' })).toBeInTheDocument();
-  });
-});
-
-describe('TodosPanel — full-screen overlay (U1 regression)', () => {
-  afterEach(() => {
-    cleanup();
-    vi.restoreAllMocks();
-    useTodoStore.setState({ todos: [], isSyncing: false, error: null, searchQuery: '' });
-    useGithubStore.setState({ connection: null });
-  });
-
-  it('renders the fixed overlay below the app header with a dimmed backdrop', () => {
-    stubFetchEmpty();
-    const { container } = renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
-    const overlay = container.querySelector('.fixed.z-50');
-    expect(overlay).not.toBeNull();
-    expect(overlay).toHaveClass('top-11', 'bottom-0');
-    expect(container.querySelector('[class*="bg-overlay"]')).not.toBeNull();
-  });
-
-  it('calls onClose when the backdrop is clicked', () => {
-    stubFetchEmpty();
-    const onClose = vi.fn();
-    const { container } = renderWithI18n(<TodosPanel isOpen onClose={onClose} />);
-    fireEvent.click(container.querySelector('[class*="bg-overlay"]')!);
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('calls onClose when Escape is pressed outside text inputs', () => {
-    stubFetchEmpty();
-    const onClose = vi.fn();
-    renderWithI18n(<TodosPanel isOpen onClose={onClose} />);
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not close when clicking inside the panel card (paint order)', () => {
-    stubFetchEmpty();
-    const onClose = vi.fn();
-    const { container } = renderWithI18n(<TodosPanel isOpen onClose={onClose} />);
-    fireEvent.click(container.querySelector('[class*="shadow-2xl"]')!);
-    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
@@ -200,7 +158,7 @@ describe('TodosPanel — header restructure and rail removal (U1)', () => {
       makeTodo({ id: 'c', text: 'Gamma', dueDate: new Date().toISOString() }),
     ];
     stubFetchWithTodos(todos);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Alpha')).toBeInTheDocument());
 
@@ -221,23 +179,26 @@ describe('TodosPanel — header restructure and rail removal (U1)', () => {
     await waitFor(() => expect(within(todoList()).getAllByText(/Alpha|Beta|Gamma/)).toHaveLength(3));
   });
 
-  it('selects the first Todo in the active view when the panel opens', async () => {
-    const todos = [
-      makeTodo({ id: 'first', text: 'First Todo' }),
-      makeTodo({ id: 'second', text: 'Second Todo' }),
-    ];
-    stubFetchWithTodos(todos);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
-
-    await waitFor(() => {
-      const detail = screen.getByRole('complementary');
-      expect(within(detail).getByRole('heading', { name: 'First Todo' })).toBeInTheDocument();
-    });
+  it('opens as a page with details collapsed and shows the selected todo inline', async () => {
+    stubFetchWithTodos([makeTodo({ id: 'first', text: 'First Todo' }), makeTodo({ id: 'second', text: 'Second Todo' })]);
+    const onClose = vi.fn();
+    const { container } = renderWithI18n(<TodosPanel onClose={onClose} />);
+    const row = await within(todoList()).findByText('Second Todo');
+    expect(container.querySelector('[data-modal-overlay]')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('complementary')).toBeNull();
+    fireEvent.click(row);
+    const detail = await screen.findByRole('complementary');
+    expect(within(detail).getByRole('heading', { name: 'Second Todo' })).toBeInTheDocument();
+    const pane = detail.closest('.todo-detail') as HTMLElement;
+    fireEvent.click(within(pane).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('keeps quick add outside the scrolling Todo list', async () => {
     stubFetchWithTodos([makeTodo({ id: 'first', text: 'First Todo' })]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('First Todo')).toBeInTheDocument());
     expect(todoList()).not.toContainElement(screen.getByPlaceholderText('Add a todo…'));
@@ -247,7 +208,7 @@ describe('TodosPanel — header restructure and rail removal (U1)', () => {
   it('shows Today and Upcoming counts of 0 when no todos have due dates (AE2)', async () => {
     const todos = [makeTodo({ id: 'a', text: 'Alpha' })];
     stubFetchWithTodos(todos);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Alpha')).toBeInTheDocument());
 
@@ -260,7 +221,7 @@ describe('TodosPanel — header restructure and rail removal (U1)', () => {
 
   it('retains sync, GitHub connect, and close buttons in the header', async () => {
     stubFetchEmpty();
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sync now' })).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'GitHub' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
@@ -272,7 +233,7 @@ describe('TodosPanel — header restructure and rail removal (U1)', () => {
       makeTodo({ id: 'b', text: 'Beta', origin: 'github' }),
     ];
     stubFetchWithTodos(todos);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Alpha')).toBeInTheDocument());
 
@@ -299,7 +260,7 @@ describe('TodosPanel — search behavior and lifecycle (U2)', () => {
   it('filters the list by title within the active view', async () => {
     const todos = [makeTodo({ id: 'a', text: 'Fix bug' }), makeTodo({ id: 'b', text: 'Write docs' })];
     stubFetchWithTodos(todos);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Fix bug')).toBeInTheDocument());
 
@@ -314,7 +275,7 @@ describe('TodosPanel — search behavior and lifecycle (U2)', () => {
 
   it('clears search on Escape first, blurs on second Escape (AE4)', async () => {
     stubFetchWithTodos([makeTodo({ id: 'a', text: 'Fix bug' })]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Fix bug')).toBeInTheDocument());
 
@@ -333,7 +294,7 @@ describe('TodosPanel — search behavior and lifecycle (U2)', () => {
   it('does not close the panel when Escape is pressed inside the search input', async () => {
     stubFetchWithTodos([makeTodo({ id: 'a', text: 'Fix bug' })]);
     const onClose = vi.fn();
-    renderWithI18n(<TodosPanel isOpen onClose={onClose} />);
+    renderWithI18n(<TodosPanel onClose={onClose} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Fix bug')).toBeInTheDocument());
 
@@ -347,7 +308,7 @@ describe('TodosPanel — search behavior and lifecycle (U2)', () => {
   it('resets the search query on panel open and persists across view switches (AE5)', async () => {
     useTodoStore.setState({ searchQuery: 'saved' });
     stubFetchWithTodos([makeTodo({ id: 'a', text: 'Fix bug' }), makeTodo({ id: 'b', text: 'Write docs' })]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByPlaceholderText('Search todos…')).toHaveValue(''));
 
@@ -362,7 +323,7 @@ describe('TodosPanel — search behavior and lifecycle (U2)', () => {
 
   it('clears search when quick-add creates a todo that would be hidden (AE6)', async () => {
     stubFetchWithTodos([makeTodo({ id: 'a', text: 'Fix bug' })]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Fix bug')).toBeInTheDocument());
 
@@ -399,7 +360,7 @@ describe('TodosPanel — enriched todo rows (U3)', () => {
       labels: ['bug', 'urgent'],
     });
     stubFetchWithTodos([todo]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByRole('tab', { name: /All/ })).toBeInTheDocument());
     const allTab = screen.getByRole('tab', { name: /All/ });
@@ -417,7 +378,7 @@ describe('TodosPanel — enriched todo rows (U3)', () => {
 
   it('renders no badges for a bare local todo (AE1 edge)', async () => {
     stubFetchWithTodos([makeTodo({ id: 'local', text: 'Simple task' })]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Simple task')).toBeInTheDocument());
 
@@ -436,7 +397,7 @@ describe('TodosPanel — enriched todo rows (U3)', () => {
       latestRun: { status: 'failed', fireAt: '2026-08-01T01:30:00.000Z' },
     });
     stubFetchWithTodos([todo]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Refresh reports')).toBeInTheDocument());
 
@@ -450,7 +411,7 @@ describe('TodosPanel — enriched todo rows (U3)', () => {
   it('caps labels at two chips and shows +n overflow', async () => {
     const todo = makeTodo({ id: 'labels', text: 'Labelled', labels: ['a', 'b', 'c', 'd'] });
     stubFetchWithTodos([todo]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Labelled')).toBeInTheDocument());
 
@@ -460,7 +421,7 @@ describe('TodosPanel — enriched todo rows (U3)', () => {
   it('strikes through done titles and toggles status', async () => {
     const todo = makeTodo({ id: 'toggle', text: 'Toggle me' });
     stubFetchWithTodos([todo]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Toggle me')).toBeInTheDocument());
 
@@ -485,7 +446,7 @@ describe('TodosPanel — todo submission shortcuts', () => {
     ['Cmd', { metaKey: true }],
   ])('creates a todo only after %s+Enter', async (_modifier, modifier) => {
     stubFetchWithTodos([]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     const quickAdd = screen.getByPlaceholderText('Add a todo…');
     await userEvent.type(quickAdd, 'New task');
@@ -511,7 +472,7 @@ describe('TodosPanel — todo submission shortcuts', () => {
   ])('saves an edited todo title only after %s+Enter', async (_modifier, modifier) => {
     const todo = makeTodo({ id: 'rename', text: 'Old title' });
     stubFetchWithTodos([todo]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     const title = await within(todoList()).findByText('Old title');
     fireEvent.doubleClick(title);
@@ -545,13 +506,13 @@ describe('TodosPanel — states, chrome, and i18n (U4)', () => {
 
   it('shows the view-empty state when there are no todos', async () => {
     stubFetchEmpty();
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
     await waitFor(() => expect(screen.getByText('No todos here.')).toBeInTheDocument());
   });
 
   it('shows the no-results state with query echo and a clear action', async () => {
     stubFetchWithTodos([makeTodo({ id: 'a', text: 'Fix bug' })]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Fix bug')).toBeInTheDocument());
 
@@ -565,7 +526,7 @@ describe('TodosPanel — states, chrome, and i18n (U4)', () => {
 
   it('shows the load-failure state from the store error field', async () => {
     stubFetchError('Server unreachable');
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByText('Server unreachable')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
@@ -574,7 +535,7 @@ describe('TodosPanel — states, chrome, and i18n (U4)', () => {
   it('keeps the list rendered while refetching (R16)', async () => {
     const existing = makeTodo({ id: 'a', text: 'Existing' });
     stubFetchWithTodos([existing]);
-    renderWithI18n(<TodosPanel isOpen onClose={vi.fn()} />);
+    renderWithI18n(<TodosPanel onClose={vi.fn()} />);
 
     await waitFor(() => expect(within(todoList()).getByText('Existing')).toBeInTheDocument());
     useTodoStore.setState({ isLoading: true });

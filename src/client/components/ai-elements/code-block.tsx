@@ -12,17 +12,12 @@
  */
 'use client'
 
-import { CheckIcon, CopyIcon } from 'lucide-react'
-import type { ComponentProps, CSSProperties, HTMLAttributes } from 'react'
+import type { CSSProperties, HTMLAttributes } from 'react'
 import {
-  createContext,
   memo,
-  useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react'
 import type {
@@ -33,7 +28,6 @@ import type {
 } from 'shiki'
 import { createHighlighter } from 'shiki/bundle/web'
 
-import { Button } from '../ui/button'
 import { cn } from '../ui/utils'
 import { useTheme } from '../../hooks/use-theme'
 
@@ -108,27 +102,11 @@ const LineSpan = ({
   </span>
 )
 
-type CodeBlockProps = HTMLAttributes<HTMLDivElement> & {
-  code: string
-  language: BundledLanguage
-  showLineNumbers?: boolean
-  hasSearchMatch?: boolean
-  isCurrentSearchMatch?: boolean
-}
-
 interface TokenizedCode {
   tokens: ThemedToken[][]
   fg: string
   bg: string
 }
-
-interface CodeBlockContextType {
-  code: string
-}
-
-const CodeBlockContext = createContext<CodeBlockContextType>({
-  code: '',
-})
 
 const highlighterCache = new Map<
   string,
@@ -181,8 +159,7 @@ const createRawTokens = (code: string): TokenizedCode => ({
   ),
 })
 
-// eslint-disable-next-line react-refresh/only-export-components -- vendored helper alongside components
-export const highlightCode = (
+const highlightCode = (
   code: string,
   language: BundledLanguage,
   theme: 'dark' | 'light' = 'dark',
@@ -333,26 +310,6 @@ export const CodeBlockHeader = ({
   </div>
 )
 
-export const CodeBlockTitle = ({
-  children,
-  className,
-  ...props
-}: HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('flex items-center gap-2', className)} {...props}>
-    {children}
-  </div>
-)
-
-export const CodeBlockFilename = ({
-  children,
-  className,
-  ...props
-}: HTMLAttributes<HTMLSpanElement>) => (
-  <span className={cn('font-mono', className)} {...props}>
-    {children}
-  </span>
-)
-
 export const CodeBlockActions = ({
   children,
   className,
@@ -418,95 +375,8 @@ export const CodeBlockContent = ({
   )
 }
 
-export const CodeBlock = ({
-  code,
-  language,
-  showLineNumbers = false,
-  className,
-  hasSearchMatch = false,
-  isCurrentSearchMatch = false,
-  children,
-  ...props
-}: CodeBlockProps) => {
-  const contextValue = useMemo(() => ({ code }), [code])
-
-  return (
-    <CodeBlockContext.Provider value={contextValue}>
-      <CodeBlockContainer
-        className={className}
-        language={language}
-        hasSearchMatch={hasSearchMatch}
-        isCurrentSearchMatch={isCurrentSearchMatch}
-        {...props}
-      >
-        {children}
-        <CodeBlockContent
-          code={code}
-          language={language}
-          showLineNumbers={showLineNumbers}
-        />
-      </CodeBlockContainer>
-    </CodeBlockContext.Provider>
-  )
-}
-
-export type CodeBlockCopyButtonProps = ComponentProps<typeof Button> & {
-  onCopy?: () => void
-  onError?: (error: Error) => void
-  timeout?: number
-}
-
-export const CodeBlockCopyButton = ({
-  onCopy,
-  onError,
-  timeout = 2000,
-  children,
-  className,
-  ...props
-}: CodeBlockCopyButtonProps) => {
-  const [isCopied, setIsCopied] = useState(false)
-  const timeoutRef = useRef<number>(0)
-  const { code } = useContext(CodeBlockContext)
-
-  const copyToClipboard = useCallback(async () => {
-    if (typeof window === 'undefined' || !navigator?.clipboard?.writeText) {
-      onError?.(new Error('Clipboard API not available'))
-      return
-    }
-
-    try {
-      if (!isCopied) {
-        await navigator.clipboard.writeText(code)
-        setIsCopied(true)
-        onCopy?.()
-        timeoutRef.current = window.setTimeout(
-          () => setIsCopied(false),
-          timeout,
-        )
-      }
-    } catch (error) {
-      onError?.(error as Error)
-    }
-  }, [code, onCopy, onError, timeout, isCopied])
-
-  useEffect(
-    () => () => {
-      window.clearTimeout(timeoutRef.current)
-    },
-    [],
-  )
-
-  const Icon = isCopied ? CheckIcon : CopyIcon
-
-  return (
-    <Button
-      className={cn('shrink-0', className)}
-      onClick={copyToClipboard}
-      size="icon"
-      variant="ghost"
-      {...props}
-    >
-      {children ?? <Icon size={14} />}
-    </Button>
-  )
-}
+export const CodeBlock = ({ code, language }: { code: string; language: BundledLanguage }) => (
+  <CodeBlockContainer language={language}>
+    <CodeBlockContent code={code} language={language} />
+  </CodeBlockContainer>
+)

@@ -114,6 +114,9 @@ describe('MessageList render stability', () => {
     )
 
     const shell = rendered.getByTestId('conversation-list-scroll')
+    expect(shell).toHaveClass('overflow-y-auto')
+    expect(shell.parentElement).toHaveClass('overflow-hidden')
+    expect(shell.parentElement).not.toHaveClass('overflow-y-auto')
 
     const nextMessages: ChatMessage[] = [
       ...initialMessages,

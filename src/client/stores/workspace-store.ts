@@ -4,7 +4,6 @@ import { useChatStore } from './chat-store';
 import { useFilesStore } from './files-store';
 import { useAnalyticsStore } from './analytics-store';
 import { useCommandsStore } from './commands-store';
-import { useWeComQueueStore } from './wecom-queue-store';
 import { useGitRepositoryStore } from './git-repository-store';
 import { useContextTabStore } from './context-tab-store';
 import { readNavigationState, saveNavigationState } from '../lib/navigation-state';
@@ -207,7 +206,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       useFilesStore.getState().clearFilesForWorkspace(id);
       useAnalyticsStore.getState().clearWorkspace(id);
       useCommandsStore.getState().clearCommandsForWorkspace(id);
-      useWeComQueueStore.getState().clearWorkspace(id);
       useGitRepositoryStore.getState().clearWorkspace(id);
       useContextTabStore.getState().clearWorkspace(id);
 

@@ -294,16 +294,6 @@
     to { transform: translateY(0); opacity: 1; }
   }
 
-  /* Subtle content reveal for the sidebar collapse/expand transition. */
-  .animate-sidebar-content-reveal {
-    animation: sidebar-content-reveal 200ms ease-out forwards;
-  }
-
-  @keyframes sidebar-content-reveal {
-    from { opacity: 0; transform: translateX(-0.25rem); }
-    to { opacity: 1; transform: translateX(0); }
-  }
-
   /* Detail drawer presence: grow the chat-side column while the pane slides in,
      then keep it mounted long enough to reverse the motion on close. */
   .animate-detail-drawer-enter {

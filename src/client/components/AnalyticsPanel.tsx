@@ -1,34 +1,17 @@
 import ManagementNavigation from './ManagementNavigation'
-import { Folder, PieChart } from 'lucide-react'
-/**
- * AnalyticsPanel — modal shell hosting the Global and Workspace dashboards.
- *
- * Mirrors the SettingsPanel chrome (R1): a header entry point toggles a
- * fixed overlay with a centered card, a row of internal tabs (Global /
- * Workspace, R2), and a content area that mounts the right view. The
- * active tab is persisted to localStorage so reopening the modal lands on
- * the last-used tab (origin F1).
- *
- * The panel is a thin shell — fetching, loading, and error state live in
- * the analytics store (U3); the views themselves are presentational (U5).
- */
-
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BarChart3, RefreshCw, X } from 'lucide-react'
+import { BarChart3, Folder, PieChart, RefreshCw, X } from 'lucide-react'
 
 import { AnalyticsEmptyState, GlobalStatsView, WorkspaceSelector, WorkspaceStatsView } from './analytics/index.js'
 import { useAnalyticsStore } from '../stores/analytics-store.js'
 import { useWorkspaceStore } from '../stores/workspace-store.js'
-import ModalPanel, { type PanelPresentation } from './ModalPanel.js'
 
 const TAB_STORAGE_KEY = 'comate.analytics.activeTab'
 type AnalyticsTab = 'global' | 'workspace'
 
 interface AnalyticsPanelProps {
-  isOpen: boolean
   onClose: () => void
-  presentation?: PanelPresentation
 }
 
 function readInitialTab(): AnalyticsTab {
@@ -41,7 +24,7 @@ function readInitialTab(): AnalyticsTab {
   return 'global'
 }
 
-export default function AnalyticsPanel({ isOpen, onClose, presentation }: AnalyticsPanelProps) {
+export default function AnalyticsPanel({ onClose }: AnalyticsPanelProps) {
   const { t } = useTranslation('analytics')
 
   const workspaces = useWorkspaceStore((s) => s.workspaces)
@@ -72,11 +55,10 @@ export default function AnalyticsPanel({ isOpen, onClose, presentation }: Analyt
   // Trigger a global fetch when the panel opens and data is not already fresh
   // (the store is idempotent; user can still hit the refresh button to force re-fetch).
   useEffect(() => {
-    if (!isOpen) return
     if (!globalSummary && !isLoadingGlobal && !globalError) {
       void fetchGlobalSummary()
     }
-  }, [isOpen, globalSummary, isLoadingGlobal, globalError, fetchGlobalSummary])
+  }, [globalSummary, isLoadingGlobal, globalError, fetchGlobalSummary])
 
   // Default the Workspace tab's selector to the chat-active workspace on
   // first open if the user hasn't picked one yet.
@@ -104,8 +86,6 @@ export default function AnalyticsPanel({ isOpen, onClose, presentation }: Analyt
     : null
 
   return (
-    <ModalPanel open={isOpen} onClose={onClose} presentation={presentation}>
-      {/* Card */}
       <div className="analytics-page relative w-full h-full flex flex-col overflow-hidden">
         {/* Header */}
         <div className="page-head">
@@ -180,7 +160,6 @@ export default function AnalyticsPanel({ isOpen, onClose, presentation }: Analyt
             )}
           </div>
         </div>
-      </ModalPanel>
   )
 }
 

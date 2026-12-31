@@ -126,7 +126,6 @@ vi.mock('../hooks/use-channel-statuses', () => ({
       ? { 'ws-1': 'connected' }
       : { 'ws-1': 'disconnected' }
   ),
-  getChannelStatusLabel: () => '',
 }))
 
 vi.mock('../hooks/use-theme', () => ({

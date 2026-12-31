@@ -55,18 +55,6 @@ export const MessageContent = ({
   </div>
 )
 
-export type MessageActionsProps = ComponentProps<'div'>
-
-export const MessageActions = ({
-  className,
-  children,
-  ...props
-}: MessageActionsProps) => (
-  <div className={cn('flex items-center gap-1', className)} {...props}>
-    {children}
-  </div>
-)
-
 export type MessageResponseProps = ComponentProps<typeof Streamdown> & {
   /** Forces a Markdown rerender when external render state changes. */
   renderKey?: string
@@ -94,21 +82,3 @@ export const MessageResponse = memo(
 )
 
 MessageResponse.displayName = 'MessageResponse'
-
-export type MessageToolbarProps = ComponentProps<'div'>
-
-export const MessageToolbar = ({
-  className,
-  children,
-  ...props
-}: MessageToolbarProps) => (
-  <div
-    className={cn(
-      'mt-4 flex w-full items-center justify-between gap-4',
-      className,
-    )}
-    {...props}
-  >
-    {children}
-  </div>
-)

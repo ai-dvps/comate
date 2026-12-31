@@ -6,8 +6,6 @@
     "description": "输入你的需求，Comate 会自动创建会话并开始处理。",
     "workspace": "工作区",
     "promptPlaceholder": "你想要完成什么？",
-    "startChat": "开始对话",
-    "submitHint": "Enter 发送 · Shift+Enter 换行",
     "createWorkspace": "创建工作区",
     "createWorkspaceOption": "+ 创建工作区…",
     "workspaceGateTitle": "先创建一个工作区",
@@ -23,7 +21,6 @@
     "newWorkspace": "新建工作区",
     "open": "打开",
     "scheduled": "定时任务",
-    "botSession": "Bot 会话",
     "approval": "待审批",
     "question": "待回答",
     "noMatchingSessions": "没有匹配的会话",
@@ -31,14 +28,12 @@
     "showMoreSessionsInWorkspace": "显示 {{workspace}} 的更多会话",
     "toggleTheme": "切换主题",
     "userAccount": "用户账户",
-    "developer": "开发者",
     "capabilities": "插件 / 技能",
     "plugins": "插件",
     "skills": "技能",
     "capabilitiesNeedWorkspace": "打开一个工作区以管理其插件和技能。",
     "expandCommandCenter": "展开指挥中心",
     "collapseCommandCenter": "收起指挥中心",
-    "expandContext": "展开工具面板",
     "collapseContext": "收起工具面板",
     "contextTabs": "工具标签页",
     "addContextTab": "添加工具标签页",
@@ -57,7 +52,6 @@
     "browser": "浏览器",
     "changes": "Git 变更",
     "gitGraph": "Git 图谱",
-    "gitGraphLoading": "Git 图谱已准备好显示提交关系。",
     "loadingCommitDiff": "正在加载提交差异…",
     "gitlinkDiffUnavailable": "此变更更新了 Git 子模块指针，没有可显示的文本差异。",
     "desk": "工作台",
@@ -159,31 +153,14 @@
     "todos": "待办",
     "scheduledTasks": "定时任务",
     "toggleTheme": "切换主题",
-    "settings": "设置",
-    "userProfile": "用户资料（即将推出）"
+    "settings": "设置"
   },
   "sidebar": {
     "sessions": "会话",
     "todos": "待办",
     "collapse": "收起侧边栏",
     "expand": "展开侧边栏",
-    "showSessions": "显示会话",
-    "showTodos": "显示待办",
     "noWorkspace": "打开工作区以查看会话"
-  },
-  "status": {
-    "needs-me": {
-      "singular": "需要审批或输入",
-      "plural": "{{count}} 个会话需要审批或输入"
-    },
-    "finished-unread": {
-      "singular": "已完成",
-      "plural": "{{count}} 个会话已完成"
-    },
-    "streaming": {
-      "singular": "流式传输中",
-      "plural": "{{count}} 个会话流式传输中"
-    }
   },
   "commandPicker": {
     "partialFallback": "部分内置命令不可用 — 请在设置中检查 Claude 凭据。",
@@ -205,12 +182,10 @@
   "markdownPreviewError": "无法渲染此 Markdown 预览。请重启 Comate 后重试。",
   "close": "关闭",
   "clear": "清除",
-  "pinSideBySide": "并排固定",
   "searchFiles": "搜索文件…",
   "refreshFiles": "刷新文件",
   "loadingFiles": "正在加载文件…",
   "noFilesMatch": "没有匹配的文件{{filter}}",
-  "selectOrCreateWorkspace": "选择或创建工作区以开始",
   "noWorkspaceToBrowse": "打开工作区以浏览文件",
   "emptyWorkspace": "空工作区",
   "emptyFolder": "空文件夹",
@@ -278,7 +253,6 @@
   },
   "gitChanges": {
     "panelTitle": "Git 变更",
-    "toggleTooltip": "切换 Git 变更面板",
     "emptyState": "该工作区没有变更",
     "loading": "正在加载变更…",
     "refresh": "刷新",
@@ -288,9 +262,6 @@
     "diffModeUnified": "统一差异",
     "diffModeSideBySide": "并排差异",
     "statusModified": "已修改",
-    "statusAdded": "已添加",
-    "statusDeleted": "已删除",
-    "statusRenamed": "已重命名",
     "statusUntracked": "未跟踪",
     "nestedRepository": "独立仓库",
     "staged": "已暂存",
@@ -308,8 +279,6 @@
     "files": "文件",
     "gitChanges": "Git 变更",
     "browser": "浏览器",
-    "showFiles": "显示文件",
-    "showGitChanges": "显示 Git 变更",
     "showBrowser": "显示浏览器",
     "collapse": "收起",
     "expand": "展开",

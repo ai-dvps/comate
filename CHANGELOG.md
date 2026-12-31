@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Workbench** — Removed unused panel layouts, sidebar controls and background refreshes for the old task list. Scheduled task notifications still open the associated conversation.
 - **Chat display** — Removed the Linear view and its setting. All conversations now show results with expandable inline steps.
 - **Chat** — Removed the floating Changed files card and its per-session file tracking. Workspace changes remain available in Git Changes.
 

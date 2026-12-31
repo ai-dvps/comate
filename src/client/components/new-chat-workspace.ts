@@ -1,7 +1,5 @@
 import type { Workspace } from '../stores/workspace-store'
 
-export const CREATE_WORKSPACE_VALUE = '__create_workspace__'
-
 export function chooseDefaultNewChatWorkspace(
   workspaces: Workspace[],
   lastSessionWorkspaceId: string | null | undefined,

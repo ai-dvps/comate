@@ -142,12 +142,7 @@ function getVisibleNodePaths(nodes: TreeNode[], expanded: Set<string>): string[]
   return result
 }
 
-interface GitChangesPanelProps {
-  onPreviewDiff?: (file: GitStatusItem, staged: boolean) => void
-  onOpenDiff?: (file: GitStatusItem, staged: boolean) => void
-}
-
-function GitChangesPanel({ onPreviewDiff, onOpenDiff }: GitChangesPanelProps = {}) {
+function GitChangesPanel() {
   const { t } = useTranslation('common')
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId)
   const { setPanelVisible, setActiveWorkspaceId, refresh, setViewMode } =
@@ -213,10 +208,6 @@ function GitChangesPanel({ onPreviewDiff, onOpenDiff }: GitChangesPanelProps = {
       // can't be diffed as a single file: reading the path throws EISDIR on the
       // server. Skip it rather than firing a request that 500s silently.
       if (file.path.endsWith('/')) return
-      if (onOpenDiff) {
-        onOpenDiff(file, staged)
-        return
-      }
       useContextTabStore
         .getState()
         .openDiff(activeWorkspaceId, file, staged)
@@ -224,16 +215,12 @@ function GitChangesPanel({ onPreviewDiff, onOpenDiff }: GitChangesPanelProps = {
           console.error('[GitChangesPanel] failed to open diff:', err)
         })
     },
-    [activeWorkspaceId, onOpenDiff],
+    [activeWorkspaceId],
   )
 
   const handlePreviewFile = useCallback(
     (file: GitStatusItem, staged: boolean) => {
       if (!activeWorkspaceId || file.path.endsWith('/')) return
-      if (onPreviewDiff) {
-        onPreviewDiff(file, staged)
-        return
-      }
       useContextTabStore
         .getState()
         .openDiff(activeWorkspaceId, file, staged, { preview: true })
@@ -241,7 +228,7 @@ function GitChangesPanel({ onPreviewDiff, onOpenDiff }: GitChangesPanelProps = {
           console.error('[GitChangesPanel] failed to preview diff:', err)
         })
     },
-    [activeWorkspaceId, onPreviewDiff],
+    [activeWorkspaceId],
   )
 
   const handleSelect = useCallback((path: string) => {

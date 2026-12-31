@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchesBotName, filterBotsByName } from './bot-filter';
+import { filterBotsByName } from './bot-filter';
 import type { Bot } from '../stores/bot-store';
 
 const makeBot = (id: string, name: string): Bot =>
@@ -12,28 +12,6 @@ const makeBot = (id: string, name: string): Bot =>
     createdAt: '',
     updatedAt: '',
   }) as Bot;
-
-describe('matchesBotName', () => {
-  it('matches every bot when the query is empty', () => {
-    expect(matchesBotName(makeBot('1', 'Dev Helper'), '')).toBe(true);
-  });
-
-  it('matches every bot when the query is whitespace only', () => {
-    expect(matchesBotName(makeBot('1', 'Dev Helper'), '   ')).toBe(true);
-  });
-
-  it('is case-insensitive', () => {
-    expect(matchesBotName(makeBot('1', 'Dev Helper'), 'dev')).toBe(true);
-  });
-
-  it('tolerates missing letters with fuzzy matching', () => {
-    expect(matchesBotName(makeBot('1', 'Development Bot'), 'develpment')).toBe(true);
-  });
-
-  it('returns false when the name does not match', () => {
-    expect(matchesBotName(makeBot('1', 'Sales Bot'), 'support')).toBe(false);
-  });
-});
 
 describe('filterBotsByName', () => {
   const bots = [

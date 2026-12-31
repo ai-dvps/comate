@@ -4,7 +4,6 @@ import { useWorkspaceStore, type Workspace } from './workspace-store';
 import { useFilesStore } from './files-store';
 import { useAnalyticsStore } from './analytics-store';
 import { useCommandsStore } from './commands-store';
-import { useWeComQueueStore } from './wecom-queue-store';
 import { useGitGraphStore } from './git-graph-store';
 import { useContextTabStore } from './context-tab-store';
 
@@ -63,12 +62,6 @@ describe('useWorkspaceStore', () => {
       commandsByWorkspace: {},
       loadingByWorkspace: {},
       errorByWorkspace: {},
-    });
-    useWeComQueueStore.setState({
-      entriesByWorkspace: {},
-      isLoading: {},
-      error: {},
-      statusFilter: null,
     });
     useGitGraphStore.getState().reset();
     useContextTabStore.getState().reset();
@@ -199,9 +192,6 @@ describe('useWorkspaceStore', () => {
         [ws2.id]: { commands: [], partial: false },
       },
     });
-    useWeComQueueStore.setState({
-      entriesByWorkspace: { [ws1.id]: [], [ws2.id]: [] },
-    });
     useGitGraphStore.setState({
       workspaces: {
         [ws1.id]: {} as never,
@@ -218,7 +208,6 @@ describe('useWorkspaceStore', () => {
     assert.strictEqual(useFilesStore.getState().resultsByWorkspace[ws1.id], undefined);
     assert.strictEqual(useAnalyticsStore.getState().workspaceSummaries[ws1.id], undefined);
     assert.strictEqual(useCommandsStore.getState().commandsByWorkspace[ws1.id], undefined);
-    assert.strictEqual(useWeComQueueStore.getState().entriesByWorkspace[ws1.id], undefined);
     assert.strictEqual(useGitGraphStore.getState().workspaces[ws1.id], undefined);
     assert.strictEqual(useContextTabStore.getState().workspaceTabs[ws1.id], undefined);
 
@@ -227,7 +216,6 @@ describe('useWorkspaceStore', () => {
     ]);
     assert.ok(useAnalyticsStore.getState().workspaceSummaries[ws2.id]);
     assert.ok(useCommandsStore.getState().commandsByWorkspace[ws2.id]);
-    assert.deepStrictEqual(useWeComQueueStore.getState().entriesByWorkspace[ws2.id], []);
     assert.ok(useGitGraphStore.getState().workspaces[ws2.id]);
     assert.ok(useContextTabStore.getState().workspaceTabs[ws2.id]);
 

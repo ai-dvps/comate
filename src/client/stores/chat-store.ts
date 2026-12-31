@@ -21,7 +21,7 @@ import { diagLog } from '../utils/diag-logger'
 import { getInitialSettings } from '../hooks/use-app-settings'
 import { isBotSession } from '../lib/session-filter'
 import { useToastStore } from './toast-store'
-import { useScheduledTaskStore } from './scheduled-task-store'
+import { notifyRunFinished } from '../lib/notifications'
 import type { SchedulerRunEventPayload } from '../lib/scheduled-task-events'
 import {
   DEFAULT_TIMEOUT,
@@ -1745,10 +1745,7 @@ export function handleWsEvent(set: SseSetter, get: SseGetter, msg: WsEventMessag
       set((state) => addBackgroundSession(state, workspaceId, sessionId))
     }
   } else if (msg.eventType === 'scheduled_task_event') {
-    // Server relay of scheduler lifecycle events (run started/finished, draft
-    // created) — drive the task store's unread badge, list refresh, and
-    // desktop notification.
-    useScheduledTaskStore.getState().handleSchedulerEvent(msg.data as SchedulerRunEventPayload)
+    void notifyRunFinished(msg.data as SchedulerRunEventPayload)
     return
   } else if (msg.eventType === 'runtime_closed' && msg.sessionId) {
     if ((msg.data as { subscriptionRetained?: boolean } | null)?.subscriptionRetained === true) {

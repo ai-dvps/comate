@@ -6,16 +6,6 @@
 export const PROMPT_REFERENCE_CHIP_ATTRIBUTE = 'data-prompt-reference-chip'
 
 /**
- * Detect whether the current browser supports `contentEditable="plaintext-only"`.
- */
-export function supportsPlaintextOnly(): boolean {
-  if (typeof document === 'undefined') return false
-  const div = document.createElement('div')
-  div.contentEditable = 'plaintext-only'
-  return div.contentEditable === 'plaintext-only'
-}
-
-/**
  * Extract a single plain-text value from a `contentEditable` element.
  *
  * For `contentEditable="plaintext-only"`, newlines are stored literally in the
@@ -27,14 +17,6 @@ export function supportsPlaintextOnly(): boolean {
  */
 export function extractPlainText(element: HTMLElement): string {
   return collectPlainTextSegments(element).text
-}
-
-/**
- * Set the text content of a `contentEditable` element. Newlines are preserved
- * visually by the `whitespace-pre-wrap` styling on the element.
- */
-export function setContent(element: HTMLElement, text: string): void {
-  element.textContent = text
 }
 
 interface DomPoint {
@@ -243,39 +225,6 @@ export function getPlainTextRangeForNode(
 }
 
 /**
- * Create a DOM range for offsets measured against `extractPlainText`.
- * Synthetic newlines created by fallback block markup intentionally do not
- * produce ranges, because they have no DOM text node to highlight.
- */
-export function createRangeFromPlainTextOffsets(
-  element: HTMLElement,
-  start: number,
-  end: number,
-): Range | null {
-  const { text } = collectPlainTextSegments(element)
-  if (
-    !Number.isInteger(start) ||
-    !Number.isInteger(end) ||
-    start < 0 ||
-    end > text.length ||
-    start >= end
-  ) {
-    return null
-  }
-
-  try {
-    const range = document.createRange()
-    const startPoint = pointAtPlainTextOffset(element, start)
-    const endPoint = pointAtPlainTextOffset(element, end)
-    range.setStart(startPoint.node, startPoint.offset)
-    range.setEnd(endPoint.node, endPoint.offset)
-    return range
-  } catch {
-    return null
-  }
-}
-
-/**
  * Return the current caret position as a character offset within the
  * `contentEditable` element's plain-text value.
  */
@@ -425,20 +374,4 @@ export function replaceText(
   range.collapse(true)
   selection.removeAllRanges()
   selection.addRange(range)
-}
-
-/**
- * Insert `text` at the given offset, or at the current caret position when no
- * offset is supplied. The caret is moved to the end of the inserted text.
- */
-export function insertTextAtOffset(
-  element: HTMLElement,
-  text: string,
-  offset?: number,
-): void {
-  if (offset !== undefined) {
-    replaceText(element, text, offset, offset)
-  } else {
-    replaceText(element, text, getCaretOffset(element), getCaretOffset(element))
-  }
 }

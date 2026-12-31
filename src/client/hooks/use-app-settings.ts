@@ -159,12 +159,6 @@ if (typeof window !== 'undefined') {
   })
 }
 
-/** Re-read settings from storage and notify subscribers (reset, e.g. for tests). */
-export function resetAppSettings() {
-  currentSettings = getInitialSettings()
-  emitChange()
-}
-
 export function useAppSettings() {
   const settings = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 

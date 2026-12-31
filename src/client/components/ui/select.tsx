@@ -7,7 +7,6 @@ import { cn } from './utils'
 
 const Select = SelectPrimitive.Root
 
-const SelectGroup = SelectPrimitive.Group
 
 const SelectValue = SelectPrimitive.Value
 
@@ -86,4 +85,4 @@ const SelectItem = React.forwardRef<
 ))
 SelectItem.displayName = SelectPrimitive.Item.displayName
 
-export { Select, SelectGroup, SelectValue, SelectTrigger, SelectContent, SelectItem }
+export { Select, SelectValue, SelectTrigger, SelectContent, SelectItem }

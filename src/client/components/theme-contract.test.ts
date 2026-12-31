@@ -28,16 +28,13 @@ describe('Comate theme contract', () => {
   })
 
   it('keeps running and user-attention states semantically distinct', async () => {
-    const status = await source('src/client/components/StatusIndicator.tsx')
     const tasks = await source('src/client/components/TaskPanel.tsx')
     const commandCenter = await source('src/client/components/AgentCommandCenter.tsx')
     const permissions = await source('src/client/components/PermissionsSubTab.tsx')
 
-    expect(status).toContain("'needs-me': 'text-attention'")
-    expect(status).toContain("streaming: 'text-agent animate-spin'")
+    expect(commandCenter).toContain('border border-attention')
     expect(tasks).toContain("iconClass: 'text-agent animate-spin'")
     expect(commandCenter).toContain('bg-agent ring-1 ring-chrome')
-    expect(commandCenter).toContain('bg-attention/15')
     expect(permissions).toContain("'bg-attention/15 text-attention'")
   })
 
@@ -45,11 +42,11 @@ describe('Comate theme contract', () => {
     const files = [
       'src/client/App.tsx',
       'src/client/components/NewChatPage.tsx',
-      'src/client/components/ScheduledTaskForm.tsx',
+      'src/client/components/todos/CreateTodo.tsx',
       'src/client/components/AgentCommandCenter.tsx',
       'src/client/components/browser/BrowserStateBar.tsx',
       'src/client/components/browser/BrowserDetachedPlaceholder.tsx',
-      'src/client/components/ui/date-time-field.tsx',
+      'src/client/components/todos/TodoDetail.tsx',
     ]
     const combined = (await Promise.all(files.map(source))).join('\n')
 

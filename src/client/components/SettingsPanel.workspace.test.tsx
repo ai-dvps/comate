@@ -190,7 +190,7 @@ describe('SettingsPanel workspace tab local footer', () => {
   it('edits chat and UI font sizes through controlled number inputs', async () => {
     const user = userEvent.setup();
     await act(async () => {
-      renderWithI18n(<SettingsPanel isOpen onClose={vi.fn()} />);
+      renderWithI18n(<SettingsPanel onClose={vi.fn()} />);
     });
 
     await user.click(screen.getByRole('button', { name: /Appearance/i }));
@@ -226,7 +226,7 @@ describe('SettingsPanel workspace tab local footer', () => {
     const onClose = vi.fn();
 
     await act(async () => {
-      renderWithI18n(<SettingsPanel isOpen onClose={onClose} />);
+      renderWithI18n(<SettingsPanel onClose={onClose} />);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
@@ -241,7 +241,7 @@ describe('SettingsPanel workspace tab local footer', () => {
     const onClose = vi.fn();
 
     await act(async () => {
-      renderWithI18n(<SettingsPanel isOpen onClose={onClose} />);
+      renderWithI18n(<SettingsPanel onClose={onClose} />);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
@@ -260,7 +260,7 @@ describe('SettingsPanel workspace tab local footer', () => {
     const onClose = vi.fn();
 
     await act(async () => {
-      renderWithI18n(<SettingsPanel isOpen onClose={onClose} />);
+      renderWithI18n(<SettingsPanel onClose={onClose} />);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
@@ -295,7 +295,7 @@ describe('SettingsPanel workspace tab local footer', () => {
     const onClose = vi.fn();
 
     await act(async () => {
-      renderWithI18n(<SettingsPanel isOpen onClose={onClose} />);
+      renderWithI18n(<SettingsPanel onClose={onClose} />);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
@@ -321,7 +321,7 @@ describe('SettingsPanel workspace tab local footer', () => {
     const onClose = vi.fn();
 
     await act(async () => {
-      renderWithI18n(<SettingsPanel isOpen onClose={onClose} />);
+      renderWithI18n(<SettingsPanel onClose={onClose} />);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
@@ -343,7 +343,7 @@ describe('SettingsPanel workspace tab local footer', () => {
     const onClose = vi.fn();
 
     await act(async () => {
-      renderWithI18n(<SettingsPanel isOpen onClose={onClose} />);
+      renderWithI18n(<SettingsPanel onClose={onClose} />);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
@@ -379,7 +379,7 @@ describe('SettingsPanel workspace tab local footer', () => {
     const onClose = vi.fn();
 
     await act(async () => {
-      renderWithI18n(<SettingsPanel isOpen onClose={onClose} />);
+      renderWithI18n(<SettingsPanel onClose={onClose} />);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
@@ -409,7 +409,7 @@ describe('SettingsPanel workspace tab local footer', () => {
     const onClose = vi.fn();
 
     await act(async () => {
-      renderWithI18n(<SettingsPanel isOpen onClose={onClose} />);
+      renderWithI18n(<SettingsPanel onClose={onClose} />);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Workspace/i }));
@@ -439,7 +439,7 @@ describe('SettingsPanel workspace tab local footer', () => {
   describe('settings deep-link seeding', () => {
     it('seeds the workspace selection from initialWorkspaceId and lands on the workspace tab', async () => {
       await act(async () => {
-        renderWithI18n(<SettingsPanel isOpen onClose={vi.fn()} initialWorkspaceId={workspace2.id} />);
+        renderWithI18n(<SettingsPanel onClose={vi.fn()} initialWorkspaceId={workspace2.id} />);
       });
 
       // The deep link lands directly on the workspace tab, so the workspace
@@ -452,7 +452,7 @@ describe('SettingsPanel workspace tab local footer', () => {
 
     it('falls back to the active workspace when the seeded id no longer exists', async () => {
       await act(async () => {
-        renderWithI18n(<SettingsPanel isOpen onClose={vi.fn()} initialWorkspaceId="ws-gone" />);
+        renderWithI18n(<SettingsPanel onClose={vi.fn()} initialWorkspaceId="ws-gone" />);
       });
 
       const ws1 = screen.getByRole('button', { name: 'Workspace One' });
@@ -463,7 +463,7 @@ describe('SettingsPanel workspace tab local footer', () => {
 
     it('defaults to the active workspace and general tab without initialWorkspaceId', async () => {
       await act(async () => {
-        renderWithI18n(<SettingsPanel isOpen onClose={vi.fn()} />);
+        renderWithI18n(<SettingsPanel onClose={vi.fn()} />);
       });
 
       // Still on the general tab: the workspace list is not rendered yet.
@@ -479,14 +479,14 @@ describe('SettingsPanel workspace tab local footer', () => {
     it('moves the selection when initialWorkspaceId arrives after mount', async () => {
       // Settings already open without a deep link: stays on the general tab
       // with the active workspace selected.
-      const view = renderWithI18n(<SettingsPanel isOpen onClose={vi.fn()} />);
+      const view = renderWithI18n(<SettingsPanel onClose={vi.fn()} />);
       expect(screen.queryByRole('button', { name: 'Workspace Two' })).not.toBeInTheDocument();
 
       // Deep link arrives while the panel stays mounted.
       await act(async () => {
         view.rerender(
           <I18nextProvider i18n={i18n}>
-            <SettingsPanel isOpen onClose={vi.fn()} initialWorkspaceId={workspace2.id} />
+            <SettingsPanel onClose={vi.fn()} initialWorkspaceId={workspace2.id} />
           </I18nextProvider>,
         );
       });
@@ -498,12 +498,12 @@ describe('SettingsPanel workspace tab local footer', () => {
     });
 
     it('ignores a stale initialWorkspaceId that arrives after mount', async () => {
-      const view = renderWithI18n(<SettingsPanel isOpen onClose={vi.fn()} />);
+      const view = renderWithI18n(<SettingsPanel onClose={vi.fn()} />);
 
       await act(async () => {
         view.rerender(
           <I18nextProvider i18n={i18n}>
-            <SettingsPanel isOpen onClose={vi.fn()} initialWorkspaceId="ws-gone" />
+            <SettingsPanel onClose={vi.fn()} initialWorkspaceId="ws-gone" />
           </I18nextProvider>,
         );
       });

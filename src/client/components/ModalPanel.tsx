@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from './ui/utils'
 
-export type PanelPresentation = 'modal' | 'embedded'
-
 interface ModalPanelProps {
   open: boolean
   onClose: () => void
   children: ReactNode
-  className?: string
-  ignoreBackdropClick?: boolean
-  presentation?: PanelPresentation
+  className: string
 }
 
 const EXIT_DURATION = 220
@@ -26,8 +22,6 @@ export default function ModalPanel({
   onClose,
   children,
   className,
-  ignoreBackdropClick = false,
-  presentation = 'modal',
 }: ModalPanelProps) {
   const [mounted, setMounted] = useState(false)
   const [visible, setVisible] = useState(false)
@@ -40,7 +34,6 @@ export default function ModalPanel({
 
   // Mount/unmount with enter/exit animation so the panel can animate in and out.
   useEffect(() => {
-    if (presentation === 'embedded') return
     if (open) {
       setDirection('enter')
       setMounted(true)
@@ -57,12 +50,11 @@ export default function ModalPanel({
       const timer = setTimeout(() => setMounted(false), EXIT_DURATION)
       return () => clearTimeout(timer)
     }
-  }, [open, presentation])
+  }, [open])
 
-  // Close on Escape unless focus is inside a text input, so panels can implement
-  // their own input-specific Escape behavior (e.g. clearing search).
+  // Let editable fields handle Escape while they have focus.
   useEffect(() => {
-    if (!open || presentation === 'embedded') return
+    if (!open) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isTextInput(e.target)) {
         e.stopPropagation()
@@ -71,16 +63,7 @@ export default function ModalPanel({
     }
     document.addEventListener('keydown', handleKeyDown, true)
     return () => document.removeEventListener('keydown', handleKeyDown, true)
-  }, [open, presentation])
-
-  if (presentation === 'embedded') {
-    if (!open) return null
-    return (
-      <section className={cn('h-full min-h-0 w-full overflow-hidden bg-surface', className)}>
-        {children}
-      </section>
-    )
-  }
+  }, [open])
 
   if (!mounted) return null
 
@@ -113,11 +96,7 @@ export default function ModalPanel({
             'motion-reduce:transition-none',
             visible ? 'opacity-100' : 'opacity-0',
           )}
-          onClick={() => {
-            if (!ignoreBackdropClick) {
-              onCloseRef.current()
-            }
-          }}
+          onClick={() => onCloseRef.current()}
           aria-hidden="true"
         />
         <div
@@ -132,7 +111,6 @@ export default function ModalPanel({
               : isEnter
                 ? 'opacity-0 -translate-y-2 scale-[0.95]'
                 : 'opacity-0 translate-y-4 scale-[0.92]',
-            !className && 'w-full h-full max-h-[90vh] max-w-[90vw] rounded-xl shadow-2xl',
             className,
           )}
         >

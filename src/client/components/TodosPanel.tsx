@@ -12,16 +12,13 @@ import { cn } from './ui/utils'
 import TodoDetail from './todos/TodoDetail'
 import TodoRow from './todos/TodoRow'
 import GitHubConnect from './todos/GitHubConnect'
-import ModalPanel, { type PanelPresentation } from './ModalPanel'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 
 export type SmartView = 'inbox' | 'today' | 'upcoming' | 'all' | 'scheduled'
 export type GroupBy = 'none' | 'status' | 'workspace' | 'repo' | 'origin'
 
 interface TodosPanelProps {
-  isOpen: boolean
   onClose: () => void
-  presentation?: PanelPresentation
 }
 
 const VIEWS: { id: SmartView; labelKey: string }[] = [
@@ -48,14 +45,7 @@ function filterByView(todos: Todo[], view: SmartView): Todo[] {
   }
 }
 
-function isTextInput(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
-  )
-}
-
-export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanelProps) {
+export default function TodosPanel({ onClose }: TodosPanelProps) {
   const { t } = useTranslation('todos')
   const {
     todos,
@@ -76,12 +66,11 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
   const fetchGithubStatus = useGithubStore((s) => s.fetchStatus)
   const [draft, setDraft] = useState('')
   const [view, setView] = useState<SmartView>('inbox')
-  const embedded = presentation === 'embedded'
-  const [groupBy, setGroupBy] = useState<GroupBy>(embedded ? 'status' : 'none')
+  const [groupBy, setGroupBy] = useState<GroupBy>('status')
   const workspaces = useWorkspaceStore(state => state.workspaces)
   const workspaceNames = useMemo(() => new Map(workspaces.map(w => [w.id, w.name])), [workspaces])
   const [workspaceId, setWorkspaceId] = useState('')
-  const [detailOpen, setDetailOpen] = useState(!embedded)
+  const [detailOpen, setDetailOpen] = useState(false)
   const viewTitle = workspaceId ? workspaces.find(w => w.id === workspaceId)?.name : t(VIEWS.find(v => v.id === view)!.labelKey)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [showConnect, setShowConnect] = useState(false)
@@ -89,43 +78,17 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (!isOpen) return
     fetchTodos()
     fetchGithubStatus()
-  }, [isOpen, fetchTodos, fetchGithubStatus])
+  }, [fetchTodos, fetchGithubStatus])
 
-  // AE5: opening the panel triggers an on-demand sync when connected.
   useEffect(() => {
-    if (!isOpen || !githubConnected) return
-    syncTodos()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, githubConnected])
+    if (githubConnected) syncTodos()
+  }, [githubConnected, syncTodos])
 
-  // R13: reset search query when the panel opens.
   useEffect(() => {
-    if (!isOpen) return
     setSearchQuery('')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen])
-
-  // AE4: Escape in the search input clears the query first, then blurs on a
-  // second press. The shell-level Escape listener skips text inputs so this
-  // panel can implement its own search behavior.
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !isTextInput(e.target)) return
-      const input = searchInputRef.current
-      if (!input || document.activeElement !== input) return
-      e.stopPropagation()
-      if (searchQuery) {
-        setSearchQuery('')
-      } else {
-        input.blur()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [searchQuery, setSearchQuery])
+  }, [setSearchQuery])
 
   const query = searchQuery.trim().toLowerCase()
 
@@ -139,16 +102,12 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
   // If a filter or view removes the current selection, keep the detail pane in
   // sync with the first visible Todo instead of leaving a stale selection.
   useEffect(() => {
-    if (!isOpen) {
-      setSelectedId(null)
-      return
-    }
     const firstVisibleId = visibleTodos[0]?.id ?? null
     setSelectedId((currentId) => {
       if (currentId && visibleTodos.some((todo) => todo.id === currentId)) return currentId
       return firstVisibleId
     })
-  }, [isOpen, visibleTodos])
+  }, [visibleTodos])
 
   const viewCounts = useMemo(() => {
     const counts: Record<SmartView, number> = { inbox: 0, today: 0, upcoming: 0, all: 0, scheduled: 0 }
@@ -196,6 +155,7 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
+      e.stopPropagation()
       if (searchQuery) {
         setSearchQuery('')
       } else {
@@ -212,8 +172,6 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
   const selected = todos.find((todo) => todo.id === selectedId) ?? null
 
   return (
-    <ModalPanel open={isOpen} onClose={onClose} presentation={presentation}>
-      {/* Card */}
       <div className="todos-page relative w-full h-full flex flex-col overflow-hidden">
         {/* Header */}
         <div className="shrink-0">
@@ -261,7 +219,7 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
                       key={v.id}
                       role="tab"
                       aria-selected={active}
-                      onClick={() => { setView(v.id); setWorkspaceId(''); setDetailOpen(!embedded) }}
+                      onClick={() => { setView(v.id); setWorkspaceId(''); setDetailOpen(false) }}
                       className={cn(
                         'flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
                         active
@@ -286,7 +244,7 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
               </div>
 
               {workspaces.map(workspace => <button key={workspace.id} aria-pressed={workspaceId === workspace.id}
-                onClick={() => { setWorkspaceId(workspace.id); setDetailOpen(!embedded) }}>
+                onClick={() => { setWorkspaceId(workspace.id); setDetailOpen(false) }}>
                 <Folder size={16} /><span className="truncate">{workspace.name}</span>
               </button>)}
               </ManagementNavigation>
@@ -446,7 +404,7 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
                               <TodoRow
                                 key={todo.id}
                                 todo={todo}
-                                workspaceName={embedded && todo.workspaceId ? workspaceNames.get(todo.workspaceId) : undefined}
+                                workspaceName={todo.workspaceId ? workspaceNames.get(todo.workspaceId) : undefined}
                                 selected={detailOpen && todo.id === selectedId}
                                 onSelect={() => { setSelectedId(todo.id); setDetailOpen(true) }}
                                 onToggle={() => changeStatus(todo.id, todo.status === 'done' ? 'pending' : 'done')}
@@ -469,8 +427,8 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
             {/* Detail pane */}
             <div className="todo-detail" aria-hidden={!detailOpen} {...(!detailOpen ? { inert: '' } : {})}
               style={{ width: detailOpen ? detailWidth : 0 }}>
-              {embedded && <button type="button" className="desk-icon absolute right-2 top-2 z-10" title={t('close')} aria-label={t('close')}
-                onClick={() => setDetailOpen(false)}><X /></button>}
+              <button type="button" className="desk-icon absolute right-2 top-2 z-10" title={t('close')} aria-label={t('close')}
+                onClick={() => setDetailOpen(false)}><X /></button>
             <TodoDetail
               visible={detailOpen}
               todo={selected}
@@ -486,6 +444,5 @@ export default function TodosPanel({ isOpen, onClose, presentation }: TodosPanel
 
           {showConnect && <GitHubConnect onClose={() => setShowConnect(false)} />}
         </div>
-      </ModalPanel>
   )
 }

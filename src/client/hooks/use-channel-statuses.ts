@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react'
 
 export type ChannelStatus = 'connected' | 'disconnected' | 'error' | 'not_configured' | 'connecting'
 
-export type BotPrefix = 'bot' | 'feishuBot'
-
 export const CHANNEL_STATUS_CLASS: Record<ChannelStatus, string> = {
   connected: 'opacity-100',
   disconnected: 'opacity-40 grayscale',
@@ -20,17 +18,6 @@ export const CHANNEL_STATUS_DOT: Record<ChannelStatus, string> = {
   // Cyan activity dot + pulse so the in-flight state reads as "working" without
   // relying on color alone (the rest of the dot language is green/grey/amber).
   connecting: 'bg-agent animate-pulse',
-}
-
-export function getChannelStatusLabel(status: ChannelStatus, t: (key: string) => string, prefix: BotPrefix): string {
-  const keyMap: Record<ChannelStatus, string> = {
-    connected: `${prefix}Connected`,
-    disconnected: `${prefix}Disconnected`,
-    error: `${prefix}Error`,
-    not_configured: `${prefix}NotConfigured`,
-    connecting: `${prefix}Connecting`,
-  }
-  return t(`workspaceTabs.${keyMap[status]}`)
 }
 
 /**

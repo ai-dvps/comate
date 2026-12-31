@@ -13,6 +13,31 @@ afterEach(() => {
   useTodoStore.setState({ todos: [] })
 })
 
+it('ignores Escape during IME composition and dismisses on backdrop click or Escape', async () => {
+  const onCreated = vi.fn()
+  render(<I18nextProvider i18n={i18n}><CreateTodo onCreated={onCreated} /></I18nextProvider>)
+  const trigger = screen.getByRole('button', { name: 'New to-do' })
+  fireEvent.click(trigger)
+  const title = await screen.findByLabelText('Title')
+  fireEvent.click(title)
+  fireEvent.keyDown(title, { key: 'Escape', isComposing: true })
+  const dialog = screen.getByRole('dialog')
+  expect(dialog).toContainElement(title)
+
+  const backdrop = dialog.querySelector<HTMLElement>('[aria-hidden="true"]')!
+  fireEvent.click(backdrop)
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+  fireEvent.click(trigger)
+  fireEvent.keyDown(await screen.findByLabelText('Title'), { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+  fireEvent.click(trigger)
+  fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(onCreated).not.toHaveBeenCalled()
+})
+
 it('requires a workspace and a schedule, then posts the title and content together once', async () => {
   useWorkspaceStore.setState({ workspaces: [{
     id: 'ws', name: 'Reports', description: '', folderPath: '/reports', settings: {},

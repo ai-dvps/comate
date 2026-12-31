@@ -6,7 +6,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, HelpCircle, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
-import ModalPanel, { type PanelPresentation } from './ModalPanel'
 import { prepareSkillManagerDraft } from '../lib/skill-manager-draft'
 import { useBackendStore } from '../stores/backend-store'
 import { useWorkspaceStore } from '../stores/workspace-store'
@@ -15,16 +14,14 @@ import type { SkillInstallation } from '../../shared/skill-types'
 
 interface SkillsPageProps {
   workspaceId: string
-  isOpen: boolean
   onClose: () => void
   onInstallSkill?: (workspaceId: string, text: string, invocationName: string) => void
-  presentation?: PanelPresentation
 }
 
 const AGENTS = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' } as const
 const EXAMPLES = ['find', 'install', 'remove', 'update'] as const
 
-export default function SkillsPage({ workspaceId: activeWorkspaceId, isOpen, onClose, onInstallSkill, presentation }: SkillsPageProps) {
+export default function SkillsPage({ workspaceId: activeWorkspaceId, onClose, onInstallSkill }: SkillsPageProps) {
   const { t } = useTranslation('settings')
   const backends = useBackendStore((state) => state.backends)
   const availableAgents = backends.filter((backend) => backend.availability.status === 'available').map((backend) => backend.id)
@@ -67,10 +64,9 @@ export default function SkillsPage({ workspaceId: activeWorkspaceId, isOpen, onC
     generation.current += 1
     setSkills([])
     setOpening(false)
-    if (!isOpen) return
     void refresh()
     return () => { generation.current += 1 }
-  }, [isOpen, refresh])
+  }, [refresh])
 
   const manager = skills.find((skill) => skill.scope === 'builtin' && skill.name === 'skill-manager')
   const start = async (text: string) => {
@@ -122,7 +118,6 @@ export default function SkillsPage({ workspaceId: activeWorkspaceId, isOpen, onC
   const buttonClass = 'min-h-9 rounded-md px-3 py-1.5 text-sm hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50'
 
   return (
-    <ModalPanel open={isOpen} onClose={onClose} presentation={presentation}>
       <div className="skills-page flex h-full min-h-0 flex-col">
         <ManagementNavigation title={t('common:shell.skills')}>
               <div className="flex min-w-0 shrink-0 items-center gap-2 rounded-md border border-border px-2 py-1.5 focus-within:ring-2 focus-within:ring-accent"><Search className="h-3.5 w-3.5 shrink-0 text-text-tertiary" /><input ref={searchInput} aria-label={t('skills.manager.filter')} placeholder={t('skills.manager.filter')} value={filter} onChange={(event) => setFilter(event.target.value)} className="min-w-0 w-full bg-transparent text-sm text-text-primary outline-none" />
@@ -151,7 +146,6 @@ export default function SkillsPage({ workspaceId: activeWorkspaceId, isOpen, onC
               </PopoverContent></Portal>
             </Popover>
             <button type="button" disabled={disabled} onClick={install} className={`${buttonClass} inline-flex items-center gap-1.5 bg-accent text-accent-foreground hover:opacity-90`}><Plus className="h-4 w-4" />{t('skills.manager.install')}</button>
-            {presentation !== 'embedded' && <button type="button" aria-label={t('skills.manager.close')} title={t('skills.manager.close')} onClick={onClose} className={buttonClass}><X className="h-4 w-4" /></button>}
           </div>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
@@ -234,6 +228,5 @@ export default function SkillsPage({ workspaceId: activeWorkspaceId, isOpen, onC
           </div>
         </div>
       </div>
-    </ModalPanel>
   )
 }
