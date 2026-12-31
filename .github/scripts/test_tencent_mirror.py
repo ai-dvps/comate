@@ -30,8 +30,9 @@ class MirrorTest(unittest.TestCase):
             "assets": [
                 {"name": name, "state": "uploaded", "size": len(data),
                  "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
-                 "url": "https://github.com/ai-dvps/comate/releases/download/v1.2.3/" + name}
-                for name, data in self.packages.items()
+                 "url": "https://github.com/ai-dvps/comate/releases/download/v1.2.3/" + name,
+                 "apiUrl": "https://api.github.com/repos/ai-dvps/comate/releases/assets/" + str(i)}
+                for i, (name, data) in enumerate(self.packages.items())
             ],
         }
         self.info = mirror.manifest(self.release)
@@ -54,9 +55,13 @@ class MirrorTest(unittest.TestCase):
             return (self.root / path.lstrip("/")).read_bytes()
         return (self.current / path.lstrip("/") / "index.html").read_bytes()
 
-    def download(self, command, stdout):
-        name = command[-1].split("/")[-1]
-        first, last = map(int, command[-2].split("-"))
+    def redirect(self, command):
+        item = self.release["assets"][int(command[-1].split("/")[-1])]
+        return ("https://release-assets.githubusercontent.com/" + item["name"]).encode()
+
+    def download(self, command, stdout, input):
+        name = input.decode().strip().strip('"').split("/")[-1]
+        first, last = map(int, command[command.index("--range")+1].split("-"))
         self.requests.append((name, first, last))
         stdout.write(self.packages[name][first:last + 1])
 
@@ -64,10 +69,20 @@ class MirrorTest(unittest.TestCase):
         output = io.StringIO()
         with patch.object(mirror, "origin", side_effect=origin or self.origin), \
              patch.object(mirror, "CHUNK", 7), \
+             patch.object(mirror.subprocess, "check_output", side_effect=self.redirect), \
              patch.object(mirror.subprocess, "run", side_effect=self.download), \
              patch.object(mirror, "latest", side_effect=latest or [self.info, self.info]):
             mirror.receive(self.root, io.BytesIO(data), output)
         return json.loads(output.getvalue())
+
+    def test_cdn_address_is_reused_and_refreshed(self):
+        source = mirror.AssetURL(self.release["assets"][0]["apiUrl"])
+        with patch.object(mirror.subprocess, "check_output", side_effect=self.redirect) as lookup:
+            self.assertEqual(source.get(), source.get())
+            self.assertEqual(lookup.call_count, 1)
+            source.refresh_at = 0
+            source.get()
+            self.assertEqual(lookup.call_count, 2)
 
     def test_interrupted_transfer_resumes_and_rerun_reuses_verified_files(self):
         name = next(iter(self.packages))

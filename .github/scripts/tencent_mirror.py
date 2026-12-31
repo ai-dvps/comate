@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 
@@ -56,7 +57,10 @@ def manifest(release):
         require(item["state"] == "uploaded" and 0 < item["size"] <= 2 * 1024 * MIB,
                 "Unusable installer: " + name)
         require(re.fullmatch("sha256:[a-f0-9]{64}", item.get("digest") or ""), "Missing SHA-256: " + name)
-        files[name] = (item["size"], item["digest"][7:], url)
+        api = item.get("apiUrl") or item["url"]
+        require(re.fullmatch(r"https://api\.github\.com/repos/ai-dvps/comate/releases/assets/[0-9]+", api),
+                "Unexpected asset API endpoint")
+        files[name] = (item["size"], item["digest"][7:], api)
     return tag, files
 
 
@@ -88,19 +92,45 @@ def digests(files):
     return {name: info[1] for name, info in files.items()}
 
 
+class AssetURL:
+    """Share a short-lived GitHub CDN redirect between range workers for one file."""
+
+    def __init__(self, api):
+        self.api = api
+        self.lock = threading.Lock()
+        self.refresh_at = 0
+
+    def get(self):
+        with self.lock:
+            if time.monotonic() >= self.refresh_at:
+                url = subprocess.check_output([
+                    "curl", "-fsS", "--connect-timeout", "10", "--max-time", "30", "--retry", "3",
+                    "-H", "Accept: application/octet-stream", "--range", "0-0", "-o", "/dev/null",
+                    "-w", "%{redirect_url}", self.api,
+                ]).decode()
+                require(re.fullmatch(r'https://release-assets\.githubusercontent\.com/[^"\\\s]+', url),
+                        "Unexpected release asset redirect")
+                self.url = url
+                self.refresh_at = time.monotonic() + 1800
+            return self.url
+
+
 def fetch_range(task):
-    path, url, start, stop = task
+    path, source, start, stop = task
     for attempt in range(6):
         offset = start + (path.stat().st_size if path.exists() else 0)
         if offset == stop:
             return
         require(offset < stop, "Unexpected cached segment size")
+        # Feed the temporary redirect through stdin to keep it out of process lists and logs.
+        config = ('url = "' + source.get() + '"\n').encode()
         with path.open("ab") as out:
             subprocess.run([
                 "curl", "-fsSL", "--proto", "=https", "--connect-timeout", "15",
                 "--max-time", "720", "--speed-limit", "8192", "--speed-time", "60",
-                "--max-filesize", str(stop - offset), "--range", "{}-{}".format(offset, stop - 1), url,
-            ], stdout=out)
+                "--max-filesize", str(stop - offset), "--range", "{}-{}".format(offset, stop - 1),
+                "--config", "-",
+            ], input=config, stdout=out)
         if path.stat().st_size == stop - start:
             return
         if path.stat().st_size > stop - start:
@@ -112,25 +142,25 @@ def fetch_range(task):
 
 def mirror_packages(packages, files, published):
     missing = []
-    for name, (size, expected, url) in files.items():
+    for name, (size, expected, api) in files.items():
         path = packages / name
         if path.exists() and path.stat().st_size == size and sha256(path) == expected:
             print("Already verified:", name, file=sys.stderr, flush=True)
             continue
         require(not published, "Published installer differs: " + name)
-        missing.append((path, size, expected, url))
+        missing.append((path, size, expected, AssetURL(api)))
 
     needed = sum(size for _, size, _, _ in missing)
     require(shutil.disk_usage(packages).free >= needed + 2048 * MIB, "Insufficient server disk space")
     # Queue the whole release so a slow last range cannot idle the other workers.
     with ThreadPoolExecutor(max_workers=16) as pool:
         pending = {}
-        for path, size, expected, url in missing:
+        for path, size, expected, source in missing:
             print("Mirroring:", path.name, file=sys.stderr, flush=True)
             pending[path] = []
             for start in range(0, size, CHUNK):
                 part = packages.parent / (path.name + ".part-" + str(start))
-                task = (part, url, start, min(size, start + CHUNK))
+                task = (part, source, start, min(size, start + CHUNK))
                 pending[path].append((part, pool.submit(fetch_range, task)))
         for path, size, expected, _ in missing:
             for _, future in pending[path]:
