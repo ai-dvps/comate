@@ -161,6 +161,11 @@ Agent Command Center 侧栏 Workspace 与 Session 列表的排序契约：列表
 ### 桥接版本 (bridge release)
 Tauri→Electron 壳迁移中，最后一个 Tauri 版本承担的特殊角色：其自动更新通道指向首个 Electron 安装包，把存量用户平滑带到 Electron 线；更新失败时用户可回滚到该版本安装包。Linux 无桥接版本——首个 Linux 版本即 Electron 版本。
 
+## MCP
+
+### 工作区有效 MCP 配置
+Comate 桌面会话最终采用的用户自定义 MCP 服务集合，由全局配置和当前工作区配置共同决定。同名工作区条目完整覆盖全局条目，工作区禁用记录阻止继承，删除覆盖或禁用记录后恢复继承当前全局条目。继承全局服务时共享该条目的授权，工作区覆盖条目使用独立凭据与授权。由 `docs/plans/2026-10-18-1529-feat-comate-mcp-configuration-management-plan.md` 定义。
+
 ## Prompt composer
 
 ### Prompt image draft
