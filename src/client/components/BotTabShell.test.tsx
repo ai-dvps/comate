@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../i18n';
@@ -75,11 +75,38 @@ describe('BotTabShell', () => {
       </BotTabShell>,
     );
 
-    const selectedBot = screen.getByText('DevOps Bot').closest('button');
-    expect(selectedBot?.className).toContain('bg-accent/10');
+    expect(screen.getByRole('button', { name: 'DevOps Bot', current: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'TeamBot' })).not.toHaveAttribute('aria-current');
 
     const activeTab = screen.getByText('Channels');
     expect(activeTab.className).toContain('border-b-2');
+  });
+
+  it('distinguishes bots with the same name by platform and workspace', () => {
+    renderWithI18n(
+      <BotTabShell
+        bots={[
+          makeBot({ activeWorkspaceId: 'docs', channelSettings: { wecom: { enabled: true } } }),
+          makeBot({ id: 'bot-2', activeWorkspaceId: 'app', channelSettings: { feishu: { enabled: true } } }),
+        ]}
+        workspaceNames={new Map([['docs', 'Documentation'], ['app', 'Product']])}
+        selectedBotId="bot-2"
+        onSelectBot={vi.fn()}
+        onScan={vi.fn()}
+        sections={sections}
+        activeSection="general"
+        onSelectSection={vi.fn()}
+      >
+        <div>Content</div>
+      </BotTabShell>,
+    );
+
+    const list = within(screen.getByRole('group', { name: 'Your bots' }));
+    const rows = list.getAllByRole('button', { name: 'TeamBot' });
+    expect(rows[0]).toHaveAccessibleDescription('WeCom · Documentation');
+    expect(rows[1]).toHaveAccessibleDescription('Feishu · Product');
+    expect(rows[1]).toHaveAttribute('title', 'TeamBot\nFeishu · Product');
+    expect(list.queryByRole('button', { name: /Scan to create/ })).not.toBeInTheDocument();
   });
 
   it('calls onSelectBot when a bot is clicked', () => {
@@ -119,8 +146,10 @@ describe('BotTabShell', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Create Bot' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Scan to create a WeCom bot' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Scan to create a Feishu bot' }));
+    const creation = within(screen.getByRole('group', { name: 'Scan to create' }));
+    expect(creation.getAllByRole('button')).toHaveLength(2);
+    fireEvent.click(creation.getByRole('button', { name: 'Scan to create a WeCom bot' }));
+    fireEvent.click(creation.getByRole('button', { name: 'Scan to create a Feishu bot' }));
     expect(onScan.mock.calls).toEqual([['wecom'], ['feishu']]);
   });
 

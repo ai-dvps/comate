@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Bots** — Choose WeCom or Feishu and scan to create a bot in Settings. The separate blank bot form has been removed. Use Channels on an existing bot to add another channel or update credentials.
+- **Bot list** — Existing bots show their platform and workspace. The two QR creation buttons stay in a separate area below the list.
 - **WeCom** — Comate now syncs the bot name from WeCom and guides you through editing the profile and visibility after setup.
 
 ### Fixed

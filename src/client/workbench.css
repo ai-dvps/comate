@@ -280,10 +280,17 @@ body[style*="col-resize"] :is(#agent-command-center-region,.desk-rail,#context-w
 }
 
 .settings-column-list { width: clamp(160px,24%,228px); border-right-width: 1px }
+.bot-create { display: grid; gap: 8px }
+.bot-sidebar button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px }
+@container (min-width: 581px) and (max-width: 760px) {
+  .bot-sidebar > [role=group] { padding-inline: 8px }
+}
 .bot-channel-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)) }
 @container (max-width: 580px) {
   .settings-columns { flex-direction: column }
   .settings-column-list { width: 100%; max-height: 30%; border-right-width: 0; border-bottom-width: 1px }
+  .settings-column-list.bot-sidebar { max-height: clamp(208px, 41%, 244px) }
+  .bot-create { grid-template-columns: auto minmax(0, 1fr); padding-block: 8px }
 }
 
 .provider-settings .settings-choice-copy > :first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }

@@ -317,7 +317,7 @@ it('refreshes only the selected bot on entry and keeps the last name and unrelat
   fireEvent.change(screen.getByDisplayValue('example-corp-12345'), { target: { value: 'keep my draft' } })
   click('Refresh name from WeCom')
   await screen.findByText(/Showing the saved name/)
-  expect(screen.getByRole('button', { name: 'Customer support' })).toBeVisible()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Customer support' })).toBeVisible())
   click('Refresh name from WeCom')
   await screen.findByRole('button', { name: 'Support desk' })
   expect(screen.getByDisplayValue('keep my draft')).toBeVisible()
@@ -446,6 +446,47 @@ it('covers the viewport when switching bots or deleting one, and closes only the
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(onClose).not.toHaveBeenCalled()
+})
+
+it('keeps QR actions separate and visible while a long bot list scrolls or narrows', async () => {
+  const bots = Array.from({ length: 20 }, (_, index) => ({
+    ...bot, id: 'test-' + index, name: 'Team ' + index, channelSettings: {},
+  }))
+  useBotStore.setState({ bots })
+  const { container } = renderSettings()
+  click('Bots')
+  const first = screen.getByRole('button', { name: 'Team 0' })
+  const last = screen.getByRole('button', { name: 'Team 19' })
+  const list = first.parentElement!
+  const actions = screen.getByRole('group', { name: 'Scan to create' })
+  const create = screen.getByRole('button', { name: 'Scan to create a WeCom bot' })
+  expect(getComputedStyle(first).backgroundColor).not.toBe(getComputedStyle(create).backgroundColor)
+  const top = actions.getBoundingClientRect().top
+  expect(list.scrollHeight).toBeGreaterThan(list.clientHeight)
+  list.scrollTop = list.scrollHeight
+  expect(actions.getBoundingClientRect().top).toBe(top)
+  click('Team 19')
+  await waitFor(() => expect(last).toHaveAttribute('aria-current', 'true'))
+  for (const width of [1024, 662, 360]) {
+    container.style.width = width + 'px'
+    await waitFor(() => {
+      const row = last.getBoundingClientRect()
+      const area = list.getBoundingClientRect()
+      expect(row.top).toBeGreaterThanOrEqual(area.top - 1)
+      expect(row.bottom).toBeLessThanOrEqual(area.bottom + 1)
+      expect(actions.getBoundingClientRect().top).toBeGreaterThanOrEqual(area.bottom - 1)
+    })
+    expect(actions.scrollWidth).toBeLessThanOrEqual(actions.clientWidth)
+  }
+  container.style.height = '610px'
+  const search = screen.getByRole('textbox', { name: /Search bots/ })
+  fireEvent.change(search, { target: { value: 'Team 1' } })
+  fireEvent.keyDown(search, { key: 'Enter' })
+  await waitFor(() => {
+    expect(first).not.toBeInTheDocument()
+    expect(list.clientHeight).toBeGreaterThanOrEqual(last.offsetHeight)
+    expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(list.getBoundingClientRect().bottom + 1)
+  })
 })
 
 it('fits channel credentials to the available panel width independently of the window', async () => {

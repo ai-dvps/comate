@@ -120,6 +120,7 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
 
     const trimmedQuery = searchQuery.trim();
     const filteredBots = useMemo(() => filterBotsByName(storeBots, trimmedQuery), [storeBots, trimmedQuery]);
+    const workspaceNames = useMemo(() => new Map(workspaces.map(ws => [ws.id, ws.name])), [workspaces]);
     const matchCount = filteredBots.length;
 
     const selectedBot = useMemo(() => {
@@ -666,6 +667,7 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
       <>
         <BotTabShell
           bots={filteredBots}
+          workspaceNames={workspaceNames}
           selectedBotId={selectedBotId}
           onSelectBot={handleSelectBot}
           onScan={(channel) => setScanMode({ channel })}

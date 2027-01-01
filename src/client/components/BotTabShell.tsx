@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bot, Search, X, QrCode } from 'lucide-react';
+import { Bot, Plus, Search, X, QrCode } from 'lucide-react';
 import type { Bot as BotType } from '../stores/bot-store';
 
 export interface BotSection {
@@ -10,6 +10,7 @@ export interface BotSection {
 
 interface BotTabShellProps {
   bots: BotType[];
+  workspaceNames?: ReadonlyMap<string, string>;
   selectedBotId: string | null;
   onSelectBot: (id: string) => void;
   onScan: (channel: 'wecom' | 'feishu') => void;
@@ -26,6 +27,7 @@ interface BotTabShellProps {
 
 export default function BotTabShell({
   bots,
+  workspaceNames,
   selectedBotId,
   onSelectBot,
   onScan,
@@ -42,10 +44,26 @@ export default function BotTabShell({
   const { t } = useTranslation('settings');
   const [inputValue, setInputValue] = useState(searchQuery);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const selectedRow = useRef<HTMLButtonElement>(null);
+  const sidebarId = useId();
 
   useEffect(() => {
     setInputValue(searchQuery);
   }, [searchQuery]);
+
+  // The list can shrink into a short strip above the settings on narrow screens.
+  useEffect(() => {
+    const row = selectedRow.current;
+    const list = row?.parentElement;
+    if (!row || !list) return;
+    const observer = new ResizeObserver(() => {
+      if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+      const bottom = row.offsetTop + row.offsetHeight;
+      if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [selectedBotId, searchQuery]);
 
   // The right pane shows the empty state only when there are no bots at all.
   // When a filter hides every bot, the current selection stays visible on the right.
@@ -74,14 +92,14 @@ export default function BotTabShell({
   return (
     <div className="settings-columns flex h-full">
       {/* Left column: bot list */}
-      <div className="settings-column-list border-border/50 shrink-0 overflow-y-auto">
-        <div className="p-3">
-          <p className="text-[10px] font-medium text-text-tertiary uppercase tracking-wider mb-2 px-2">
-            {t('bots.title')}
-          </p>
+      <div className="settings-column-list bot-sidebar flex min-h-0 shrink-0 flex-col border-border/50">
+        <div role="group" aria-labelledby={sidebarId} className="flex min-h-0 flex-1 flex-col px-3 pt-3">
+          <h3 id={sidebarId} className="mb-2 text-[11px] font-semibold text-text-secondary">
+            {t('bots.existing')}
+          </h3>
 
           {/* Search input */}
-          <div className="relative mb-2">
+          <div className="relative mb-2 shrink-0">
             <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
               <Search className="w-3.5 h-3.5 text-text-tertiary" />
             </div>
@@ -115,39 +133,68 @@ export default function BotTabShell({
             </div>
           )}
 
-          <div className="space-y-0.5">
-            {bots.map((bot) => (
-              <button
-                key={bot.id}
-                onClick={() => onSelectBot(bot.id)}
-                className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                  selectedBotId === bot.id
-                    ? 'bg-accent/10 text-accent'
-                    : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
-                }`}
-              >
-                <span className="block truncate">{bot.name}</span>
-              </button>
-            ))}
+          <div className="relative min-h-0 space-y-1 overflow-y-auto pb-2">
+            {bots.map((bot) => {
+              const channels = [
+                bot.channelSettings.wecom?.enabled && t('bots.channelWecom'),
+                bot.channelSettings.feishu?.enabled && t('bots.channelFeishu'),
+              ].filter(Boolean).join(' / ');
+              const workspace = bot.activeWorkspaceId && workspaceNames?.get(bot.activeWorkspaceId);
+              const detail = [channels, workspace || t('bots.noActiveWorkspace')].filter(Boolean).join(' · ');
+              const selected = bot.id === selectedBotId;
+              return (
+                <button
+                  key={bot.id}
+                  ref={selected ? selectedRow : undefined}
+                  type="button"
+                  aria-current={selected ? 'true' : undefined}
+                  aria-label={bot.name}
+                  aria-describedby={`${sidebarId}-${bot.id}`}
+                  title={`${bot.name}\n${detail}`}
+                  onClick={() => onSelectBot(bot.id)}
+                  className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs transition-colors ${
+                    selected ? 'bg-accent/10 text-accent' : 'text-text-primary hover:bg-surface-hover'
+                  }`}
+                >
+                  <Bot aria-hidden="true" className={`size-4 shrink-0 ${selected ? '' : 'text-text-tertiary'}`} />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{bot.name}</span>
+                    <span id={`${sidebarId}-${bot.id}`} className="mt-0.5 block truncate text-[11px] text-text-secondary">{detail}</span>
+                  </span>
+                </button>
+              );
+            })}
             {bots.length === 0 && hasCommittedQuery && (
               <div className="px-2 py-4 text-xs text-text-tertiary text-center">
                 {t('bots.noMatchingBots')}
               </div>
             )}
           </div>
-          {(['wecom', 'feishu'] as const).map((channel) => (
-            <button
-              key={channel}
-              type="button"
-              onClick={() => onScan(channel)}
-              disabled={scanDisabled}
-              title={scanDisabled ? t('bots.scan.saveFirst') : undefined}
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent/10 px-2 py-2 text-[11px] font-medium text-accent hover:bg-accent/15 disabled:opacity-50"
-            >
-              <QrCode className="size-3.5 shrink-0" />
-              {t(channel === 'wecom' ? 'bots.scan.create' : 'bots.fs.create')}
-            </button>
-          ))}
+        </div>
+        <div role="group" aria-labelledby={`${sidebarId}-create`} className="bot-create shrink-0 border-t border-border p-3">
+          <h3 id={`${sidebarId}-create`} className="flex items-center gap-1.5 text-[11px] font-semibold text-text-secondary">
+            <QrCode aria-hidden="true" className="size-3.5" />
+            {t('bots.createByQr')}
+          </h3>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(['wecom', 'feishu'] as const).map((channel) => {
+              const label = t(channel === 'wecom' ? 'bots.scan.create' : 'bots.fs.create');
+              return (
+                <button
+                  key={channel}
+                  type="button"
+                  aria-label={label}
+                  title={scanDisabled ? t('bots.scan.saveFirst') : label}
+                  onClick={() => onScan(channel)}
+                  disabled={scanDisabled}
+                  className="flex items-center justify-center gap-1 rounded-lg border border-border bg-bg py-2 text-[11px] font-medium text-text-primary transition-colors enabled:hover:bg-surface-hover disabled:opacity-50"
+                >
+                  <Plus aria-hidden="true" className="size-3.5 shrink-0" />
+                  {t(channel === 'wecom' ? 'bots.channelWecom' : 'bots.channelFeishu')}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
