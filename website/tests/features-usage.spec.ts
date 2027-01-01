@@ -23,7 +23,8 @@ for (const expected of localeCases) {
 
     await expect(page.locator('[data-feature-group]')).toHaveCount(expected.featureGroups.length);
     await expect(page.locator('[data-feature-group] > h2')).toHaveText(expected.featureGroups);
-    await expect(page.locator('[data-feature-card]')).toHaveCount(11);
+    await expect(page.locator('[data-feature-card]')).toHaveCount(12);
+    await expect(page.locator(`[data-feature-card] a[href="/comate/${expected.locale}/usage/bot-feishu/"]`)).toContainText(/扫码创建飞书机器人|Create a Feishu bot/);
     await expect(page.locator(`[data-feature-card] a[href="/comate/${expected.locale}/usage/bot-send/"]`)).toContainText(/主动发企微消息|proactive messages/);
     await expect(page.locator(`main a[href="/comate/${expected.locale}/usage/wecom-tools/"]`)).toBeVisible();
     for (const term of expected.terms) {

@@ -1,29 +1,80 @@
 ---
 title: 配置飞书机器人
-description: 从飞书开放平台创建应用，开通三项权限，再连接 Comate。完成后，你可以在飞书私聊里接收流式回复、切换会话和处理审批。
+description: 在 Comate 扫码创建并自动接入飞书机器人，核对 Owner、管理飞书权限，为每位成员发布千人千面菜单。已有应用也能手动接入。
 ---
 
 import BotScreenshot from '../../../components/BotScreenshot.astro';
 
-## 创建企业自建应用
+> **选择接入方式**　扫码接入、权限管理和个人菜单已在开发版提供。使用 0.4.13 正式版、没有扫码入口或已有飞书应用时，请按[手动接入](#手动接入)操作。两种方式都需要运行 Comate 的电脑保持在线。
 
-登录[飞书开发者后台](https://open.feishu.cn/app)，点击 **创建企业自建应用**。填写名称和描述，设置图标，点击 **创建**。
+## 扫码创建并自动接入
 
-<BotScreenshot name="feishu-create" alt="填写飞书企业自建应用的名称、描述和图标" eager />
+1. 先在目标[工作区](/comate/zh/usage/#workspace)发一条消息，确认模型能回复。打开 **设置 → 机器人 → 扫码创建飞书机器人**。如果要给已有的 Comate 机器人添加飞书渠道，选中它，进入 **渠道 → 飞书 → 扫码接入飞书**。
+2. 新建时选择 **活动工作区**，填写机器人名称和简介。按需勾选读取成员姓名、查询应用资料和个人菜单。勾选个人菜单后，Comate 会申请菜单读写权限，并尝试为 Owner 和首次私聊的成员发布对应角色的菜单。
+3. 点击 **生成二维码**，用飞书扫码，在手机上核对应用、权限和订阅后确认。二维码只供本人使用。Comate 自动保存凭据并建立长连接，回到 **渠道** 查看连接状态。
+
+<BotScreenshot name="feishu-scan" alt="选择活动工作区、填写机器人资料，并决定是否自动发布个人菜单" eager />
+
+如果飞书授权成功后 Comate 提示保存失败，请在二维码过期前点 **重试保存**。如应用已创建且二维码已过期，请使用该应用的凭据[手动接入](#手动接入)，避免重复创建。
+
+## 核对资料和 Owner
+
+进入 **设置 → 机器人 → 选择机器人 → 渠道 → 飞书**。Comate 会同步名称和头像。飞书改名或更换头像后，可以点击资料右侧的刷新按钮。手动接入的本地别名会保留。
+
+- **扫码创建**　Comate 使用飞书返回的扫码人身份绑定渠道 Owner。已有 Owner 会保留。如果显示「尚未绑定」，请核实成员在这个应用下的 Open ID（以 `ou_` 开头），输入后点 **绑定 Owner**。这时首位私聊者只会成为普通成员。
+- **手动接入**　可以预先指定 Owner。没有指定时，首位私聊者会成为 Owner，建议先只向预定所有者开放应用。
+
+飞书应用所有者和 Comate 渠道 Owner 可以是不同的人。切换机器人的活动工作区需要渠道 Owner 权限。
+
+## 管理飞书权限
+
+展开 **飞书权限**，检查必需权限是否为 **3/3**。查看成员姓名、应用资料和管理个人菜单还需相应的可选权限。
+
+<BotScreenshot name="feishu-permissions" alt="检查渠道 Owner 和授权状态，按需扫码补充授权或向管理员申请" />
+
+- **扫码补充授权**　使用飞书官方服务时，可以给已接入的应用增加权限或订阅。勾选需要的项目，扫码并在飞书确认。取消勾选不会撤销原有权限。
+- **向管理员申请**　有待审批权限时，先核对列表，再点 **提交申请**。本次会申请该应用全部待审批的权限。管理员批准后，点击资料旁的刷新按钮重新检查。
+- **成员能做什么**　飞书授权决定应用能调用哪些接口。回到 Comate 的 **成员** 和 **角色权限** 检查每个人可用的工具和技能。隐藏菜单按钮不会撤销对应的操作权限。
+
+| 应用身份权限 | 用途 |
+| --- | --- |
+| `im:message.p2p_msg:readonly` | 必需，[接收用户私聊消息](https://open.feishu.cn/document/server-docs/im-v1/message/events/receive?lang=zh-CN) |
+| `im:message:send_as_bot` | 必需，[以机器人身份发消息](https://open.feishu.cn/document/server-docs/im-v1/message/create?lang=zh-CN) |
+| `cardkit:card:write` | 必需，[创建卡片](https://open.feishu.cn/document/cardkit-v1/card/create?lang=zh-CN)并[更新流式回复](https://open.feishu.cn/document/cardkit-v1/card-element/content?lang=zh-CN) |
+| `application:bot.menu:readonly` | 读取成员的个人菜单 |
+| `application:bot.menu:write` | 发布、更新或重置个人菜单 |
+| `contact:user.basic_profile:readonly` | 读取成员姓名 |
+| `application:application:self_manage` | 管理应用自身资源，供 Comate 查询应用简介和所有者 |
+
+## 发布千人千面菜单
+
+同一个机器人可以给不同成员显示不同的操作。比如给陈浩保留 **新建会话、我的会话、当前状态**，给林悦再加上 **停止任务**。林悦是 Owner，还能添加 **切换工作空间**。超过三项时，前两项直接显示，其余操作放在 **更多** 里。
+
+1. 展开 **千人千面菜单**，选择飞书成员。核对姓名、角色和 Open ID，查看 **飞书当前菜单**。找不到成员时，先让对方私聊一次机器人，再重新打开配置页。
+2. 勾选至少一项，点击 **发布个人菜单**。确认成员无误后点 **确认**，所选成员的个人菜单会立即被替换。其他成员的菜单不变。
+3. 让该成员打开飞书私聊，点击刚添加的菜单项验证。要取消定制，选中同一成员，点 **恢复默认菜单 → 确认**，即可恢复飞书默认菜单。
+
+<BotScreenshot name="feishu-menu" alt="为 Owner 林悦选择个人菜单，包含仅 Owner 可用的切换工作空间" />
+
+要为新成员自动配置菜单，勾选 **保存后为首次私聊的成员自动设置角色菜单**，再点页面底部的 **保存**。已有成员可逐个发布。后续私聊不会覆盖已定制的菜单。
+
+## 验证私聊和菜单
+
+在飞书私聊机器人，发送「请只回复‘连接正常’」。收到回复卡片后，点 **我的会话** 或发送 `/resume`，从列表里选回这次对话。每位成员可以独立切换会话。Owner 切换工作区会影响团队后续任务，操作前请先确认。参阅[用 Bot 对话](/comate/zh/usage/bot-chat/)。
+
+如果已经收到回复且菜单可用，接入就完成了。下方是手动配置和排查步骤。
+
+## 手动接入
+
+已有飞书应用时，直接检查机器人能力和权限。需要新建时，登录[飞书开发者后台](https://open.feishu.cn/app)，点击 **创建企业自建应用**，填写名称、描述和图标。
+
+<BotScreenshot name="feishu-create" alt="填写飞书企业自建应用的名称、描述和图标" />
 
 进入 **应用能力 → 添加应用能力**，找到 **机器人**，点击 **添加**。
 
 <BotScreenshot name="feishu-bot" alt="在应用能力列表中添加机器人" />
 
-## 开通应用权限
-
-进入 **权限管理 → 开通权限**，选择 **应用身份权限**，逐项搜索并开通下面三项。Comate 当前只处理飞书私聊，官方示例中的建群和读取群消息权限可以跳过。
-
-| 权限标识 | 用途 |
-| --- | --- |
-| `im:message.p2p_msg:readonly` | [接收用户私聊消息](https://open.feishu.cn/document/server-docs/im-v1/message/events/receive?lang=zh-CN) |
-| `im:message:send_as_bot` | [以机器人身份发消息](https://open.feishu.cn/document/server-docs/im-v1/message/create?lang=zh-CN) |
-| `cardkit:card:write` | [创建卡片](https://open.feishu.cn/document/cardkit-v1/card/create?lang=zh-CN)并[更新流式回复](https://open.feishu.cn/document/cardkit-v1/card-element/content?lang=zh-CN) |
+进入 **权限管理 → 开通权限**，选择 **应用身份权限**，按[权限表](#管理飞书权限)开通前三项。如需个人菜单，再开通菜单读写权限。Comate 当前处理飞书私聊，无需开通群消息权限。
 
 <BotScreenshot name="feishu-scope" alt="按标识搜索发送消息权限，确认开通状态" />
 
@@ -53,7 +104,11 @@ import BotScreenshot from '../../../components/BotScreenshot.astro';
 im.message.receive_v1
 ```
 
-如果还使用了事件型的自定义菜单，在这里加上[机器人自定义菜单事件](https://open.feishu.cn/document/client-docs/bot-v3/events/menu?lang=zh-CN) `application.bot.menu_v6`。直接输入命令可以跳过这项。
+使用千人千面菜单时，还要在这里添加[机器人自定义菜单事件](https://open.feishu.cn/document/client-docs/bot-v3/events/menu?lang=zh-CN)，让 Comate 收到菜单点击。只用文字命令时可以跳过。
+
+```text
+application.bot.menu_v6
+```
 
 ## 配置卡片回调
 
@@ -69,8 +124,6 @@ card.action.trigger
 
 ## 发布并验证
 
-> **首次发布建议只向预定的所有者开放。** 如果这个飞书渠道还没有所有者，Comate 会把第一位私聊机器人的用户设为该渠道的所有者。
-
 进入 **版本管理与发布**，点击 **创建版本**。填写版本信息，设置 **可用范围**，保存后按企业流程提交发布。等审核通过、版本生效后再测试。
 
 <BotScreenshot name="feishu-publish" alt="在版本管理与发布页创建包含上述配置的新版本" />
@@ -85,3 +138,5 @@ card.action.trigger
 - **机器人没有回复**　核对私聊和发送权限、接收消息事件及最新版本的发布状态，再检查活动工作区和服务商。
 - **卡片无法创建或更新**　确认当前版本的 `cardkit:card:write` 权限已经生效。
 - **卡片按钮没有反应**　检查 **回调配置** 下是否已订阅 `card.action.trigger`，并确认长连接在线。
+- **授权后仍显示缺少权限**　确认管理员已批准申请，再刷新飞书资料。手动接入时，还要检查新权限所在的版本是否已经发布。
+- **个人菜单没有更新或点击无响应**　核对所选成员的 Open ID 和菜单读写权限，确认已订阅 `application.bot.menu_v6`，再为该成员重新发布菜单。

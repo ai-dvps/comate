@@ -1,29 +1,80 @@
 ---
 title: Set up a Feishu bot
-description: Create a Feishu app, grant three permissions and connect Comate. You can then receive streaming replies, switch sessions and review approvals in a direct chat.
+description: Scan to create and connect a bot, check the channel owner, manage Feishu permissions and publish personalized menus. You can also connect an existing app manually.
 ---
 
 import BotScreenshot from '../../../components/BotScreenshot.astro';
 
-## Create a custom app
+> **Choose a setup method.** QR setup, permission management and personalized menus are available in development builds. Use [manual setup](#manual-setup) if you have an existing Feishu app, run release 0.4.13 or don’t see the QR option. Keep the computer running Comate online for either method.
 
-Sign in to the [Feishu Developer Console](https://open.feishu.cn/app) and select **Create custom app**. Enter a name and description, choose an icon and select **Create**.
+## Scan to create and connect a bot
 
-<BotScreenshot name="feishu-create" alt="Enter a name, description and icon for the Feishu app" eager />
+1. Send a message in your target [workspace](/comate/en/usage/#workspace) to check that the model replies. Go to **Settings → Bots → Scan to create a Feishu bot**. To add a new Feishu channel to an existing Comate bot, select that bot and choose **Channels → Feishu → Connect Feishu via QR**.
+2. For a new bot, choose an **Active workspace**, a name and a description. Decide whether to request access to member names, app details and personal menus. Leave the menu option selected to request read and write access and have Comate publish role-based menus for the owner and first-time senders.
+3. Select **Get QR code**. Scan it with Feishu and review the app, permissions and subscriptions before confirming on your phone. Keep the code private. Comate saves the credentials and opens a persistent connection automatically. Check the connection under **Channels**.
+
+<BotScreenshot name="feishu-scan" alt="Choose a workspace, enter bot details and decide whether to publish role-based menus" eager />
+
+If authorization succeeds but saving fails, select **Retry saving** before the code expires. If Feishu already created the app and the code has expired, [connect it manually](#manual-setup) to avoid creating a duplicate.
+
+## Check the profile and owner
+
+In **Settings → Bots**, select your bot and open **Channels → Feishu**. Comate syncs the bot’s name and avatar. Use the refresh button next to the profile after changing either in Feishu. Comate keeps local aliases for manual setups.
+
+- **QR setup.** Comate uses the scanner’s identity from Feishu to assign the channel owner. An existing owner stays in place. If the owner is **Unassigned**, verify the person’s Open ID for this app (starting with `ou_`), enter it and select **Assign owner**. The first person to message the bot in this case joins as a regular member.
+- **Manual setup.** Assign an owner in advance if possible. Otherwise the first person to send a direct message becomes the owner. Limit initial access to the intended owner.
+
+The Feishu app owner and the Comate channel owner can be different people. Only the channel owner can change the bot’s active workspace.
+
+## Manage Feishu permissions
+
+Expand **Feishu permissions** and check that **Required** shows **3/3**. Member names, app details and personalized menus each require additional permissions.
+
+<BotScreenshot name="feishu-permissions" alt="Check the channel owner and grants, add access via QR or request admin approval" />
+
+- **Add access via QR.** For an app connected to the official Feishu service, select the additional permissions or subscriptions you need, scan and confirm in Feishu. Clearing a checkbox leaves existing grants in place.
+- **Request approval.** Review the list before selecting **Submit request**. This sends all pending permissions for the app to your administrator. After approval, refresh the bot profile to check the grants.
+- **Member access.** Feishu permissions control what the app can do. Review **Members** and **Role permissions** in Comate to check which tools and skills each person can use. Hiding a shortcut leaves the underlying permission unchanged.
+
+| App permission | Purpose |
+| --- | --- |
+| `im:message.p2p_msg:readonly` | Required. [Receive direct messages](https://open.feishu.cn/document/server-docs/im-v1/message/events/receive?lang=en-US) |
+| `im:message:send_as_bot` | Required. [Send messages as the bot](https://open.feishu.cn/document/server-docs/im-v1/message/create?lang=en-US) |
+| `cardkit:card:write` | Required. [Create cards](https://open.feishu.cn/document/cardkit-v1/card/create?lang=en-US) and [stream replies](https://open.feishu.cn/document/cardkit-v1/card-element/content?lang=en-US) |
+| `application:bot.menu:readonly` | Read a member’s personal menu |
+| `application:bot.menu:write` | Publish, replace or reset a personal menu |
+| `contact:user.basic_profile:readonly` | Read member names |
+| `application:application:self_manage` | Manage the app’s own resources so Comate can look up the description and app owner |
+
+## Publish personalized menus
+
+Two people can see different shortcuts in their chats with the same bot. For example, give Chen **New session**, **My sessions** and **Status**. Add **Stop** for Lin. As the owner, Lin can also use **Workspaces**. If you select more than three actions, Comate keeps the first two visible and groups the rest under **More**.
+
+1. Expand **Personalized menus** and select a **Feishu member**. Check their name, role and Open ID, then review **Current Feishu menu**. If someone is missing, ask them to message the bot directly and reopen the settings page.
+2. Choose at least one action and select **Publish menu**. Check the recipient and select **Confirm**. This immediately replaces only that person’s menu.
+3. Ask the member to open their chat with the bot and try **My sessions** if selected. To undo the change, choose the same member and select **Restore default → Confirm** to return to the default Feishu menu.
+
+<BotScreenshot name="feishu-menu" alt="Choose shortcuts for Lin Yue, including the owner-only Workspaces action" />
+
+To give new members a menu automatically, check **After saving, set a role-based menu for first-time senders** and select **Save** at the bottom. Publish menus individually for existing members. Later messages leave their custom menus intact.
+
+## Test direct messages and menus
+
+Ask the bot in a direct chat to reply with just “Connected”. When the card arrives, select **My sessions** or send `/resume` and reopen this conversation. Each member switches between their own sessions. Check with the team before switching workspaces as the owner, since this affects everyone’s next tasks. See [Chat with a Bot](/comate/en/usage/bot-chat/).
+
+If the bot replies and your shortcuts work, setup is complete. The remaining steps cover manual setup and troubleshooting.
+
+## Manual setup
+
+If you already have a Feishu app, check its bot feature and permissions. To create one, sign in to the [Feishu Developer Console](https://open.feishu.cn/app) and select **Create custom app**. Enter a name and description, choose an icon and select **Create**.
+
+<BotScreenshot name="feishu-create" alt="Enter a name, description and icon for the Feishu app" />
 
 Go to **Features → Add Features**, find **Bot** and select **Add**.
 
 <BotScreenshot name="feishu-bot" alt="Add the Bot feature to the app" />
 
-## Grant app permissions
-
-Open **Permissions & Scopes** and request the three app permissions below under tenant access token scopes. Search for each identifier separately. Comate currently handles only Feishu direct messages, so you can skip the group permissions shown in Feishu’s example.
-
-| Scope | Purpose |
-| --- | --- |
-| `im:message.p2p_msg:readonly` | [Receive direct messages](https://open.feishu.cn/document/server-docs/im-v1/message/events/receive?lang=en-US) |
-| `im:message:send_as_bot` | [Send messages as the bot](https://open.feishu.cn/document/server-docs/im-v1/message/create?lang=en-US) |
-| `cardkit:card:write` | [Create cards](https://open.feishu.cn/document/cardkit-v1/card/create?lang=en-US) and [stream replies](https://open.feishu.cn/document/cardkit-v1/card-element/content?lang=en-US) |
+Under **Permissions & Scopes**, request the first three [app permissions](#manage-feishu-permissions) as tenant access token scopes. For personalized menus, add both menu permissions. Comate handles Feishu direct messages, so you can skip group message permissions.
 
 <BotScreenshot name="feishu-scope" alt="Search for the send permission and check its status" />
 
@@ -53,7 +104,11 @@ Select **Add Event** and search for the **Receive message** event below. Add it 
 im.message.receive_v1
 ```
 
-If you configured a custom menu with event actions, add the [bot menu event](https://open.feishu.cn/document/client-docs/bot-v3/events/menu?lang=en-US) `application.bot.menu_v6` here as well. You can skip this for typed commands.
+For personalized menus, also subscribe to the [bot menu event](https://open.feishu.cn/document/client-docs/bot-v3/events/menu?lang=en-US). This lets Comate receive menu clicks. You can skip it for typed commands.
+
+```text
+application.bot.menu_v6
+```
 
 ## Enable card callbacks
 
@@ -69,8 +124,6 @@ card.action.trigger
 
 ## Publish and test
 
-> **Limit the first release to the intended owner.** If this Feishu channel has no owner in Comate, the first person to message the bot directly becomes its owner.
-
 Under **Version Management & Release**, select **Create a version**. Enter the release details, set who can use the app, save and submit it for release. Wait for any required approval and for the version to go live.
 
 <BotScreenshot name="feishu-publish" alt="Create a version that includes your new settings" />
@@ -85,3 +138,5 @@ Under **Version Management & Release**, select **Create a version**. Enter the r
 - **The bot doesn’t reply.** Check both messaging scopes, the receive message event and the active release. Verify that the workspace and Provider work in Comate.
 - **Cards fail to appear or update.** Check that the active version has the `cardkit:card:write` permission.
 - **Card buttons don’t respond.** Check that `card.action.trigger` is listed under **Callback Configuration** and the connection is live.
+- **Permissions still appear missing.** Confirm that an administrator approved the request and refresh the profile. For manual setup, check that the version containing the grants is live.
+- **A personal menu is missing or unresponsive.** Verify the member’s Open ID, both menu permissions and the `application.bot.menu_v6` subscription. Then publish the menu again for that member.

@@ -18,6 +18,28 @@ const locales = [
 ] as const;
 
 for (const expected of locales) {
+  test(`${expected.locale} Feishu menus preview member and owner actions and link to setup`, async ({ page }) => {
+    const base = `/comate/${expected.locale}/`;
+    await page.setViewportSize({ width: 375, height: 760 });
+    await page.goto(base);
+    const section = page.locator('[data-feishu-spotlight]');
+    const member = section.getByRole('radio', { name: /陈浩|Chen Hao/ });
+    const ownerAction = section.getByText(expected.locale === 'zh' ? '切换工作空间' : 'Workspaces', { exact: true });
+    await expect(member).toBeChecked();
+    await expect(section.locator('dd').last()).toHaveText(/版本发布计划|Release plan/);
+    await expect(ownerAction).toBeHidden();
+    const height = await section.evaluate(el => el.clientHeight);
+    await member.press('ArrowRight');
+    await expect(section.getByRole('radio', { name: /Owner/ })).toBeChecked();
+    await expect(ownerAction).toBeVisible();
+    expect(await section.evaluate(el => el.clientHeight)).toBe(height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    await member.click();
+    await expect(ownerAction).toBeHidden();
+    await section.locator(`a[href="${base}usage/bot-feishu/"]`).click();
+    await expect(page.locator('.lesson h2').first()).toHaveText(/扫码创建并自动接入|Scan to create and connect/);
+  });
+
   test(`${expected.locale} WeCom examples switch with mouse and keyboard and lead to local guides`, async ({ page }) => {
     const base = `/comate/${expected.locale}/`;
     await page.goto(base);

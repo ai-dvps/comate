@@ -1,0 +1,117 @@
+---
+import { getRelativeLocaleUrl } from 'astro:i18n';
+import type { Lang } from '../i18n/utils.js';
+import Icon from './Icon.astro';
+
+interface Props { locale: Lang }
+const { locale } = Astro.props;
+const zh = locale === 'zh';
+const members = [
+  {
+    name: zh ? '陈浩' : 'Chen Hao',
+    role: zh ? '普通成员' : 'Member',
+    message: zh ? '陈浩从「我的会话」回到版本发布计划，点「当前状态」就能确认所在的工作区和会话。' : 'Chen opens My sessions to resume the release plan, then checks the active workspace and session with Status.',
+    last: zh ? '当前状态' : 'Status',
+  },
+  {
+    name: zh ? '林悦' : 'Lin Yue',
+    role: 'Owner',
+    message: zh ? '林悦还可以在「更多」中切换工作空间。这会改变整个团队后续任务使用的工作区。' : 'Lin can also switch workspaces under More. The change applies to the whole team’s next tasks.',
+    last: zh ? '更多' : 'More',
+    more: zh ? ['停止任务', '当前状态', '切换工作空间'] : ['Stop', 'Status', 'Workspaces'],
+  },
+];
+---
+<section class="site-wrap feishu" aria-labelledby="feishu" data-feishu-spotlight>
+  <div class="copy">
+    <h2 id="feishu" class="display">{zh ? '飞书机器人，千人千面菜单' : 'A personal Feishu menu for each teammate'}</h2>
+    <p>{zh ? '在 Comate 选好工作区，用飞书扫码创建机器人。确认后，Comate 自动接入并同步名称和头像。打开「飞书权限」，就能查看授权状态、扫码补充授权或向管理员申请。' : 'Choose a workspace in Comate and scan with Feishu to create a bot. Comate connects it automatically and syncs its name and avatar. Review permissions, scan for additional access or request admin approval.'}</p>
+    <p>{zh ? '为每位成员选择常用操作，发布到各自的飞书私聊菜单。成员可以继续自己的会话，只有 Owner 能切换工作空间。' : 'Choose shortcuts for each teammate and publish them to their chat with the bot. Everyone can resume their own sessions. Only the channel owner can switch workspaces.'}</p>
+    <a class="link-arrow" href={getRelativeLocaleUrl(locale, '/usage/bot-feishu/')}>
+      {zh ? '查看扫码创建和手动接入指南' : 'Set up Feishu by QR code or manually'}<Icon name="arrow-right" size={17}/>
+    </a>
+    <small>{zh ? '0.4.13 正式版请使用手动接入。扫码和个人菜单可在开发版体验。' : 'Use manual setup in release 0.4.13. QR setup and personalized menus are available in development builds.'}</small>
+  </div>
+  <figure>
+    <figcaption><Icon name="robot" size={24}/>{zh ? '研发助手' : 'Development Assistant'}<span>{zh ? '飞书菜单示例' : 'Sample Feishu menu'}</span></figcaption>
+    <fieldset>
+      <legend>{zh ? '选择成员，预览对方的菜单' : 'Choose a teammate to preview their menu'}</legend>
+      {members.map(({name, role, message, last, more}, index) => (
+        <>
+          <label>
+            <input type="radio" name="feishu-member" checked={index === 0} aria-controls={`feishu-menu-${index}`} />
+            {name}<span>{role}</span>
+          </label>
+          <div id={`feishu-menu-${index}`} class="preview">
+            <p>{message}</p>
+            {more ? <ul>{more.map(item => <li>{item}</li>)}</ul> : (
+              <dl>
+                <dt>{zh ? '当前工作空间' : 'Workspace'}</dt><dd>{zh ? '产品研发' : 'Product'}</dd>
+                <dt>{zh ? '当前会话' : 'Session'}</dt><dd>{zh ? '版本发布计划' : 'Release plan'}</dd>
+              </dl>
+            )}
+            <div class="bar">
+              <span>{zh ? '新建会话' : 'New session'}</span>
+              <span>{zh ? '我的会话' : 'My sessions'}</span>
+              <span>{last}{more && <Icon name="chevron-down" size={15}/>}</span>
+            </div>
+          </div>
+        </>
+      ))}
+    </fieldset>
+  </figure>
+</section>
+<style>
+  .feishu {
+    display: grid; grid-template-columns: 1fr 1.05fr; align-items: center; gap: 7%;
+    border-top: 1px solid var(--color-border); padding-block: clamp(56px, 7vw, 104px);
+  }
+  h2 { font-size: clamp(30px, 3.4vw, 44px); text-wrap: balance; }
+  .copy p { margin-top: 18px; color: var(--color-text-secondary); line-height: 1.85; text-wrap: pretty; }
+  .link-arrow { margin-top: 24px; }
+  small { display: block; color: var(--color-text-tertiary); margin-top: 12px; line-height: 1.65; }
+  figure {
+    min-width: 0; padding: clamp(16px, 2.2vw, 32px); border-radius: 18px;
+    background: var(--color-surface); border: 1px solid var(--color-border); box-shadow: 0 16px 44px -22px #133d3836;
+  }
+  figcaption { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  figcaption span { margin-left: auto; font-size: 13px; color: var(--color-text-tertiary); font-weight: 400; }
+  fieldset { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; margin-top: 22px; }
+  legend { font-size: 14px; color: var(--color-text-secondary); padding-bottom: 10px; }
+  label {
+    position: relative; display: flex; flex-wrap: wrap; gap: 2px 8px; justify-content: center; align-items: baseline;
+    border: 1px solid var(--color-border); border-radius: 9px; padding: 10px 6px; font-size: 15px; font-weight: 600;
+  }
+  label span { font-size: 13px; font-weight: 400; }
+  input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  label:hover, label:has(:checked) { color: var(--color-accent); border-color: currentColor; }
+  label:has(:checked) { background: var(--color-surface-active); }
+  label:has(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  .preview {
+    display: grid; grid-template-rows: 1fr auto auto; visibility: hidden;
+    grid-column: 1 / -1; grid-row: 2; border-radius: 10px; background: var(--color-bg);
+    border: 1px solid var(--color-border); overflow: hidden; font-size: 14px;
+  }
+  label:has(:checked) + .preview { visibility: visible; }
+  .preview p { padding: 18px; line-height: 1.7; color: var(--color-text-secondary); }
+  dl {
+    display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0 18px 18px; padding: 14px;
+    background: var(--color-surface); border-radius: 8px; border: 1px solid var(--color-border);
+  }
+  dt { color: var(--color-text-secondary); }
+  dd { font-weight: 600; }
+  .bar { display: grid; grid-row: 3; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--color-border); padding-block: 12px; background: var(--color-surface); }
+  .bar span { display: flex; justify-content: center; align-items: center; gap: 4px; padding-inline: 3px; text-align: center; }
+  .bar span + span { border-left: 1px solid var(--color-border); }
+  .bar :global(svg) { transform: rotate(180deg); }
+  ul { justify-self: end; margin: 0 8px 8px; border-radius: 8px; background: var(--color-surface); border: 1px solid var(--color-border); }
+  li { padding: 6px 17px; text-align: center; }
+  li + li { border-top: 1px solid var(--color-border); }
+  li:last-child { color: var(--color-accent); font-weight: 600; }
+  @media (max-width: 850px) { .feishu { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
+  @media (max-width: 480px) {
+    figcaption { flex-wrap: wrap; font-size: 14px; gap: 6px; }
+    .bar { font-size: 13px; }
+    label { flex-direction: column; align-items: center; }
+  }
+</style>

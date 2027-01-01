@@ -36,8 +36,9 @@ for (const lang of ['zh', 'en']) {
         await expect(source).toHaveAttribute('href', wecom ? /^https:\/\/work\.weixin\.qq\.com\// : /^https:\/\/open\.feishu\.cn\//);
       }
       const images = page.locator('.lesson figure img');
-      await expect(images).toHaveCount(wecom ? 5 : 7);
-      await expect(images.first()).toHaveAttribute('src', new RegExp('/comate/_astro/' + lang + '-' + platform + '-create\\.'));
+      await expect(images).toHaveCount(wecom ? 5 : 10);
+      const firstStep = wecom ? 'create' : 'scan';
+      await expect(images.first()).toHaveAttribute('src', new RegExp(`/comate/_astro/${lang}-${platform}-${firstStep}\\.`));
       for (const image of await images.all()) {
         await image.evaluate((img: HTMLImageElement) => { img.loading = 'eager'; return img.decode(); });
         expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth === Number(img.getAttribute('width')))).toBe(true);
@@ -47,9 +48,16 @@ for (const lang of ['zh', 'en']) {
       await expect(page.locator('.screen-viewer img')).toHaveAttribute('src', (await images.first().getAttribute('src'))!);
       await page.keyboard.press('Escape');
       if (!wecom) {
-        await expect(page.locator('.lesson td code')).toHaveText(['im:message.p2p_msg:readonly', 'im:message:send_as_bot', 'cardkit:card:write']);
-        await expect(page.locator('.lesson td button')).toHaveCount(3);
-        await expect(page.locator('.lesson pre code')).toHaveText(['im.message.receive_v1', 'card.action.trigger']);
+        await expect(page.locator('.lesson td code')).toHaveText([
+          'im:message.p2p_msg:readonly', 'im:message:send_as_bot', 'cardkit:card:write',
+          'application:bot.menu:readonly', 'application:bot.menu:write',
+          'contact:user.basic_profile:readonly', 'application:application:self_manage',
+        ]);
+        await expect(page.locator('.lesson td button')).toHaveCount(7);
+        await expect(page.locator('.lesson pre code')).toHaveText(['im.message.receive_v1', 'application.bot.menu_v6', 'card.action.trigger']);
+        await page.goto(base + 'bot-chat/');
+        await page.locator('.lesson a[href*="bot-feishu/#"]').click();
+        await expect(page.locator(':target')).toHaveText(lang === 'zh' ? '发布千人千面菜单' : 'Publish personalized menus');
       }
     }
   });
@@ -73,12 +81,12 @@ test('local full text search, empty recovery and copyable examples', async ({ pa
   await copyMessage.click();
   await expect(copyMessage).toHaveText('已复制');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('/send-wecom-msg');
-  await input.fill('cardkit:card:write');
+  await input.fill('application:bot.menu:write');
   await input.press('Enter');
   await expect(page).toHaveURL(/usage\/bot-feishu\/$/);
-  await page.getByRole('button', { name: '复制 cardkit:card:write' }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('cardkit:card:write');
-  await page.locator('.book-toc a').nth(4).click();
+  await page.getByRole('button', { name: '复制 application:bot.menu:write' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('application:bot.menu:write');
+  await page.locator('.book-toc').getByRole('link', { name: '配置卡片回调' }).click();
   await page.locator('[data-language-picker]:visible').click();
   await page.getByRole('link', { name: 'English', exact: true }).click();
   await expect(page).toHaveURL(/en\/usage\/bot-feishu\/#enable-card-callbacks$/);
