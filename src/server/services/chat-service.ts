@@ -11,7 +11,6 @@ import path from 'path';
 import type { HookCallback, Options, Query, SDKMessage, SDKSessionInfo, SessionMessage, PermissionResult } from '@anthropic-ai/claude-agent-sdk';
 import type {
   ChatSession,
-  CodexProviderSelectionFailureCode,
   CreateSessionInput,
   UpdateSessionInput,
 } from '../models/session.js';
@@ -25,23 +24,19 @@ import type {
   WorkflowState,
   SessionActivitySnapshot,
   UserTurnContent,
-  ContextUsageSnapshot,
 } from '../types/message.js';
 import { normalizeSessionMessage, scanSdkMessagesForTasks, settleHistoricalAssistantTurns } from './message-normalizer.js';
 import type { StatusResult } from '../websocket/types.js';
 import { SdkClient } from './sdk-client.js';
 import {
-  BACKEND_IDS,
+  isBackendId,
   getBackendAvailability,
   getDefaultBackend,
   type BackendId,
 } from './agent-backends.js';
 import { OpencodeBackendDriver, buildServeConfig } from './opencode-adapter.js';
-import { CodexBackendDriver } from './codex-adapter.js';
 import { DeepSeekBackendDriver } from './deepseek-adapter.js';
 import { DEEPSEEK_MODEL, hasDeepSeekOfficialCredential, stripDeepSeekCredential } from './deepseek-runtime.js';
-import { getCodexDefaults } from './codex-settings.js';
-import { codexSessionService } from './codex-session-service.js';
 import {
   SessionRuntime,
   APPROVAL_TIMEOUT_DENY_MESSAGE,
@@ -98,17 +93,11 @@ import {
   type McpToolAnnotationMap,
 } from './mcp-tool-classification.js';
 import { ensureSandboxProbe, isSandboxDegraded } from './sandbox-probe.js';
-import type { Provider, ProviderCodexEffort } from '../models/provider.js';
+import type { Provider } from '../models/provider.js';
 import {
   resolveProviderForAgent,
   type EffectiveProviderConfiguration,
 } from './provider-resolver.js';
-import {
-  ProviderRouteRegistry,
-  ProviderRouteRegistryError,
-  providerRouteRegistry,
-  type ProviderRouteLease,
-} from './provider-route-registry.js';
 import {
   BROWSER_MCP_SERVER_KEY,
   BROWSER_STREAM_CLOSE_TIMEOUT_MS,
@@ -349,6 +338,20 @@ type RuntimeContext = {
   botUserId?: string;
 };
 
+function hasSupportedBackend(session: ChatSession): boolean {
+  return session.backend === undefined || isBackendId(session.backend);
+}
+
+// A missing local row may still have an SDK transcript. A row owned by a
+// removed backend must never fall through to the Claude SDK.
+function getLocalSessionForHistory(id: string): ChatSession | null {
+  const session = workspaceStore.getLocalSession(id);
+  if (session && !hasSupportedBackend(session)) {
+    throw new ChatError('Session not found', 'SESSION_NOT_FOUND', 404);
+  }
+  return session;
+}
+
 type RuntimeProviderResolution =
   | { source: 'native'; providerId?: undefined; revision: 'native'; effective?: undefined; provider?: undefined }
   | {
@@ -415,10 +418,6 @@ export class ChatService {
   private idleTimeouts = new Map<string, NodeJS.Timeout>();
   private runtimeContexts = new Map<string, RuntimeContext>();
   private runtimeProviderSnapshots = new Map<string, RuntimeResolutionSnapshot>();
-  private runtimeProviderRoutes = new Map<string, ProviderRouteLease>();
-  private providerRouteReadyAt = new Map<string, string>();
-  private providerRouteFailures = new Map<string, { providerId: string; generation?: string; code: string; updatedAt: string }>();
-  private runtimeProviderGeneration = 0;
   private rebuildEpochs = new Map<string, number>();
   private rebuildChains = new Map<string, Promise<void>>();
   private pendingRebuilds = new Map<string, RuntimeContext>();
@@ -467,7 +466,6 @@ export class ChatService {
   constructor(
     sdkClient?: SdkClient,
     outputStyleLoader: () => Promise<string | null> = getOutputStyle,
-    private readonly routeRegistry: ProviderRouteRegistry = providerRouteRegistry,
   ) {
     this.sdkClient = sdkClient ?? new SdkClient();
     this.getGlobalOutputStyle = outputStyleLoader;
@@ -688,7 +686,9 @@ export class ChatService {
     }
 
     // Load merged sessions from local DB (drafts + synced SDK sessions)
-    const allSessions = workspaceStore.listLocalSessions(workspaceId);
+    // Keep transcripts owned by removed backends in storage without offering them for resume.
+    const allSessions = workspaceStore.listLocalSessions(workspaceId)
+      .filter(hasSupportedBackend);
 
     // Identify bot sessions from the unified user_sessions / bot_users tables.
     const botSessions = workspaceStore.listBotSessionsForWorkspace(workspaceId);
@@ -715,10 +715,13 @@ export class ChatService {
       }
     }
 
-    return allSessions.map((session) => this.withProviderDiagnostics(session));
+    return allSessions;
   }
 
   async createSession(input: CreateSessionInput): Promise<ChatSession> {
+    if (input.backend !== undefined && !isBackendId(input.backend)) {
+      throw new ChatError('Unknown agent backend', 'INVALID_BACKEND', 400);
+    }
     if (input.backend === 'deepseek') {
       await this.validateDeepSeekSelection(input);
       input = { ...input, approvalMode: 'manual', fastMode: false };
@@ -726,8 +729,7 @@ export class ChatService {
     if (input.providerId !== undefined && input.providerId !== null && !workspaceStore.getProvider(input.providerId)) {
       throw new ChatError(`Provider '${input.providerId}' not found`, 'PROVIDER_NOT_FOUND', 400);
     }
-    await this.validateCodexSelectionForCreate(input);
-    return this.withProviderDiagnostics(workspaceStore.createLocalSession(
+    return workspaceStore.createLocalSession(
       input.workspaceId,
       input.name,
       input.approvalMode,
@@ -737,10 +739,7 @@ export class ChatService {
       input.botId,
       input.backend,
       input.fastMode,
-      input.codexModel,
-      input.codexEffort,
-      input.codexSpeed,
-    ));
+    );
   }
 
   async getSession(id: string, workspaceId: string): Promise<ChatSession | null> {
@@ -749,7 +748,7 @@ export class ChatService {
     // from resurrecting the row via syncSdkSession below.
     if (workspaceStore.isSessionDeleted(id)) return null;
     const localSession = workspaceStore.getLocalSession(id);
-    if (localSession && localSession.workspaceId !== workspaceId) {
+    if (localSession && (localSession.workspaceId !== workspaceId || !hasSupportedBackend(localSession))) {
       return null;
     }
     if (localSession?.backend === 'deepseek') return localSession;
@@ -771,13 +770,10 @@ export class ChatService {
           session.isArchived = localSession?.isArchived;
           session.approvalMode = localSession?.approvalMode;
           session.fastMode = localSession?.fastMode;
-          session.codexModel = localSession?.codexModel;
-          session.codexEffort = localSession?.codexEffort;
-          session.codexSpeed = localSession?.codexSpeed;
           session.botId = localSession?.botId;
           session.source = localSession?.source;
           workspaceStore.syncSdkSession(session);
-          return this.withProviderDiagnostics(session);
+          return session;
         }
       } catch {
         // Ignore SDK errors, fall back to local DB
@@ -785,7 +781,7 @@ export class ChatService {
     }
 
     // Fall back to local DB
-    return localSession ? this.withProviderDiagnostics(localSession) : null;
+    return localSession ?? null;
   }
 
   async updateSession(id: string, input: UpdateSessionInput, workspaceId: string): Promise<ChatSession | null> {
@@ -794,8 +790,10 @@ export class ChatService {
     }
     // Validate the complete candidate before any partial metadata mutation.
     const localSession = workspaceStore.getLocalSession(id);
-    if (!localSession) return null;
-    if (localSession.workspaceId !== workspaceId) return null;
+    if (!localSession || localSession.workspaceId !== workspaceId || !hasSupportedBackend(localSession)) return null;
+    if (input.backend !== undefined && !isBackendId(input.backend)) {
+      throw new ChatError('Unknown agent backend', 'INVALID_BACKEND', 400);
+    }
     if ((input.backend ?? localSession.backend) === 'deepseek') {
       if (input.approvalMode && input.approvalMode !== 'manual') {
         throw new ChatError('DeepSeek uses manual approvals', 'DEEPSEEK_NATIVE_SETTINGS', 400);
@@ -807,7 +805,6 @@ export class ChatService {
         await this.validateDeepSeekSelection({ ...localSession, providerId: input.providerId });
       }
     }
-    await this.validateCodexSelectionForUpdate(localSession, input);
 
     if (input.backend !== undefined && input.backend !== localSession.backend &&
         (input.backend === 'deepseek' || localSession.backend === 'deepseek')) {
@@ -831,19 +828,12 @@ export class ChatService {
 
     // Check local DB for current provider before update
     const previousProviderId = localSession?.providerId;
-    const codexSettingsChanged = input.codexModel !== undefined
-      || input.codexEffort !== undefined
-      || input.codexSpeed !== undefined;
-    const providerSettingsChanged = (input.providerId !== undefined && input.providerId !== previousProviderId)
-      || codexSettingsChanged;
+    const providerSettingsChanged = input.providerId !== undefined && input.providerId !== previousProviderId;
     // Backend changes are free while the session is a draft (R4: the lock
     // lands at the first message). Once the conversation has started, a
     // different backend is a conflict, not a silent no-op. A change with a
     // live runtime closes it so the next use rebuilds on the new backend.
     if (input.backend !== undefined) {
-      if (!BACKEND_IDS.some(backend => backend === input.backend)) {
-        throw new ChatError(`Unknown agent backend '${input.backend}'`, 'INVALID_BACKEND', 400);
-      }
       if (!localSession?.isDraft && localSession?.backend && localSession.backend !== input.backend) {
         throw new ChatError(
           `Session backend is locked to '${localSession.backend}' and cannot be changed`,
@@ -875,13 +865,7 @@ export class ChatService {
       }
       if (input.isArchived !== undefined) draftInput.isArchived = input.isArchived;
       if (input.fastMode !== undefined) draftInput.fastMode = input.fastMode;
-      if (input.codexModel !== undefined) draftInput.codexModel = input.codexModel;
-      if (input.codexEffort !== undefined) draftInput.codexEffort = input.codexEffort;
-      if (input.codexSpeed !== undefined) draftInput.codexSpeed = input.codexSpeed;
       const updated = workspaceStore.updateLocalSession(id, draftInput);
-      if (providerSettingsChanged) {
-        this.providerRouteFailures.delete(id);
-      }
 
       // Schedule rebuild if provider changed so next message creates a fresh runtime
       if (providerSettingsChanged) {
@@ -892,7 +876,7 @@ export class ChatService {
         }
       }
 
-      return updated ? this.withProviderDiagnostics(updated) : null;
+      return updated;
     }
 
     // Otherwise rename the SDK session
@@ -902,13 +886,10 @@ export class ChatService {
     }
 
     const isOpencodeBackend = localSession?.backend === 'opencode';
-    const isCodexBackend = localSession?.backend === 'codex';
     const isDeepSeekBackend = localSession?.backend === 'deepseek';
 
     if (input.name) {
-      if (isCodexBackend && localSession?.backendSessionId) {
-        await codexSessionService.rename(localSession.backendSessionId, input.name);
-      } else if (isOpencodeBackend) {
+      if (isOpencodeBackend) {
         // opencode stores its own session title in its sqlite store; route the
         // rename through the opencode serve's PATCH /session/{id} so the title
         // is persisted on the backend side (and survives a Comate restart).
@@ -919,29 +900,20 @@ export class ChatService {
         await this.sdkClient.renameSession(id, input.name, { dir: workspace.folderPath });
       }
     }
-    if (isCodexBackend && localSession?.backendSessionId && input.isArchived === true) {
-      await codexSessionService.archive(localSession.backendSessionId);
-    }
 
     // Also update local DB for providerId and isArchived changes on non-draft sessions
     const localUpdates: Parameters<typeof workspaceStore.updateLocalSession>[1] = {};
     if (input.providerId !== undefined) localUpdates.providerId = input.providerId;
     if (input.isArchived !== undefined) localUpdates.isArchived = input.isArchived;
     if (input.fastMode !== undefined) localUpdates.fastMode = input.fastMode;
-    if (input.codexModel !== undefined) localUpdates.codexModel = input.codexModel;
-    if (input.codexEffort !== undefined) localUpdates.codexEffort = input.codexEffort;
-    if (input.codexSpeed !== undefined) localUpdates.codexSpeed = input.codexSpeed;
     // For opencode sessions the title lives on the backend; mirror it locally
     // (name + custom_title) so the UI reflects the change without a round-trip.
-    if (input.name && (isOpencodeBackend || isCodexBackend || isDeepSeekBackend)) {
+    if (input.name && (isOpencodeBackend || isDeepSeekBackend)) {
       localUpdates.name = input.name;
       localUpdates.customTitle = input.name;
     }
     if (Object.keys(localUpdates).length > 0) {
       workspaceStore.updateLocalSession(id, localUpdates);
-      if (providerSettingsChanged) {
-        this.providerRouteFailures.delete(id);
-      }
     }
 
     // Close runtime if provider changed so next message creates a fresh one
@@ -956,9 +928,9 @@ export class ChatService {
     // opencode sessions have no claude .jsonl transcript, so getSessionInfo
     // (which scans project dirs for {id}.jsonl) would throw — return the
     // locally-mirrored session instead.
-    if (isOpencodeBackend || isCodexBackend || isDeepSeekBackend) {
+    if (isOpencodeBackend || isDeepSeekBackend) {
       const local = workspaceStore.getLocalSession(id);
-      if (local) return this.withProviderDiagnostics(local);
+      if (local) return local;
     }
 
     // Return updated session info
@@ -972,13 +944,10 @@ export class ChatService {
       session.approvalMode = localSession?.approvalMode;
       session.fastMode = localSession?.fastMode;
       session.providerId = localSession?.providerId;
-      session.codexModel = localSession?.codexModel;
-      session.codexEffort = localSession?.codexEffort;
-      session.codexSpeed = localSession?.codexSpeed;
-      return this.withProviderDiagnostics(session);
+      return session;
     }
     const fallback = workspaceStore.getLocalSession(id);
-    return fallback ? this.withProviderDiagnostics(fallback) : null;
+    return fallback ?? null;
   }
 
   /**
@@ -1035,8 +1004,6 @@ export class ChatService {
     // Deletion is terminal even when the runtime still exists. closeRuntime
     // deterministically drains runtime-owned browser API state first.
     await this.closeRuntime(id);
-    this.providerRouteFailures.delete(id);
-    this.providerRouteReadyAt.delete(id);
     browserTaskStateService.purgeSession(workspaceId, id);
     if (localSession && localSession.isDraft) {
       sessionCapabilityService.revokeForSession(id);
@@ -1064,7 +1031,7 @@ export class ChatService {
   }
 
   async forkSession(id: string, workspaceId: string): Promise<{ sessionId: string }> {
-    const localSession = workspaceStore.getLocalSession(id);
+    const localSession = getLocalSessionForHistory(id);
     if (localSession?.backend === 'deepseek') {
       if (localSession.workspaceId !== workspaceId) {
         throw new ChatError('Session not found', 'SESSION_NOT_FOUND', 404);
@@ -1277,29 +1244,8 @@ export class ChatService {
     // Backend-aware loading (U7): opencode subagents are child sessions on
     // the session's serve, translated into the same SubagentState shape.
     const localSession = workspaceStore.getLocalSession(sessionId);
-    if (localSession?.backend === 'deepseek') return [];
-    if (localSession?.backend === 'codex' && localSession.backendSessionId) {
-      try {
-        const children = await codexSessionService.listSubagents(
-          localSession.backendSessionId,
-          dir,
-        );
-        const incompleteState = runtime && this.runtimeActivity(runtime).active ? 'running' : 'error';
-        const states = await Promise.all(children.map(async (child) => {
-          const messages = await codexSessionService.loadMessages(child.id);
-          return reconstructSubagentState(
-            child.id,
-            messages,
-            child.name ?? child.agentNickname ?? child.agentRole ?? `Agent ${child.id.slice(-6)}`,
-            { incompleteState },
-          );
-        }));
-        return states.filter((state): state is SubagentState => state !== null);
-      } catch (err) {
-        console.error(`Failed to load Codex subagents for ${sessionId}:`, err);
-        return [];
-      }
-    } else if (localSession?.backend === 'opencode' && localSession.backendSessionId) {
+    if (localSession && (!hasSupportedBackend(localSession) || localSession.backend === 'deepseek')) return [];
+    if (localSession?.backend === 'opencode' && localSession.backendSessionId) {
       return this.loadOpencodeSubagents(
         sessionId,
         localSession.backendSessionId,
@@ -1466,7 +1412,7 @@ export class ChatService {
   async loadMessages(
     sessionId: string,
     workspaceId: string,
-  ): Promise<{ messages: ChatMessage[]; tasks: TaskItem[]; subagents: SubagentState[]; workflows: WorkflowState[]; total: number; contextUsage?: ContextUsageSnapshot }> {
+  ): Promise<{ messages: ChatMessage[]; tasks: TaskItem[]; subagents: SubagentState[]; workflows: WorkflowState[]; total: number }> {
     const startedAt = Date.now();
     const workspace = await workspaceStore.get(workspaceId);
     if (!workspace) {
@@ -1482,18 +1428,13 @@ export class ChatService {
     // serve's REST history and translate into the same SessionMessage shape —
     // asking the claude SDK for them always returned empty and lost history on
     // refresh.
-    const localSession = workspaceStore.getLocalSession(sessionId);
+    const localSession = getLocalSessionForHistory(sessionId);
     if (localSession?.backend === 'deepseek') {
       const messages = workspaceStore.loadDeepSeekMessages(sessionId, workspaceId);
       return { messages, tasks: [], subagents: [], workflows: [], total: messages.length };
     }
     let sdkMessages: SessionMessage[];
-    let historicalContextUsage: ContextUsageSnapshot | undefined;
-    if (localSession?.backend === 'codex' && localSession.backendSessionId) {
-      const history = await codexSessionService.loadMessagesWithContext(localSession.backendSessionId);
-      sdkMessages = history.messages;
-      historicalContextUsage = history.contextUsage;
-    } else if (localSession?.backend === 'opencode' && localSession.backendSessionId) {
+    if (localSession?.backend === 'opencode' && localSession.backendSessionId) {
       sdkMessages = await this.loadOpencodeSessionMessages(
         sessionId,
         localSession.backendSessionId,
@@ -1505,7 +1446,7 @@ export class ChatService {
     const sdkLoadMs = Date.now() - sdkLoadStartedAt;
 
     // If we successfully loaded messages from SDK, the session is real — sync it
-    if (sdkMessages.length > 0 && localSession?.backend !== 'opencode' && localSession?.backend !== 'codex') {
+    if (sdkMessages.length > 0 && localSession?.backend !== 'opencode') {
       try {
         const sdkSession = await this.sdkClient.getSessionInfo(sessionId, { dir: workspace.folderPath });
         if (sdkSession) {
@@ -1551,7 +1492,6 @@ export class ChatService {
     });
     return {
       messages: normalized, tasks, subagents, workflows, total,
-      ...(historicalContextUsage ? { contextUsage: historicalContextUsage } : {}),
     };
   }
 
@@ -1560,7 +1500,7 @@ export class ChatService {
     workspaceId: string,
     afterMessageId?: string,
   ): Promise<{ messages: ChatMessage[]; tasks: TaskItem[]; subagents: SubagentState[]; workflows: WorkflowState[] }> {
-    if (workspaceStore.getLocalSession(sessionId)?.backend === 'deepseek') {
+    if (getLocalSessionForHistory(sessionId)?.backend === 'deepseek') {
       const messages = workspaceStore.loadDeepSeekMessages(sessionId, workspaceId);
       const from = messages.findIndex(message => message.id === afterMessageId) + 1;
       return { messages: messages.slice(from), tasks: [], subagents: [], workflows: [] };
@@ -1616,25 +1556,12 @@ export class ChatService {
     session: ChatSession,
   ): Promise<BackendId> {
     if (session.backend) {
-      return session.backend as BackendId;
+      if (!isBackendId(session.backend)) {
+        throw new ChatError('This session uses an unavailable agent backend', 'BACKEND_UNAVAILABLE', 409);
+      }
+      return session.backend;
     }
     return (await getDefaultBackend()) ?? 'claude';
-  }
-
-  private async validateCodexSelectionForCreate(input: CreateSessionInput): Promise<void> {
-    const backend = input.backend ?? (await getDefaultBackend()) ?? 'claude';
-    if (backend !== 'codex' || !input.providerId) return;
-    const provider = workspaceStore.getProvider(input.providerId);
-    if (!provider) return; // The caller's Provider existence guard owns this error.
-    const effective = resolveProviderForAgent(provider, 'codex');
-    if (!effective.available) {
-      throw new ChatError('The selected Provider is unavailable for Codex', 'PROVIDER_CONFIGURATION_UNAVAILABLE', 409);
-    }
-    this.assertThirdPartyCodexSelection({
-      model: input.codexModel,
-      effort: input.codexEffort,
-      speed: input.codexSpeed,
-    }, effective, false);
   }
 
   private async validateDeepSeekSelection(input: Pick<CreateSessionInput, 'source' | 'botId' | 'providerId'>): Promise<void> {
@@ -1648,83 +1575,8 @@ export class ChatService {
     if (input.providerId) this.resolveRuntimeProvider({ providerId: input.providerId }, 'deepseek');
   }
 
-  private async validateCodexSelectionForUpdate(session: ChatSession, input: UpdateSessionInput): Promise<void> {
-    const backend = input.backend ?? session.backend ?? (await getDefaultBackend()) ?? 'claude';
-    const providerId = input.providerId === null ? undefined : input.providerId ?? session.providerId;
-    if (backend !== 'codex' || !providerId) return;
-    const provider = workspaceStore.getProvider(providerId);
-    if (!provider) return;
-    const effective = resolveProviderForAgent(provider, 'codex');
-    if (!effective.available) {
-      throw new ChatError('The selected Provider is unavailable for Codex', 'PROVIDER_CONFIGURATION_UNAVAILABLE', 409);
-    }
-    this.assertThirdPartyCodexSelection({
-      model: input.codexModel === null ? undefined : input.codexModel ?? session.codexModel,
-      effort: input.codexEffort === null ? undefined : input.codexEffort ?? session.codexEffort,
-      speed: input.codexSpeed === null ? undefined : input.codexSpeed ?? session.codexSpeed,
-    }, effective, input.codexEffort === undefined);
-  }
-
-  private assertThirdPartyCodexSelection(
-    selection: { model?: string; effort?: string; speed?: string },
-    effective: Extract<EffectiveProviderConfiguration, { available: true }>,
-    allowUnsupportedStoredEffort: boolean,
-  ): void {
-    if (selection.model && selection.model !== effective.model) {
-      throw new ChatError('The selected model is not available from this Provider', 'CODEX_MODEL_UNSUPPORTED', 409);
-    }
-    if (selection.effort && !effective.supportedEfforts.includes(selection.effort as ProviderCodexEffort)
-        && !allowUnsupportedStoredEffort) {
-      throw new ChatError('The selected effort is not available for this Provider model', 'CODEX_EFFORT_UNSUPPORTED', 409);
-    }
-    if (selection.speed) {
-      throw new ChatError('Third-party Codex Providers do not support speed selection', 'THIRD_PARTY_CODEX_SPEED_UNSUPPORTED', 409);
-    }
-  }
-
-  private withProviderDiagnostics(session: ChatSession): ChatSession {
-    const projected = { ...session };
-    let selectsChatRoute = false;
-    if (session.backend === 'codex' && session.providerId) {
-      const provider = workspaceStore.getProvider(session.providerId);
-      const effective = provider ? resolveProviderForAgent(provider, 'codex') : undefined;
-      if (effective?.available) {
-        selectsChatRoute = effective.mode === 'codex-chat-route';
-        let code: CodexProviderSelectionFailureCode | undefined;
-        if (session.codexModel && session.codexModel !== effective.model) code = 'CODEX_MODEL_UNSUPPORTED';
-        else if (session.codexEffort && !effective.supportedEfforts.includes(session.codexEffort as ProviderCodexEffort)) code = 'CODEX_EFFORT_UNSUPPORTED';
-        else if (session.codexSpeed) code = 'THIRD_PARTY_CODEX_SPEED_UNSUPPORTED';
-        projected.codexProviderSelection = {
-          state: code ? 'unsupported' : 'supported',
-          ...(code ? { code } : {}),
-          model: effective.model,
-          supportedEfforts: [...effective.supportedEfforts],
-          speedSupported: false,
-        };
-      }
-    }
-    const lease = this.runtimeProviderRoutes.get(session.id);
-    if (lease) {
-      const status = this.routeRegistry.status(lease);
-      if (status.state === 'ready') {
-        projected.providerRoute = {
-          mode: 'codex-chat-route', state: 'ready', providerId: status.providerId!,
-          generation: status.generation,
-          activeRequests: status.activeRequests,
-          historyBytes: status.historyBytes,
-          bufferedResponseBytes: status.bufferedResponseBytes,
-          updatedAt: this.providerRouteReadyAt.get(session.id) ?? new Date().toISOString(),
-        };
-      }
-    } else if (selectsChatRoute) {
-      const failed = this.providerRouteFailures.get(session.id);
-      if (failed) projected.providerRoute = { mode: 'codex-chat-route', state: 'failed', ...failed };
-    }
-    return projected;
-  }
-
-  private resolveRuntimeProvider(session: Pick<ChatSession, 'providerId' | 'codexModel' | 'codexEffort' | 'codexSpeed'>, backend: BackendId): RuntimeProviderResolution {
-    if ((backend === 'deepseek' || backend === 'codex') && !session.providerId) {
+  private resolveRuntimeProvider(session: Pick<ChatSession, 'providerId'>, backend: BackendId): RuntimeProviderResolution {
+    if (backend === 'deepseek' && !session.providerId) {
       return { source: 'native', revision: 'native' };
     }
     const source = session.providerId ? 'explicit' : 'inherited';
@@ -1749,13 +1601,6 @@ export class ChatService {
         409,
       );
     }
-    if (backend === 'codex') {
-      this.assertThirdPartyCodexSelection({
-        model: session.codexModel,
-        effort: session.codexEffort,
-        speed: session.codexSpeed,
-      }, effective, false);
-    }
     const revision = createHash('sha256')
       .update(JSON.stringify(provider.configuration))
       .update('\0')
@@ -1766,10 +1611,7 @@ export class ChatService {
 
   private snapshotMatches(sessionId: string, resolution: RuntimeProviderResolution): boolean {
     const snapshot = this.runtimeProviderSnapshots.get(sessionId);
-    const routeReady = resolution.effective?.mode !== 'codex-chat-route'
-      || Boolean(this.runtimeProviderRoutes.get(sessionId)
-        && this.routeRegistry.status(this.runtimeProviderRoutes.get(sessionId)!).state === 'ready');
-    return Boolean(routeReady && snapshot
+    return Boolean(snapshot
       && snapshot.source === resolution.source
       && snapshot.providerId === resolution.providerId
       && snapshot.revision === resolution.revision);
@@ -1874,7 +1716,7 @@ export class ChatService {
         if (!session.providerId && !hasDeepSeekOfficialCredential()) {
           throw new ChatError('Set DEEPSEEK_API_KEY for DeepSeek Official or select a configured Provider', 'PROVIDER_CONFIGURATION_UNAVAILABLE', 409);
         }
-      } else if (backend === 'opencode' || backend === 'codex') {
+      } else if (backend === 'opencode') {
         const availability = await getBackendAvailability(backend);
         if (availability.status !== 'available') {
           throw new ChatError(
@@ -1944,7 +1786,7 @@ export class ChatService {
         ? { cwd: normalizeWindowsPath(workspace.folderPath), model: providerResolution.effective?.model ?? DEEPSEEK_MODEL }
         : await this.buildSdkOptions(workspace, session, isBotSession, botUserId, providerResolution, true);
       const wecomServer = options.mcpServers?.[WECOM_MCP_KEY];
-      if ((backend === 'codex' || backend === 'opencode') && wecomServer?.type === 'http' && wecomServer.headers?.Authorization) {
+      if (backend === 'opencode' && wecomServer?.type === 'http' && wecomServer.headers?.Authorization) {
         // Both adapters use environment references to keep tokens out of persisted configuration.
         options.env = { ...options.env, [WECOM_MCP_AUTH_ENV]: wecomServer.headers.Authorization };
       }
@@ -1965,113 +1807,39 @@ export class ChatService {
         diagLog(`[ChatService] runtime ${sessionId} testClaudeBinary elapsed=${Date.now() - testStart}ms`);
       }
 
-      const codexSettings = backend === 'codex'
-        ? await this.codexRuntimeSettings(
-            session,
-            providerResolution.source === 'native',
-            providerResolution.effective?.model,
-          )
-        : undefined;
-      const runtimeGeneration = ++this.runtimeProviderGeneration;
-      let routeLease: ProviderRouteLease | undefined;
-      const routedResolution = providerResolution.source !== 'native'
-        && providerResolution.effective.mode === 'codex-chat-route'
-        ? providerResolution
-        : undefined;
-      if (backend === 'codex' && !routedResolution) {
-        this.providerRouteFailures.delete(sessionId);
-      }
-      if (backend === 'codex' && routedResolution) {
-        const generation = `runtime-${runtimeGeneration}-${randomUUID()}`;
-        try {
-          routeLease = this.routeRegistry.register({
-            sessionId,
-            generation,
-            upstream: {
-              providerId: routedResolution.providerId,
-              baseUrl: routedResolution.effective.baseUrl,
-              credential: routedResolution.effective.credential,
-              model: routedResolution.effective.model,
-              promptCacheRouting: routedResolution.effective.codexModelProfile?.promptCacheRouting,
-              effortWireMapping: routedResolution.effective.codexModelProfile?.effortWireMapping,
-              suppressSamplingParameters: routedResolution.effective.vendorId === 'kimi',
-            },
-          });
-          if (this.routeRegistry.status(routeLease).state !== 'ready') {
-            this.routeRegistry.close(routeLease);
-            throw new ProviderRouteRegistryError('route_unavailable');
-          }
-          this.runtimeProviderRoutes.set(sessionId, routeLease);
-          this.providerRouteReadyAt.set(sessionId, new Date().toISOString());
-          this.providerRouteFailures.delete(sessionId);
-        } catch (error) {
-          const code = error instanceof ProviderRouteRegistryError ? error.code : 'route_unavailable';
-          this.providerRouteFailures.set(sessionId, {
-            providerId: routedResolution.providerId,
-            generation,
-            code,
-            updatedAt: new Date().toISOString(),
-          });
-          throw new ChatError('The Codex Provider route could not be started', `PROVIDER_ROUTE_${code.toUpperCase()}`, 503);
-        }
-      }
-
-      const driver = backend === 'codex'
-        ? new CodexBackendDriver({
+      const driver = backend === 'opencode'
+        ? new OpencodeBackendDriver({
             directory: normalizeWindowsPath(workspace.folderPath),
-            env: options.env,
+            comateSessionId: sessionId,
             backendSessionId: session.backendSessionId,
-            ...codexSettings,
-            ...(providerResolution.source !== 'native' ? {
-              provider: {
-                name: providerResolution.provider.name,
-                baseUrl: routeLease
-                  ? `${getSidecarBaseUrl()}/provider-route/${routeLease.routeId}`
-                  : providerResolution.effective.baseUrl,
-                bearerToken: routeLease?.bearer ?? providerResolution.effective.credential,
-                modelProfile: providerResolution.effective.codexModelProfile,
-                ...(routeLease ? { disableHostedTools: true } : {}),
-              },
-            } : {}),
-            ...(routeLease ? {
-              onFatal: () => this.releaseProviderRoute(routeLease, 'CODEX_RUNTIME_FAILED'),
-            } : {}),
+            provider: providerResolution.effective!,
+            providerName: providerResolution.provider!.name,
+            env: (options.env ?? process.env) as NodeJS.ProcessEnv,
             onBackendSessionId: (backendSessionId) =>
               workspaceStore.updateSessionBackendSessionId(sessionId, backendSessionId),
+            onSessionTitle: (title) => {
+              try {
+                const current = workspaceStore.getLocalSession(sessionId);
+                const placeholder = `comate-${sessionId.slice(0, 8)}`;
+                if (!current || current.customTitle || title === placeholder) return;
+                const normalized = deriveFallbackSessionTitle(title);
+                if (!normalized || normalized === current.name) return;
+                workspaceStore.updateLocalSession(sessionId, { name: normalized });
+                this.runtimes.get(sessionId)?.emitSessionTitle(normalized);
+              } catch (err) {
+                diagLog(`[ChatService] session ${sessionId} title mirror failed: ${err instanceof Error ? err.message : String(err)}`);
+              }
+            },
           })
-        : backend === 'opencode'
-          ? new OpencodeBackendDriver({
-              directory: normalizeWindowsPath(workspace.folderPath),
-              comateSessionId: sessionId,
+        : backend === 'deepseek'
+          ? new DeepSeekBackendDriver({
+              directory: normalizeWindowsPath(workspace.folderPath), sessionId,
               backendSessionId: session.backendSessionId,
-              provider: providerResolution.effective!,
-              providerName: providerResolution.provider!.name,
-              env: (options.env ?? process.env) as NodeJS.ProcessEnv,
-              onBackendSessionId: (backendSessionId) =>
-                workspaceStore.updateSessionBackendSessionId(sessionId, backendSessionId),
-              onSessionTitle: (title) => {
-                try {
-                  const current = workspaceStore.getLocalSession(sessionId);
-                  const placeholder = `comate-${sessionId.slice(0, 8)}`;
-                  if (!current || current.customTitle || title === placeholder) return;
-                  const normalized = deriveFallbackSessionTitle(title);
-                  if (!normalized || normalized === current.name) return;
-                  workspaceStore.updateLocalSession(sessionId, { name: normalized });
-                  this.runtimes.get(sessionId)?.emitSessionTitle(normalized);
-                } catch (err) {
-                  diagLog(`[ChatService] session ${sessionId} title mirror failed: ${err instanceof Error ? err.message : String(err)}`);
-                }
-              },
+              provider: providerResolution.effective,
+              persistAdmission: (id, message) => workspaceStore.recordDeepSeekAdmission(sessionId, id, message),
+              persistMessage: message => workspaceStore.recordDeepSeekMessage(sessionId, message),
             })
-          : backend === 'deepseek'
-            ? new DeepSeekBackendDriver({
-                directory: normalizeWindowsPath(workspace.folderPath), sessionId,
-                backendSessionId: session.backendSessionId,
-                provider: providerResolution.effective,
-                persistAdmission: (id, message) => workspaceStore.recordDeepSeekAdmission(sessionId, id, message),
-                persistMessage: message => workspaceStore.recordDeepSeekMessage(sessionId, message),
-              })
-            : undefined;
+          : undefined;
 
       diagLog(`[ChatService] runtime ${sessionId} calling SessionRuntime.open`);
       const openStart = Date.now();
@@ -2116,7 +1884,7 @@ export class ChatService {
               await new Promise(resolve => setTimeout(resolve, 100));
             }
           }
-          if (backend !== 'codex') await managedMcpGateway.confirmInventory(sessionId, expected);
+          await managedMcpGateway.confirmInventory(sessionId, expected);
         };
         const onMcpChange = (changedId: string) => {
           if (changedId === sessionId) runtime.emitMcpApplication(mcpSessionCoordinator.status(sessionId));
@@ -2157,7 +1925,6 @@ export class ChatService {
       if (!this.runtimes.has(sessionId)) {
         await managedMcpGateway.close(sessionId);
         sessionCapabilityService.revokeForSession(sessionId);
-        this.releaseProviderRoute(this.runtimeProviderRoutes.get(sessionId), 'RUNTIME_CREATION_FAILED');
         this.sessionSpawnRoles.delete(sessionId);
         this.demotionRebuilds.delete(sessionId);
         this.sessionOverrideDenies.delete(sessionId);
@@ -2168,8 +1935,6 @@ export class ChatService {
 
   async closeRuntime(sessionId: string): Promise<void> {
     const runtime = this.runtimes.get(sessionId);
-    const routeLease = this.runtimeProviderRoutes.get(sessionId);
-    this.releaseProviderRoute(routeLease);
     this.runtimeProviderSnapshots.delete(sessionId);
     // Runtime replacement is terminal for capture drains, opaque auth handles,
     // and exact-operation approvals. The browser process/page may stay alive.
@@ -2215,25 +1980,6 @@ export class ChatService {
     await runtime.close();
     this.onRuntimeClose?.(sessionId);
     await managedClose;
-  }
-
-  private releaseProviderRoute(lease: ProviderRouteLease | undefined, failureCode?: string): void {
-    if (!lease) return;
-    const isCurrent = this.runtimeProviderRoutes.get(lease.sessionId)?.routeId === lease.routeId;
-    const beforeClose = this.routeRegistry.status(lease);
-    this.routeRegistry.close(lease);
-    if (isCurrent) {
-      this.runtimeProviderRoutes.delete(lease.sessionId);
-      this.providerRouteReadyAt.delete(lease.sessionId);
-    }
-    if (failureCode && isCurrent) {
-      this.providerRouteFailures.set(lease.sessionId, {
-        providerId: beforeClose.providerId ?? 'unavailable',
-        generation: lease.generation,
-        code: failureCode,
-        updatedAt: new Date().toISOString(),
-      });
-    }
   }
 
   private disposeBrowserRuntimeEphemera(sessionId: string): void {
@@ -2342,7 +2088,7 @@ export class ChatService {
   /** Rebuild every cached runtime so the next turn observes app-global settings. */
   scheduleRebuildsForGlobalSettings(): void {
     for (const [sessionId, context] of this.runtimeContexts.entries()) {
-      if (['opencode', 'codex'].includes(workspaceStore.getLocalSession(sessionId)?.backend ?? '')) continue;
+      if (workspaceStore.getLocalSession(sessionId)?.backend === 'opencode') continue;
       this.scheduleRuntimeRebuild(sessionId, context);
     }
   }
@@ -2873,26 +2619,6 @@ export class ChatService {
       }
     }
     return null;
-  }
-
-  private async codexRuntimeSettings(
-    session: ChatSession,
-    nativeAccount: boolean,
-    providerModel?: string,
-  ): Promise<{ model?: string; effort?: string; serviceTier?: string }> {
-    if (!nativeAccount) return {
-      ...(providerModel ? { model: providerModel } : {}),
-      ...(session.codexEffort ? { effort: session.codexEffort } : {}),
-    };
-    const defaults = session.backendSessionId ? {} : await getCodexDefaults();
-    const model = session.codexModel ?? defaults.model;
-    const effort = session.codexEffort ?? defaults.effort;
-    const serviceTier = session.codexSpeed ?? defaults.speed;
-    return {
-      ...(model ? { model } : {}),
-      ...(effort ? { effort } : {}),
-      ...(serviceTier ? { serviceTier } : {}),
-    };
   }
 
   private async buildSdkOptions(
@@ -4347,7 +4073,7 @@ export class ChatService {
     }
 
     const builtinNames = sessionSkillOptions(session).env?.COMATE_BUILTIN_SKILLS?.split(',') ?? [];
-    const skillBackend = session.backend === 'codex' || session.backend === 'opencode' ? session.backend : 'claude';
+    const skillBackend = session.backend === 'opencode' ? 'opencode' : 'claude';
     const builtinSkills = permittedSkills(getBuiltinSkills().filter(skill => builtinNames.includes(skill.name))
       .map(skill => ({ ...skill, scope: 'builtin' as const, backends: [skillBackend] })), skillBackend, options);
     if (options.env) {

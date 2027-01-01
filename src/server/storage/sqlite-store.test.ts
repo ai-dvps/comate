@@ -1015,33 +1015,6 @@ describe('SqliteStore session fast mode', { concurrency: false }, () => {
   });
 });
 
-describe('SqliteStore Codex session settings', { concurrency: false }, () => {
-  it('persists and clears per-session model, effort, and speed', async () => {
-    const store = new SqliteStore(':memory:');
-    store.resetData();
-    const workspace = await store.create({ name: 'Codex Settings', folderPath: '/tmp/codex-settings' });
-    const session = store.createLocalSession(workspace.id, 'Codex');
-
-    const configured = store.updateLocalSession(session.id, {
-      codexModel: 'gpt-5.6-codex',
-      codexEffort: 'high',
-      codexSpeed: 'fast',
-    });
-    assert.strictEqual(configured?.codexModel, 'gpt-5.6-codex');
-    assert.strictEqual(configured?.codexEffort, 'high');
-    assert.strictEqual(configured?.codexSpeed, 'fast');
-
-    const cleared = store.updateLocalSession(session.id, {
-      codexModel: null,
-      codexEffort: null,
-      codexSpeed: null,
-    });
-    assert.strictEqual(cleared?.codexModel, undefined);
-    assert.strictEqual(cleared?.codexEffort, undefined);
-    assert.strictEqual(cleared?.codexSpeed, undefined);
-  });
-});
-
 describe('SqliteStore provider fast mode capability', { concurrency: false }, () => {
   let store: SqliteStore;
 
@@ -1144,15 +1117,9 @@ describe('SqliteStore provider fast mode capability', { concurrency: false }, ()
           anthropic: { enabled: true, baseUrl: 'https://example.com/anthropic' },
           openai: { enabled: true, baseUrl: 'https://example.com/openai', format: 'openai-chat-completions' },
         },
-        models: { claudeCode: 'claude-model', codex: 'codex-model', openCode: 'open-model' },
+        models: { claudeCode: 'claude-model', openCode: 'open-model' },
         openCode: { protocol: 'openai' },
         claude: {},
-        codex: {
-          promptCacheRouting: 'auto',
-          thinking: 'required',
-          effortByModel: { 'codex-model': ['low', 'high'] },
-          effortWireMappingByModel: { 'codex-model': { low: 'low', high: 'max' } },
-        },
         preset: { id: 'custom', version: 1 },
       },
     });
@@ -1164,31 +1131,15 @@ describe('SqliteStore provider fast mode capability', { concurrency: false }, ()
     assert.strictEqual(raw.model, null);
     assert.deepStrictEqual(JSON.parse(raw.options_json), provider.configuration);
     assert.strictEqual(provider.baseUrl, 'https://example.com/openai');
-    assert.equal(provider.configuration?.codex.modelProfiles?.['codex-model']?.promptCacheRouting, 'auto');
-    assert.equal(provider.configuration?.codex.modelProfiles?.['codex-model']?.thinking, 'required');
-    assert.equal(provider.configuration?.codex.modelProfiles?.['codex-model']?.effortWireMapping?.high, 'max');
   });
 
-  it('rejects malformed Codex capability and wire-mapping metadata', () => {
-    const configuration = {
-      schemaVersion: 1,
-      endpoints: { openai: { enabled: true, baseUrl: 'https://example.com/v1', format: 'openai-chat-completions' } },
-      models: { codex: 'model' }, openCode: { protocol: 'openai' }, claude: {},
-      codex: { effortWireMappingByModel: { model: { high: '' } } },
-    } as const;
-    assert.throws(
-      () => store.createProvider({ name: 'Invalid capability', authToken: 'secret', configuration: configuration as never }),
-      /effort wire mapping is invalid/,
-    );
-  });
-
-  it('round-trips canonical Codex and OpenCode model profiles', () => {
+  it('round-trips canonical OpenCode model profiles', () => {
     const provider = store.createProvider({
       name: 'Profiled', authToken: 'secret',
       configuration: {
         schemaVersion: 1,
         endpoints: { openai: { enabled: true, baseUrl: 'https://example.com/v1', format: 'openai-responses' } },
-        models: { codex: 'model', openCode: 'model' },
+        models: { openCode: 'model' },
         openCode: {
           protocol: 'openai',
           modelProfiles: {
@@ -1200,25 +1151,9 @@ describe('SqliteStore provider fast mode capability', { concurrency: false }, ()
           },
         },
         claude: {},
-        codex: {
-          modelProfiles: {
-            model: {
-              contextWindow: 128_000, autoCompactTokenLimit: 96_000, promptCacheRouting: 'auto',
-              thinking: 'supported', supportedEfforts: ['low', 'high'],
-              effortWireMapping: { low: 'minimal', high: 'max' }, reasoningSummary: 'auto',
-              supportsReasoningSummaries: true, verbosity: 'medium',
-            },
-          },
-        },
       },
     });
 
-    assert.deepStrictEqual(provider.configuration?.codex.modelProfiles?.model, {
-      contextWindow: 128_000, autoCompactTokenLimit: 96_000, promptCacheRouting: 'auto',
-      thinking: 'supported', supportedEfforts: ['low', 'high'],
-      effortWireMapping: { low: 'minimal', high: 'max' }, reasoningSummary: 'auto',
-      supportsReasoningSummaries: true, verbosity: 'medium',
-    });
     assert.deepStrictEqual(provider.configuration?.openCode.modelProfiles?.model, {
       contextWindow: 128_000, maxOutputTokens: 16_000, reasoning: true, toolCall: true,
       inputModalities: ['text', 'image'], outputModalities: ['text'], reasoningField: 'reasoning_details',
@@ -1227,16 +1162,16 @@ describe('SqliteStore provider fast mode capability', { concurrency: false }, ()
   });
 
   it('rejects unsafe model and variant profile keys', () => {
-    const unsafeCodex = JSON.parse('{"__proto__":{"contextWindow":1000}}');
+    const unsafeModels = JSON.parse('{"__proto__":{"contextWindow":1000}}');
     const unsafeVariants = JSON.parse('{"constructor":{"reasoningEffort":"high"}}');
     const base = {
       schemaVersion: 1,
       endpoints: { openai: { enabled: true, baseUrl: 'https://example.com/v1', format: 'openai-responses' } },
-      models: { codex: 'model', openCode: 'model' }, openCode: { protocol: 'openai' }, claude: {}, codex: {},
+      models: { openCode: 'model' }, openCode: { protocol: 'openai' }, claude: {},
     } as const;
     assert.throws(() => store.createProvider({
       name: 'Unsafe model', authToken: 'secret',
-      configuration: { ...base, codex: { modelProfiles: unsafeCodex } } as never,
+      configuration: { ...base, openCode: { ...base.openCode, modelProfiles: unsafeModels } } as never,
     }), /model profile key is invalid/);
     assert.throws(() => store.createProvider({
       name: 'Unsafe variant', authToken: 'secret',
@@ -1250,11 +1185,11 @@ describe('SqliteStore provider fast mode capability', { concurrency: false }, ()
     const base = {
       schemaVersion: 1,
       endpoints: { openai: { enabled: true, baseUrl: 'https://example.com/v1', format: 'openai-responses' } },
-      models: { codex: 'model', openCode: 'model' }, openCode: { protocol: 'openai' }, claude: {}, codex: {},
+      models: { openCode: 'model' }, openCode: { protocol: 'openai' }, claude: {},
     } as const;
     assert.throws(() => store.createProvider({
       name: 'Invalid limit', authToken: 'secret',
-      configuration: { ...base, codex: { modelProfiles: { model: { contextWindow: 100, autoCompactTokenLimit: 101 } } } } as never,
+      configuration: { ...base, openCode: { ...base.openCode, modelProfiles: { model: { contextWindow: 100, maxOutputTokens: 101 } } } } as never,
     }), /cannot exceed context window/);
     assert.throws(() => store.createProvider({
       name: 'Invalid variant', authToken: 'secret',
@@ -1274,7 +1209,7 @@ describe('SqliteStore provider fast mode capability', { concurrency: false }, ()
           anthropic: { enabled: false, baseUrl: '' },
           openai: { enabled: false, baseUrl: '', format: 'openai-responses' },
         },
-        models: {}, openCode: { protocol: 'anthropic' }, claude: {}, codex: {},
+        models: {}, openCode: { protocol: 'anthropic' }, claude: {},
         preset: { id: 'custom', version: 1 },
       },
     });

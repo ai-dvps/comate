@@ -36,7 +36,7 @@ const MODEL_PRICING: Record<string, ModelPricing> = {
   'claude-3-5-sonnet': { input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.3 },
   'claude-3-5-haiku': { input: 1, output: 5, cacheWrite: 1.25, cacheRead: 0.1 },
   'claude-3-haiku': { input: 0.25, output: 1.25, cacheWrite: 0.3, cacheRead: 0.03 },
-  // OpenAI models (Codex CLI). cacheWrite is 0 (OpenAI does not charge for
+  // OpenAI models. cacheWrite is 0 (OpenAI does not charge for
   // cache writes); cacheRead is input_rate * 0.1 (90% discount on cached input).
   // Specific keys must precede prefix matches — sorted below by length desc.
   'gpt-5.5': { input: 5, output: 30, cacheWrite: 0, cacheRead: 0.5 },
@@ -45,7 +45,6 @@ const MODEL_PRICING: Record<string, ModelPricing> = {
   'gpt-4.1-nano': { input: 0.1, output: 0.4, cacheWrite: 0, cacheRead: 0.01 },
   'gpt-4.1': { input: 2, output: 8, cacheWrite: 0, cacheRead: 0.2 },
   'o4-mini': { input: 1.1, output: 4.4, cacheWrite: 0, cacheRead: 0.11 },
-  'codex-mini': { input: 1.5, output: 6, cacheWrite: 0, cacheRead: 0.15 },
   // Google models (OpenCode)
   'gemini-2.5-pro': { input: 1.25, output: 10, cacheWrite: 0, cacheRead: 0 },
   'gemini-2.5-flash': { input: 0.15, output: 0.6, cacheWrite: 0, cacheRead: 0 },
@@ -105,13 +104,13 @@ export function calculateModelCostUsd(
 /**
  * Infer a display provider id from a model name. Used for the provider
  * distribution card on the Global tab. Mirrors the reference app's family
- * grouping: Claude / OpenAI (Codex CLI) / Google (OpenCode) / Other.
+ * grouping: Claude / OpenAI / Google (OpenCode) / Other.
  */
 export function inferProviderId(modelName: string): string {
   if (!modelName) return 'unknown';
   const lower = modelName.toLowerCase();
   if (lower.includes('claude')) return 'claude';
-  if (lower.includes('gpt') || lower.includes('codex') || lower.includes('o4')) return 'openai';
+  if (lower.includes('gpt') || lower.includes('o4')) return 'openai';
   if (lower.includes('gemini')) return 'google';
   return 'other';
 }

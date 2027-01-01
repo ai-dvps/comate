@@ -1,14 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
-import type { GetAccountTokenUsageResponse } from '../generated/codex-protocol/v2/GetAccountTokenUsageResponse.js';
-import type { ThreadReadResponse } from '../generated/codex-protocol/v2/ThreadReadResponse.js';
 import type { ChatSession } from '../models/session.js';
 import type { Workspace } from '../models/workspace.js';
 import type { SessionAnalyticsRow } from '../storage/analytics-cache.js';
 import type { BackendId } from './agent-backends.js';
-import { codexAppServerManager, type CodexAppServerManager } from './codex-app-server-manager.js';
 import {
-  extractCodexSessionAnalytics,
   extractOpenCodeSessionAnalytics,
 } from './analytics-backend-readers.js';
 import {
@@ -18,7 +14,7 @@ import {
 } from './opencode-server-manager.js';
 import type { OpencodeRestMessage } from './opencode-transcript.js';
 
-export type AnalyticsBackend = Extract<BackendId, 'opencode' | 'codex'>;
+export type AnalyticsBackend = Extract<BackendId, 'opencode'>;
 
 export interface AnalyticsBackendTarget {
   session: ChatSession;
@@ -92,60 +88,6 @@ export class OpenCodeAnalyticsSource implements AnalyticsBackendSource {
   }
 }
 
-export class CodexAnalyticsSource implements AnalyticsBackendSource {
-  readonly backend = 'codex' as const;
-
-  constructor(private readonly manager: CodexAppServerManager = codexAppServerManager) {}
-
-  async extractWorkspace(
-    workspace: Workspace,
-    targets: readonly AnalyticsBackendTarget[],
-    extractedAt: number,
-  ): Promise<SessionAnalyticsRow[]> {
-    const rows: SessionAnalyticsRow[] = [];
-    for (const target of targets) {
-      const threadId = target.session.backendSessionId;
-      if (!threadId) continue;
-      try {
-        const response = await this.manager.request<ThreadReadResponse>('thread/read', {
-          threadId,
-          includeTurns: true,
-        });
-        let usage: GetAccountTokenUsageResponse['threadUsage'] = null;
-        try {
-          const usageResponse = await this.manager.request<GetAccountTokenUsageResponse>(
-            'account/usage/read',
-            { threadId },
-          );
-          usage = usageResponse.threadUsage ?? null;
-        } catch (error) {
-          // Thread history is still valuable when account billing data is
-          // unavailable (for example, some third-party Provider sessions).
-          console.warn(
-            `[CodexAnalyticsSource] usage unavailable for session ${target.session.id}:`,
-            error,
-          );
-        }
-        rows.push(extractCodexSessionAnalytics({
-          sessionId: target.session.id,
-          workspaceId: workspace.id,
-          fingerprint: target.fingerprint,
-          extractedAt,
-          thread: response.thread,
-          usage,
-        }));
-      } catch (error) {
-        console.warn(
-          `[CodexAnalyticsSource] failed to extract session ${target.session.id}:`,
-          error,
-        );
-      }
-    }
-    return rows;
-  }
-}
-
 export const analyticsBackendSources: readonly AnalyticsBackendSource[] = [
   new OpenCodeAnalyticsSource(),
-  new CodexAnalyticsSource(),
 ];

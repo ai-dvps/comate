@@ -40,7 +40,7 @@ async function installationPath(target: string): Promise<string> {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === '--help') {
-    console.log('comate skills: inventory | find <query> [--providers <comma-separated IDs>] | add <source> --project|--global --skill <names...> --agent <claude-code|codex|opencode...> | remove --path <path> --real-path <path> [--allow-shared]\nUse add --list to inspect a source. Updates use add with --replace --expected-path <path>, one installation at a time. Bundled Skills CLI 1.5.11; Git must be available for Git sources.'); return;
+    console.log('comate skills: inventory | find <query> [--providers <comma-separated IDs>] | add <source> --project|--global --skill <names...> --agent <claude-code|opencode...> | remove --path <path> --real-path <path> [--allow-shared]\nUse add --list to inspect a source. Updates use add with --replace --expected-path <path>, one installation at a time. Bundled Skills CLI 1.5.11; Git must be available for Git sources.'); return;
   }
   if (command === '--version') { console.log('comate-skills/1.5.11'); return; }
   if (command === 'inventory') {
@@ -98,7 +98,7 @@ async function main() {
   if (!options.list) {
     if (project === Boolean(options.global) || !options.skill?.length || !options.agent?.length || options.all || options.skill.includes('*')) throw new Error('Specify exactly one scope (--project or --global), selected --skill names and --agent targets');
     if (process.env.COMATE_SKILL_ISOLATED === '1' && options.global) throw new Error('This isolated session cannot manage user-level Skills');
-    if (options.agent.some(a => !['claude-code', 'codex', 'opencode'].includes(a))) throw new Error('Supported targets: claude-code, codex, opencode');
+    if (options.agent.some(a => !['claude-code', 'opencode'].includes(a))) throw new Error('Supported targets: claude-code, opencode');
     const targets = [...new Set(options.skill.flatMap(name => options.agent!.map(agent => getInstallPath(name, agent as AgentType, { global: options.global, cwd: process.cwd() }))))];
     if (replace && (targets.length !== 1 || !expectedPath || await installationPath(path.resolve(expectedPath)) !== await installationPath(targets[0]))) throw new Error('Replace one installation at a time with its exact --expected-path');
     const before = await discoverInstalledSkills(process.cwd());

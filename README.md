@@ -18,10 +18,10 @@ The finance data above is synthetic, but the interface is the current Comate des
 
 ## What you can accomplish
 
-- **Bring the right Agent to each task.** Use Claude Code or OpenCode as supported backends. Codex support is experimental and remains unavailable in production unless `COMATE_ENABLE_EXPERIMENTAL_CODEX=1` is enabled.
+- **Bring the right Agent to each task.** Set Claude Code or OpenCode as your default. You can also choose DeepSeek Harness for an individual desktop chat when the runtime is installed.
 - **Work with real project context.** Organize tasks in folder-backed Workspaces, give Agents access to the relevant local files, and keep conversations tied to the work they support.
 - **Complete multi-step work in one place.** Follow multi-Agent activity, use browser-assisted tasks, and review files and results without losing the thread of the request.
-- **Extend the workflow.** Use the built-in skill-manager to find, install, remove and update Skills through conversation across Claude Code, Codex and OpenCode. Apply Skills and MCP servers to repeatable work, and schedule automations when a task should run later or recur.
+- **Extend the workflow.** Use the built-in skill-manager to find, install, remove and update Skills through conversation across Claude Code and OpenCode. Apply Skills and MCP servers to repeatable work, and schedule automations when a task should run later or recur.
 - **Operate within organizational boundaries.** Connect enterprise tools such as WeCom and Feishu while retaining visible approvals, workspace permissions, and integration controls.
 
 ## Installation
@@ -38,15 +38,15 @@ The Windows ZIP needs no installation. Keep all extracted files together. App da
 
 ### Agent setup
 
-You can create a Workspace and draft a chat before configuring a model service. Running an Agent requires model credentials, a configured Provider, or a supported signed-in Agent account. Comate does not include free inference.
+You can create a Workspace and draft a chat before configuring a model service. Running an Agent requires a configured Provider or model credentials. Comate does not include free inference.
 
-Claude Code and OpenCode are supported Agent backends. Codex is experimental and subject to the production feature flag described above. Each Agent remains the authority for its own account and backend conversation data.
+Claude Code and OpenCode use the Provider you select or your default Provider. DeepSeek Harness can use a compatible Provider or its official service with `DEEPSEEK_API_KEY`.
 
 ## Start your first chat
 
 1. Open **New Chat**.
 2. Choose an existing Workspace or create one from a local folder.
-3. Choose an Agent and, when needed, a configured Provider or supported Agent account.
+3. Choose an Agent and, when needed, a compatible Provider.
 4. Describe the outcome you want and send your first prompt.
 5. Follow the Agent's progress and review visible approvals before controlled actions proceed.
 

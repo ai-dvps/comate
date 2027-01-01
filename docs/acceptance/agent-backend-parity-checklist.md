@@ -20,58 +20,17 @@ Generated from the capability declaration table (`src/server/services/agent-back
 | analytics | full | verified | OpenCode REST history supplies per-message tokens, cost, model, tools, timestamps, and duration to the shared persistent cache |
 | hooks | unavailable (both backends) | verified | Ground truth: hook scripts have no consumer on either backend; execution is its own work item |
 
-## Capability matrix (Codex backend)
-
-This matrix covers the bundled `@openai/codex` 0.149.0 app-server integration added on 2026-08-22. Codex owns its account, configuration, threads, and transcript data under its own `CODEX_HOME`; Comate stores only the backend selection and Codex thread identifier needed to reconnect the UI.
-
-| Capability | State | Evidence | Conformance path / boundary |
-|---|---|---|---|
-| streaming | full | verified | `codex-adapter.test.ts`, `codex-event-mapper.test.ts`: text, reasoning, result, error, and token-usage notifications map into the shared stream |
-| toolRendering | degraded | verified | Command execution and file changes render through the shared tool surface; not every Codex item type has a dedicated Claude-equivalent renderer |
-| approvals | degraded | verified | Command/file approval requests round-trip through `requestApproval`; Codex owns the approval policy, while reconnecting an already-pending request is not yet supported |
-| askUserQuestion | degraded | verified | `tool/requestUserInput` maps into the shared question flow; reconnecting an already-pending question is not yet supported |
-| imageInput | full | verified | Ordered local and data-URL image inputs map to native Codex user-input items in `codex-adapter.test.ts` |
-| sessionManagement | degraded | verified | New/resumed threads and history reload use Codex `thread/start`, `thread/resume`, and `thread/read`; fork/delete/rename do not yet have full UI parity |
-| subagents | degraded | verified | `codex-session-service.test.ts` and chat-service tests reconstruct child threads and histories; live child activity and per-child stop controls are limited |
-| model selection | full for new sessions | verified | Native Account exposes model/effort/speed defaults; third-party Providers expose server-filtered model/effort and intentionally hide speed |
-| third-party Provider routing | full for declared contract | packaged verified | Native Responses is direct; Chat Completions uses the authenticated production route/converter. `npm run build:sidecar` proves Unicode, reasoning, usage, cleanup, and credential redaction with the real app-server; route HTTP tests pin socket cancellation |
-| skills | degraded | verified | Workspace/global `.claude/skills` roots are registered through `skills/extraRoots/set`; Claude slash-command invocation semantics are not emulated |
-| MCP status | degraded | verified | Safe stdio MCP definitions and native `mcpServerStatus` are supported; remote bearer-token MCP definitions are intentionally excluded |
-| context usage | full | verified | `thread/tokenUsage/updated` feeds the shared context meter with input, cached, output, reasoning, window, and model values |
-| browser | unavailable | verified | Built-in browser MCP requires an Authorization-bearing remote server; credentials are not copied into Codex configuration or thread metadata |
-| slashCommands | unavailable | verified | Codex skills are discoverable, but Claude slash-command syntax and execution routing are not equivalent |
-| todos | unavailable | verified | Codex plan notifications are not yet projected into Comate's Claude task/todo UI |
-| analytics | degraded | verified | Codex thread history and thread-scoped usage feed the persistent dashboard with exact totals, models, available cost, tools, messages, and duration; the public persisted API has no per-turn token buckets, so daily token detail is not fabricated |
-| hooks | unavailable | verified | No cross-backend hook execution surface is wired for Codex |
-| scheduledGoalWrap | unavailable | verified | Scheduled goals use the selected default backend, but Codex-specific wrap-up/tool parity is not implemented |
-
-### Codex release gate
-
-- Production selection is blocked unless `COMATE_ENABLE_EXPERIMENTAL_CODEX=1`; development and tests may exercise Codex directly.
-- Enabling the flag is for controlled evaluation, not a declaration of Claude Code capability parity. The unavailable and degraded rows above remain release blockers for general availability.
-- Backend selection is exact and session-locked. If the selected Codex backend, account, thread, or explicit enterprise Provider is unavailable, the operation fails visibly; it never falls back to Claude Code or OpenCode.
-- Native Codex login and thread data remain Codex-owned. Third-party Providers may use direct Responses or the declared routed Chat subset; incompatible or incomplete Providers remain visible with a reason and fail closed.
-- Provider API responses expose only `authTokenPresent`, never the stored token. Leaving the secret blank while editing retains the previous value.
-- Protocol drift is checked by `npm run test:codex-protocol`; real app-server initialization is checked by `npm run verify:codex-app-server`.
-- Packaged production routing is checked by `npm run build:sidecar`; a development-Node-only pass is not release evidence.
-
-### Multi-protocol Provider acceptance
+## Multi-protocol Provider acceptance
 
 | Flow / example | Status | Automated proof |
 |---|---|---|
-| F1 / AE1 direct Responses | verified | resolver and ChatService tests prove no route lease is allocated |
-| F2 / AE2 Kimi Chat route | packaged verified | packaged sidecar creates the Provider/session and drives real Codex through registry + converter; converter fixtures cover tools/history and malformed upstreams |
 | F3 / AE3 one credential, per-Agent endpoints/models | verified | Provider migration/resolver/API/client suites |
 | F4 / AE8 legacy upgrade | verified | storage migration reopen/idempotency and stable reference tests |
 | F5 / AE5 incompatible selection | verified | resolver, session API, and accessible Provider selector tests assert no upstream request |
 | AE4 OpenCode protocol isolation | verified | resolver and OpenCode adapter/runtime rebuild tests |
-| AE6 effort filtering | verified | server validation and Provider selector tests; third-party speed hidden |
 | AE7 preset ownership | verified | preset API and editable dirty-draft confirmation tests |
-| AE9 safe route failure | packaged + unit verified | packaged cancellation/shutdown/redaction plus registry/HTTP malformed/error/capacity suites |
 
-Provider deletion uses a count preflight and preserves dangling historical identity until explicit reassignment. Migration recovery and forward-only downgrade boundaries are documented in the operations runbook and covered by storage/API tests.
-
-Operational setup and recovery details are in [`docs/operations/codex-backend.md`](../operations/codex-backend.md).
+Provider deletion uses a count preflight and preserves dangling historical identity until explicit reassignment. Storage and API tests cover migration recovery.
 
 ## Acceptance Examples status
 

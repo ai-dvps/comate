@@ -24,7 +24,7 @@ it('keeps a failed import editable and displays saved configuration separately f
       imported = true
       return Response.json({ servers: [] }, { status: 201 })
     }
-    if (input.endsWith('/applications')) return Response.json({ applications: [{ sessionId: 'session1', workspaceId: 'workspace1', backend: 'codex', name: 'remote', desired: 2, applied: 1, state: 'failed', error: 'Saved, but this session could not apply the MCP configuration.' }] })
+    if (input.endsWith('/applications')) return Response.json({ applications: [{ sessionId: 'session1', workspaceId: 'workspace1', backend: 'opencode', name: 'remote', desired: 2, applied: 1, state: 'failed', error: 'Saved, but this session could not apply the MCP configuration.' }] })
     return Response.json({ servers: imported ? [{ id: 'remote-id', scope: 'global', name: 'remote', type: 'http', url: 'https://example.test/mcp', kind: 'server', enabled: true, revision: 1, argCount: 0, envKeys: [], headerKeys: ['Authorization'], oauth: false, authorization: 'manual' }] : [] })
   }))
   const view = render(<I18nextProvider i18n={i18n}><div style={{ width: 480 }}><McpSettingsPage /></div></I18nextProvider>)

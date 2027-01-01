@@ -78,7 +78,7 @@ export function providerDisplayName(providerId: string): string {
     case 'claude':
       return 'Claude Code'
     case 'openai':
-      return 'Codex CLI'
+      return 'OpenAI'
     case 'google':
       return 'Open Code'
     case 'other':

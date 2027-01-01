@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { createServer } from 'node:http';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,6 +47,11 @@ test('packaged sidecar creates a New Chat session from a prose prompt without cr
       'Content-Type': 'application/json',
     };
     const baseUrl = `http://127.0.0.1:${ready.port}`;
+
+    const backendResponse = await fetch(`${baseUrl}/api/backends`, { headers });
+    assert.equal(backendResponse.status, 200);
+    const { backends } = await backendResponse.json() as { backends: { id: string }[] };
+    assert.deepEqual(backends.map(backend => backend.id), ['claude', 'opencode', 'deepseek']);
 
     const workspaceResponse = await fetch(`${baseUrl}/api/workspaces`, {
       method: 'POST',
@@ -134,112 +138,6 @@ test('packaged sidecar creates a New Chat session from a prose prompt without cr
   }
 });
 
-test('packaged sidecar runs a real Codex turn through the production Provider route', async () => {
-  const dataDir = await mkdtemp(join(tmpdir(), 'comate-sidecar-codex-route-'));
-  const providerCredential = `provider-${randomBytes(24).toString('base64url')}`;
-  const recordedAuthorization: string[] = [];
-  const recordedBodies: string[] = [];
-  const upstream = createServer((req, res) => {
-    recordedAuthorization.push(req.headers.authorization ?? '');
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.once('end', () => {
-      const body = Buffer.concat(chunks).toString('utf8');
-      recordedBodies.push(body);
-      writeCompletedChatResponse(res);
-    });
-  });
-  upstream.listen(0, '127.0.0.1');
-  await once(upstream, 'listening');
-  const upstreamAddress = upstream.address();
-  assert.ok(upstreamAddress && typeof upstreamAddress === 'object');
-
-  let handle: SidecarHandle | undefined;
-  let port: number | undefined;
-  const processOutput: string[] = [];
-  try {
-    const pathEnv = {
-      isPackaged: false,
-      resourcesPath: '',
-      repoRoot: process.cwd(),
-      platform: process.platform,
-      arch: process.arch,
-    };
-    const resourceDir = resolveResourceDir(pathEnv);
-    handle = spawnSidecar({
-      binaryPath: resolveSidecarBinaryPath(pathEnv),
-      env: {
-        ...buildSidecarEnv({ dataDir, resourceDir }),
-        COMATE_PROVIDER_ROUTE_ACCEPTANCE_UPSTREAM: `http://127.0.0.1:${upstreamAddress.port}/v1`,
-      },
-      logger: {
-        info: (message) => processOutput.push(message),
-        error: (message) => processOutput.push(message),
-      },
-      debugStdout: true,
-      onStdoutLine: (line) => processOutput.push(line),
-    });
-    const ready = await handle.ready;
-    port = ready.port;
-    const baseUrl = `http://127.0.0.1:${port}`;
-    const headers = { Authorization: `Bearer ${ready.desktopToken}`, 'Content-Type': 'application/json' };
-    const providerResponse = await fetch(`${baseUrl}/api/providers`, {
-      method: 'POST', headers,
-      body: JSON.stringify({
-        name: 'Packaged routed Chat', authToken: providerCredential, skipHealthCheck: true, agent: 'codex',
-        configuration: {
-          schemaVersion: 1,
-          endpoints: { openai: { enabled: true, baseUrl: 'https://acceptance.invalid/v1', format: 'openai-chat-completions' } },
-          models: { codex: 'route-smoke-model' }, openCode: { protocol: 'openai' }, claude: {},
-          codex: { promptCacheRouting: 'auto', thinking: 'supported', effortByModel: { 'route-smoke-model': ['high'] } },
-          preset: { id: 'packaged-acceptance', version: 1 },
-        },
-      }),
-    });
-    assert.equal(providerResponse.status, 201, await providerResponse.clone().text());
-    const provider = await providerResponse.json() as { provider: { id: string } };
-    const workspaceResponse = await fetch(`${baseUrl}/api/workspaces`, {
-      method: 'POST', headers, body: JSON.stringify({ name: 'routed-codex', folderPath: process.cwd() }),
-    });
-    assert.equal(workspaceResponse.status, 201);
-    const workspace = await workspaceResponse.json() as { workspace: { id: string } };
-    const sessionResponse = await fetch(`${baseUrl}/api/workspaces/${workspace.workspace.id}/sessions`, {
-      method: 'POST', headers,
-      body: JSON.stringify({ name: 'Packaged routed Codex', backend: 'codex', providerId: provider.provider.id, codexModel: 'route-smoke-model', codexEffort: 'high' }),
-    });
-    assert.equal(sessionResponse.status, 201, await sessionResponse.clone().text());
-    const session = await sessionResponse.json() as { id: string };
-
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
-    await once(socket, 'open');
-    try {
-      await wsRequest(socket, 'subscribe-route', 'subscribe', { workspaceId: workspace.workspace.id, sessionId: session.id });
-      const completed = waitForWsMessage(socket, (message) => {
-        const data = message.type === 'event' && message.eventType === 'sse' ? message.data as { type?: string } : undefined;
-        return data?.type === 'result';
-      }, 60_000);
-      await wsRequest(socket, 'send-route', 'sendMessage', {
-        workspaceId: workspace.workspace.id, sessionId: session.id,
-        clientTurnId: '550e8400-e29b-41d4-a716-446655440101', content: 'route-smoke Unicode 你好',
-      });
-      await completed;
-      assert.ok(recordedBodies.some((body) => body.includes('route-smoke Unicode 你好')));
-
-    } finally {
-      socket.close();
-    }
-    assert.ok(recordedAuthorization.length >= 1, 'the real Codex turn should reach the production route');
-    assert.ok(recordedAuthorization.every((value) => value === `Bearer ${providerCredential}`));
-    assert.doesNotMatch(processOutput.join('\n'), new RegExp(providerCredential));
-    assert.equal(await directoryMatches(dataDir, /cap_[A-Za-z0-9_-]{40,}/), false);
-  } finally {
-    if (handle) await shutdownSidecar(handle, { port, graceMs: 100, logger });
-    upstream.close();
-    await once(upstream, 'close').catch(() => undefined);
-    await rm(dataDir, { recursive: true, force: true });
-  }
-});
-
 for (const routed of [false, true]) {
   test(`packaged sidecar runs and restores a DeepSeek chat with the pinned SDK (${routed ? 'Provider' : 'official'})`, {
     skip: !process.env.COMATE_DEEPSEEK_RUNTIME_DIR && 'DeepSeek runtime is not installed',
@@ -303,7 +201,7 @@ async function checkPackagedDeepSeekChat(routed: boolean): Promise<void> {
           configuration: {
             schemaVersion: 1, endpoints: { anthropic: { enabled: true, baseUrl: fixture.baseUrl } },
             models: { deepseek: 'kimi-fixture' }, deepseek: { protocol: 'anthropic' },
-            openCode: { protocol: 'anthropic' }, claude: {}, codex: {},
+            openCode: { protocol: 'anthropic' }, claude: {},
           },
         }),
       });
@@ -376,25 +274,6 @@ async function checkPackagedDeepSeekChat(routed: boolean): Promise<void> {
   }
 }
 
-function writeCompletedChatResponse(res: import('node:http').ServerResponse): void {
-  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-  for (const delta of [
-    { role: 'assistant', reasoning_content: 'Packaged reasoning.' },
-    { content: 'route ' },
-    { content: 'ok 你好' },
-  ]) res.write(`data: ${JSON.stringify(chatChunk(delta))}\n\n`);
-  res.write(`data: ${JSON.stringify({ ...chatChunk({}), choices: [], usage: { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18, prompt_tokens_details: { cached_tokens: 3 }, completion_tokens_details: { reasoning_tokens: 2 } } })}\n\n`);
-  res.write('data: [DONE]\n\n');
-  res.end();
-}
-
-function chatChunk(delta: Record<string, unknown>): Record<string, unknown> {
-  return {
-    id: 'chatcmpl_route_smoke', object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000),
-    model: 'route-smoke-model', choices: [{ index: 0, delta, finish_reason: delta.content ? null : null }],
-  };
-}
-
 type SmokeWsMessage = { id?: string; ok?: boolean; error?: { message?: string }; type?: string; eventType?: string; data?: unknown; payload?: unknown };
 
 function waitForWsMessage(socket: WebSocket, predicate: (message: SmokeWsMessage) => boolean, timeoutMs: number): Promise<SmokeWsMessage> {
@@ -434,9 +313,7 @@ async function assertNotReachableViaNonLoopback(port: number): Promise<void> {
     .find((entry) => entry.family === 'IPv4' && !entry.internal)?.address;
   if (!address) return;
   await assert.rejects(
-    fetch(`http://${address}:${port}/provider-route/not-a-route/responses`, {
-      method: 'POST',
-      body: '{}',
+    fetch(`http://${address}:${port}/api/backends`, {
       signal: AbortSignal.timeout(1_000),
     }),
   );

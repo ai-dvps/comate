@@ -54,7 +54,7 @@ describe('CommandsService Provider resolution', () => {
       id: 'p1', name: 'bad', baseUrl: '', authToken: 'secret', isDefault: true,
       createdAt: '', updatedAt: '', configuration: {
         schemaVersion: 1, endpoints: {}, models: { claudeCode: 'm' },
-        openCode: { protocol: 'anthropic' }, claude: {}, codex: {},
+        openCode: { protocol: 'anthropic' }, claude: {},
       },
     });
     const service = new CommandsService(sdk as never);
@@ -76,7 +76,7 @@ describe('CommandsService Provider resolution', () => {
       createdAt: '', updatedAt: '', configuration: {
         schemaVersion: 1,
         endpoints: { anthropic: { enabled: true, baseUrl: 'https://anthropic.example' } },
-        models: { claudeCode: 'claude-model' }, openCode: { protocol: 'anthropic' }, claude: {}, codex: {},
+        models: { claudeCode: 'claude-model' }, openCode: { protocol: 'anthropic' }, claude: {},
       },
     });
     const service = new CommandsService(sdk as never);
@@ -101,7 +101,7 @@ describe('CommandsService Provider resolution', () => {
       createdAt: '', updatedAt: '', configuration: {
         schemaVersion: 1,
         endpoints: { anthropic: { enabled: true, baseUrl: 'https://anthropic.example' } },
-        models: { claudeCode: model }, openCode: { protocol: 'anthropic' }, claude: {}, codex: {},
+        models: { claudeCode: model }, openCode: { protocol: 'anthropic' }, claude: {},
       },
     });
     const service = new CommandsService(sdk as never);

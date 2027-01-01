@@ -4,20 +4,7 @@ import type { BackendId } from './backend-store'
 
 export type ProviderOpenAiFormat = 'openai-responses' | 'openai-chat-completions'
 export type ProviderOpenCodeProtocol = 'anthropic' | 'openai'
-export type ProviderEffort = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'
 export type ProviderReasoningSummary = 'auto' | 'concise' | 'detailed' | 'none'
-
-export interface ProviderCodexModelProfile {
-  contextWindow?: number
-  autoCompactTokenLimit?: number
-  promptCacheRouting?: 'auto' | 'unsupported'
-  thinking?: 'required' | 'supported' | 'unsupported' | 'unknown'
-  supportedEfforts?: ProviderEffort[]
-  effortWireMapping?: Partial<Record<ProviderEffort, string>>
-  reasoningSummary?: ProviderReasoningSummary
-  supportsReasoningSummaries?: boolean
-  verbosity?: 'low' | 'medium' | 'high'
-}
 
 export interface ProviderOpenCodeVariant {
   reasoningEffort?: string
@@ -42,7 +29,7 @@ export interface ProviderConfiguration {
     anthropic?: { enabled: boolean; baseUrl: string }
     openai?: { enabled: boolean; baseUrl: string; format: ProviderOpenAiFormat }
   }
-  models: { claudeCode?: string; codex?: string; openCode?: string; deepseek?: string }
+  models: { claudeCode?: string; openCode?: string; deepseek?: string }
   openCode: {
     protocol: ProviderOpenCodeProtocol
     modelProfiles?: Record<string, ProviderOpenCodeModelProfile>
@@ -56,13 +43,6 @@ export interface ProviderConfiguration {
     effortLevel?: string
     customEnvVars?: Record<string, string>
   }
-  codex: {
-    modelProfiles?: Record<string, ProviderCodexModelProfile>
-    promptCacheRouting?: 'auto' | 'unsupported'
-    thinking?: 'required' | 'supported' | 'unsupported' | 'unknown'
-    effortByModel?: Record<string, ProviderEffort[]>
-    effortWireMappingByModel?: Record<string, Partial<Record<ProviderEffort, string>>>
-  }
   preset?: { id: string; version: number }
 }
 
@@ -74,8 +54,6 @@ export interface ProviderAvailability {
   reason?: string
   model?: string
   vendorId?: string
-  supportedEfforts: ProviderEffort[]
-  speedSupported: false
 }
 
 export interface Provider {
@@ -105,12 +83,6 @@ export interface ProviderPreset {
   name: string
   vendorId: string
   configuration: ProviderConfiguration
-  capabilities: {
-    promptCacheRouting: 'auto' | 'unsupported'
-    thinking: 'required' | 'supported' | 'unknown'
-    codexEffortWireMapping: Partial<Record<ProviderEffort, string>>
-    thirdPartySpeed: false
-  }
 }
 
 export interface ProviderFormData {
@@ -153,17 +125,16 @@ function normalizeProvider(raw: Partial<Provider> & Pick<Provider, 'id' | 'name'
   const protocol = openai?.enabled && !anthropic?.enabled ? 'openai-responses' : (raw.protocol ?? 'anthropic')
   const unavailable = (agent: BackendId): ProviderAvailability => ({
     available: false, providerId: raw.id, agent, mode: 'unavailable', reason: 'configuration-missing',
-    supportedEfforts: [], speedSupported: false,
   })
   return {
     ...raw,
     availability: {
-      claude: unavailable('claude'), codex: unavailable('codex'), opencode: unavailable('opencode'),
+      claude: unavailable('claude'), opencode: unavailable('opencode'),
       deepseek: unavailable('deepseek'), ...raw.availability,
     },
     baseUrl,
     protocol,
-    model: configuration?.models.codex ?? configuration?.models.claudeCode ?? raw.model,
+    model: configuration?.models.claudeCode ?? configuration?.models.openCode ?? configuration?.models.deepseek ?? raw.model,
     defaultOpusModel: configuration?.claude.defaultOpusModel ?? raw.defaultOpusModel,
     defaultSonnetModel: configuration?.claude.defaultSonnetModel ?? raw.defaultSonnetModel,
     defaultHaikuModel: configuration?.claude.defaultHaikuModel ?? raw.defaultHaikuModel,

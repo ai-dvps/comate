@@ -40,7 +40,7 @@ Comate is a desktop AI workspace that wraps Claude Code in a native Electron app
 - **Backend** (`src/server/`): Express API routes, service layer, SQLite storage via `better-sqlite3`.
 - **Desktop shell** (`electron/`): Electron main process + preload, sidecar Node binary lifecycle, native browser views (WebContentsView), tray, updater.
 - **Plugins** (`claude-code-plugin/`): Built-in local plugin marketplace shipped with the app bundle.
-- **WeCom MCP** (`src/server/services/wecom-mcp.ts`) provides session-bound bot tools for Claude Code, OpenCode and Codex.
+- **WeCom MCP** (`src/server/services/wecom-mcp.ts`) provides session-bound bot tools for Claude Code and OpenCode.
 
 ## Project Conventions
 

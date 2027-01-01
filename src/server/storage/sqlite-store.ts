@@ -35,13 +35,9 @@ import type {
   ProviderConfigurationV1,
   ProviderEndpoint,
   ProviderOpenAiEndpoint,
-  ProviderCodexEffort,
   ProviderOpenCodeReasoningField,
   ProviderOpenCodeVariant,
-  ProviderPromptCacheRouting,
   ProviderReasoningSummary,
-  ProviderThinkingSupport,
-  ProviderVerbosity,
   CreateProviderInput,
   UpdateProviderInput,
 } from '../models/provider.js';
@@ -449,15 +445,6 @@ export class SqliteStore {
     }
     if (!sessionColumns.some(col => col.name === 'fast_mode')) {
       this.db.exec('ALTER TABLE sessions ADD COLUMN fast_mode INTEGER NOT NULL DEFAULT 0');
-    }
-    if (!sessionColumns.some(col => col.name === 'codex_model')) {
-      this.db.exec('ALTER TABLE sessions ADD COLUMN codex_model TEXT');
-    }
-    if (!sessionColumns.some(col => col.name === 'codex_effort')) {
-      this.db.exec('ALTER TABLE sessions ADD COLUMN codex_effort TEXT');
-    }
-    if (!sessionColumns.some(col => col.name === 'codex_speed')) {
-      this.db.exec('ALTER TABLE sessions ADD COLUMN codex_speed TEXT');
     }
     if (!sessionColumns.some(col => col.name === 'output_style')) {
       // CLI 2.1.237 output styles ('default' | 'explanatory' | 'learning' |
@@ -2579,9 +2566,6 @@ export class SqliteStore {
     botId?: string,
     backend?: string,
     fastMode = false,
-    codexModel?: string,
-    codexEffort?: string,
-    codexSpeed?: string,
   ): ChatSession {
     const now = new Date().toISOString();
     // KTD4/R6: true creation initializes the ordering key to now so the new
@@ -2598,9 +2582,6 @@ export class SqliteStore {
       providerId: providerId ?? undefined,
       backend,
       fastMode,
-      codexModel,
-      codexEffort,
-      codexSpeed,
       botId,
       createdAt: now,
       updatedAt: now,
@@ -2608,13 +2589,13 @@ export class SqliteStore {
       lastTurnStartedAt: nowMs,
     };
     this.db.prepare(`
-      INSERT INTO sessions (id, workspace_id, name, is_draft, is_wip, is_archived, source, approval_mode, fast_mode, provider_id, bot_id, created_at, updated_at, custom_title, backend, last_turn_started_at, codex_model, codex_effort, codex_speed)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(session.id, session.workspaceId, session.name, 1, 0, 0, source ?? null, mode, fastMode ? 1 : 0, providerId ?? null, botId ?? null, session.createdAt, session.updatedAt, customTitle ?? null, backend ?? null, nowMs, codexModel ?? null, codexEffort ?? null, codexSpeed ?? null);
+      INSERT INTO sessions (id, workspace_id, name, is_draft, is_wip, is_archived, source, approval_mode, fast_mode, provider_id, bot_id, created_at, updated_at, custom_title, backend, last_turn_started_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(session.id, session.workspaceId, session.name, 1, 0, 0, source ?? null, mode, fastMode ? 1 : 0, providerId ?? null, botId ?? null, session.createdAt, session.updatedAt, customTitle ?? null, backend ?? null, nowMs);
     return session;
   }
 
-  updateLocalSession(id: string, input: { name?: string; isWip?: boolean; isArchived?: boolean; approvalMode?: string; providerId?: string | null; fastMode?: boolean; codexModel?: string | null; codexEffort?: string | null; codexSpeed?: string | null; customTitle?: string | null }): ChatSession | null {
+  updateLocalSession(id: string, input: { name?: string; isWip?: boolean; isArchived?: boolean; approvalMode?: string; providerId?: string | null; fastMode?: boolean; customTitle?: string | null }): ChatSession | null {
     const existing = this.getLocalSession(id);
     if (!existing) return null;
     const sets: string[] = [];
@@ -2646,18 +2627,6 @@ export class SqliteStore {
     if (input.fastMode !== undefined) {
       sets.push('fast_mode = ?');
       values.push(input.fastMode ? 1 : 0);
-    }
-    if (input.codexModel !== undefined) {
-      sets.push('codex_model = ?');
-      values.push(input.codexModel);
-    }
-    if (input.codexEffort !== undefined) {
-      sets.push('codex_effort = ?');
-      values.push(input.codexEffort);
-    }
-    if (input.codexSpeed !== undefined) {
-      sets.push('codex_speed = ?');
-      values.push(input.codexSpeed);
     }
     if (sets.length === 0) return existing;
     sets.push('updated_at = ?');
@@ -5061,9 +5030,6 @@ interface RawSessionRow {
   backend_session_id: string | null;
   bot_id: string | null;
   fast_mode: number;
-  codex_model: string | null;
-  codex_effort: string | null;
-  codex_speed: string | null;
   output_style: string | null;
   created_at: string;
   updated_at: string;
@@ -5089,9 +5055,6 @@ function parseSessionRow(row: RawSessionRow): ChatSession {
     backend: row.backend ?? undefined,
     backendSessionId: row.backend_session_id ?? undefined,
     fastMode: row.fast_mode === 1,
-    codexModel: row.codex_model ?? undefined,
-    codexEffort: row.codex_effort ?? undefined,
-    codexSpeed: row.codex_speed ?? undefined,
     botId: row.bot_id ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -5798,7 +5761,6 @@ const LEGACY_PROVIDER_OPTION_KEYS = new Set([
   'protocol', 'defaultOpusModel', 'defaultSonnetModel', 'defaultHaikuModel',
   'subagentModel', 'effortLevel', 'customEnvVars',
 ]);
-const PROVIDER_CODEX_EFFORTS = new Set(['minimal', 'low', 'medium', 'high', 'xhigh']);
 
 type ProviderOptionsClassification =
   | { kind: 'legacy'; configuration: ProviderConfigurationV1 }
@@ -5814,7 +5776,7 @@ function classifyProviderOptions(row: RawProviderRow): ProviderOptionsClassifica
   }
   if (!isPlainObject(value)) return { kind: 'malformed' };
   if (value.schemaVersion === undefined) {
-    if ('endpoints' in value || 'models' in value || 'openCode' in value || 'claude' in value || 'codex' in value) {
+    if ('endpoints' in value || 'models' in value || 'openCode' in value || 'claude' in value) {
       return { kind: 'partial' };
     }
     if (Object.keys(value).some((key) => !LEGACY_PROVIDER_OPTION_KEYS.has(key))) return { kind: 'malformed' };
@@ -5847,7 +5809,7 @@ function migrateLegacyProviderOptions(row: RawProviderRow, options: Record<strin
     endpoints: protocol === 'openai-responses'
       ? { openai: { enabled: true, baseUrl: row.base_url, format: 'openai-responses' } }
       : { anthropic: { enabled: true, baseUrl: row.base_url } },
-    models: { claudeCode: model, codex: model, openCode: model },
+    models: { claudeCode: model, openCode: model },
     openCode: { protocol: protocol === 'openai-responses' ? 'openai' : 'anthropic' },
     claude: {
       defaultOpusModel: stringOption(options.defaultOpusModel),
@@ -5857,7 +5819,6 @@ function migrateLegacyProviderOptions(row: RawProviderRow, options: Record<strin
       effortLevel: stringOption(options.effortLevel),
       customEnvVars: normalizeClaudeEnvVars(options.customEnvVars),
     },
-    codex: {},
   });
   const preset = inferTrustedPresetProvenance(configuration);
   return preset ? { ...configuration, preset } : configuration;
@@ -5891,7 +5852,7 @@ function legacyInputToProviderConfiguration(input: CreateProviderInput): Provide
     endpoints: protocol === 'openai-responses'
       ? { openai: { enabled: true, baseUrl, format: 'openai-responses' } }
       : { anthropic: { enabled: true, baseUrl } },
-    models: { claudeCode: input.model, codex: input.model, openCode: input.model },
+    models: { claudeCode: input.model, openCode: input.model },
     openCode: { protocol: protocol === 'openai-responses' ? 'openai' : 'anthropic' },
     claude: {
       defaultOpusModel: input.defaultOpusModel,
@@ -5901,7 +5862,6 @@ function legacyInputToProviderConfiguration(input: CreateProviderInput): Provide
       effortLevel: input.effortLevel,
       customEnvVars: input.customEnvVars,
     },
-    codex: {},
   };
   const preset = inferTrustedPresetProvenance(configuration);
   return preset ? { ...configuration, preset } : configuration;
@@ -5926,7 +5886,6 @@ function mergeProviderConfiguration(existing: ProviderConfigurationV1, input: Up
   }
   if (input.model !== undefined) {
     next.models.claudeCode = input.model;
-    next.models.codex = input.model;
     next.models.openCode = input.model;
   }
   const claudeFields = ['defaultOpusModel', 'defaultSonnetModel', 'defaultHaikuModel', 'subagentModel', 'effortLevel'] as const;
@@ -5945,8 +5904,7 @@ function normalizeProviderConfiguration(configuration: ProviderConfigurationV1):
     throw new Error('Provider configuration version 1 required');
   }
   if (!isPlainObject(configuration.endpoints) || !isPlainObject(configuration.models)
-      || !isPlainObject(configuration.openCode) || !isPlainObject(configuration.claude)
-      || !isPlainObject(configuration.codex)) {
+      || !isPlainObject(configuration.openCode) || !isPlainObject(configuration.claude)) {
     throw new Error('Provider configuration is incomplete');
   }
   const anthropic = normalizeEndpoint(configuration.endpoints.anthropic);
@@ -5958,7 +5916,7 @@ function normalizeProviderConfiguration(configuration: ProviderConfigurationV1):
   if (configuration.openCode.protocol === 'anthropic' && !anthropic) throw new Error('Provider Anthropic endpoint is missing');
   if (configuration.openCode.protocol === 'openai' && !openai) throw new Error('Provider OpenAI endpoint is missing');
 
-  const models = normalizeStringRecord(configuration.models, ['claudeCode', 'codex', 'openCode', 'deepseek']);
+  const models = normalizeStringRecord(configuration.models, ['claudeCode', 'openCode', 'deepseek']);
   const deepseek = configuration.deepseek;
   if (deepseek !== undefined && (!isPlainObject(deepseek) ||
       (deepseek.protocol !== 'anthropic' && deepseek.protocol !== 'openai'))) {
@@ -5967,7 +5925,6 @@ function normalizeProviderConfiguration(configuration: ProviderConfigurationV1):
   const claude = normalizeStringRecord(configuration.claude, [
     'defaultOpusModel', 'defaultSonnetModel', 'defaultHaikuModel', 'subagentModel', 'effortLevel',
   ]);
-  const codexModelProfiles = normalizeCodexModelProfiles(configuration.codex, models.codex);
   const openCodeModelProfiles = normalizeOpenCodeModelProfiles(
     configuration.openCode.modelProfiles,
     configuration.openCode.protocol,
@@ -5991,7 +5948,6 @@ function normalizeProviderConfiguration(configuration: ProviderConfigurationV1):
       ...claude,
       ...(customEnvVars && { customEnvVars }),
     },
-    codex: { ...(codexModelProfiles && { modelProfiles: codexModelProfiles }) },
     ...(preset && { preset: { id: preset.id, version: preset.version } }),
   };
 }
@@ -6034,45 +5990,8 @@ function normalizeStringRecord<T extends string>(value: Record<string, unknown>,
   return result;
 }
 
-function normalizeEffortByModel(value: unknown): ProviderConfigurationV1['codex']['effortByModel'] {
-  if (value === undefined) return undefined;
-  if (!isPlainObject(value)) throw new Error('Provider Codex capabilities are invalid');
-  const result: NonNullable<ProviderConfigurationV1['codex']['effortByModel']> = {};
-  for (const [model, efforts] of Object.entries(value)) {
-    assertSafeRecordKey(model, 'Provider Codex model profile');
-    if (!Array.isArray(efforts) || efforts.some((effort) => typeof effort !== 'string' || !PROVIDER_CODEX_EFFORTS.has(effort))) {
-      throw new Error('Provider Codex effort capability is invalid');
-    }
-    result[model] = [...new Set(efforts)] as NonNullable<ProviderConfigurationV1['codex']['effortByModel']>[string];
-  }
-  return result;
-}
-
-function normalizeEffortWireMappingByModel(
-  value: unknown,
-): ProviderConfigurationV1['codex']['effortWireMappingByModel'] {
-  if (value === undefined) return undefined;
-  if (!isPlainObject(value)) throw new Error('Provider Codex effort wire mapping is invalid');
-  const result: NonNullable<ProviderConfigurationV1['codex']['effortWireMappingByModel']> = {};
-  for (const [model, mapping] of Object.entries(value)) {
-    assertSafeRecordKey(model, 'Provider Codex model profile');
-    if (!model || !isPlainObject(mapping)) throw new Error('Provider Codex effort wire mapping is invalid');
-    const normalized: Partial<Record<ProviderCodexEffort, string>> = {};
-    for (const [effort, wireValue] of Object.entries(mapping)) {
-      if (!PROVIDER_CODEX_EFFORTS.has(effort) || typeof wireValue !== 'string' || wireValue.trim().length === 0) {
-        throw new Error('Provider Codex effort wire mapping is invalid');
-      }
-      normalized[effort as ProviderCodexEffort] = wireValue.trim();
-    }
-    result[model] = normalized;
-  }
-  return result;
-}
-
 const DANGEROUS_RECORD_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 const REASONING_SUMMARIES = new Set(['auto', 'concise', 'detailed', 'none']);
-const VERBOSITIES = new Set(['low', 'medium', 'high']);
-const THINKING_SUPPORT = new Set(['required', 'supported', 'unsupported', 'unknown']);
 const REASONING_FIELDS = new Set(['reasoning', 'reasoning_content', 'reasoning_details']);
 
 function assertSafeRecordKey(key: string, label: string): void {
@@ -6083,96 +6002,6 @@ function optionalPositiveInteger(value: unknown, label: string): number | undefi
   if (value === undefined) return undefined;
   if (!Number.isSafeInteger(value) || (value as number) <= 0) throw new Error(`${label} must be a positive integer`);
   return value as number;
-}
-
-function normalizeCodexModelProfiles(
-  codex: ProviderConfigurationV1['codex'],
-  selectedModel?: string,
-): ProviderConfigurationV1['codex']['modelProfiles'] {
-  const result: NonNullable<ProviderConfigurationV1['codex']['modelProfiles']> = {};
-  const source = codex.modelProfiles;
-  if (source !== undefined && !isPlainObject(source)) throw new Error('Provider Codex model profiles are invalid');
-  for (const [model, raw] of Object.entries(source ?? {})) {
-    assertSafeRecordKey(model, 'Provider Codex model profile');
-    if (!isPlainObject(raw)) throw new Error('Provider Codex model profile is invalid');
-    const contextWindow = optionalPositiveInteger(raw.contextWindow, 'Provider Codex context window');
-    const autoCompactTokenLimit = optionalPositiveInteger(raw.autoCompactTokenLimit, 'Provider Codex auto-compact limit');
-    if (contextWindow && autoCompactTokenLimit && autoCompactTokenLimit > contextWindow) {
-      throw new Error('Provider Codex auto-compact limit cannot exceed context window');
-    }
-    const promptCacheRouting = raw.promptCacheRouting;
-    if (promptCacheRouting !== undefined && promptCacheRouting !== 'auto' && promptCacheRouting !== 'unsupported') {
-      throw new Error('Provider Codex prompt-cache capability is invalid');
-    }
-    const thinking = raw.thinking;
-    if (thinking !== undefined && !THINKING_SUPPORT.has(String(thinking))) throw new Error('Provider Codex thinking capability is invalid');
-    const supportedEfforts = normalizeEfforts(raw.supportedEfforts);
-    const effortWireMapping = normalizeEffortMapping(raw.effortWireMapping);
-    if (effortWireMapping && Object.keys(effortWireMapping).some((effort) => !supportedEfforts?.includes(effort as never))) {
-      throw new Error('Provider Codex effort wire mapping requires a supported effort');
-    }
-    const reasoningSummary = raw.reasoningSummary;
-    if (reasoningSummary !== undefined && !REASONING_SUMMARIES.has(String(reasoningSummary))) throw new Error('Provider Codex reasoning summary is invalid');
-    if (raw.supportsReasoningSummaries !== undefined && typeof raw.supportsReasoningSummaries !== 'boolean') throw new Error('Provider Codex reasoning summary support is invalid');
-    const verbosity = raw.verbosity;
-    if (verbosity !== undefined && !VERBOSITIES.has(String(verbosity))) throw new Error('Provider Codex verbosity is invalid');
-    const profile = {
-      ...(contextWindow && { contextWindow }), ...(autoCompactTokenLimit && { autoCompactTokenLimit }),
-      ...(typeof promptCacheRouting === 'string' && { promptCacheRouting: promptCacheRouting as ProviderPromptCacheRouting }),
-      ...(typeof thinking === 'string' && { thinking: thinking as ProviderThinkingSupport }),
-      ...(supportedEfforts?.length && { supportedEfforts }), ...(effortWireMapping && { effortWireMapping }),
-      ...(typeof reasoningSummary === 'string' && { reasoningSummary: reasoningSummary as ProviderReasoningSummary }),
-      ...(typeof raw.supportsReasoningSummaries === 'boolean' && { supportsReasoningSummaries: raw.supportsReasoningSummaries }),
-      ...(typeof verbosity === 'string' && { verbosity: verbosity as ProviderVerbosity }),
-    };
-    if (Object.keys(profile).length) result[model] = profile;
-  }
-
-  const legacyEfforts = normalizeEffortByModel(codex.effortByModel);
-  const legacyMappings = normalizeEffortWireMappingByModel(codex.effortWireMappingByModel);
-  if (codex.promptCacheRouting !== undefined
-      && codex.promptCacheRouting !== 'auto'
-      && codex.promptCacheRouting !== 'unsupported') {
-    throw new Error('Provider Codex prompt-cache capability is invalid');
-  }
-  if (codex.thinking !== undefined && !THINKING_SUPPORT.has(String(codex.thinking))) {
-    throw new Error('Provider Codex thinking capability is invalid');
-  }
-  const legacyModels = new Set([selectedModel, ...Object.keys(legacyEfforts ?? {}), ...Object.keys(legacyMappings ?? {})].filter(Boolean) as string[]);
-  for (const model of legacyModels) {
-    assertSafeRecordKey(model, 'Provider Codex model profile');
-    const supportedEfforts = [...new Set([
-      ...(legacyEfforts?.[model] ?? []),
-      ...Object.keys(legacyMappings?.[model] ?? {}),
-    ])] as ProviderCodexEffort[];
-    result[model] = {
-      ...(codex.promptCacheRouting && { promptCacheRouting: codex.promptCacheRouting }),
-      ...(codex.thinking && { thinking: codex.thinking }),
-      ...(supportedEfforts.length && { supportedEfforts }),
-      ...(legacyMappings?.[model] && { effortWireMapping: legacyMappings[model] }),
-      ...result[model],
-    };
-  }
-  return Object.keys(result).length ? result : undefined;
-}
-
-function normalizeEfforts(value: unknown): ProviderCodexEffort[] | undefined {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string' || !PROVIDER_CODEX_EFFORTS.has(entry))) {
-    throw new Error('Provider Codex effort capability is invalid');
-  }
-  return [...new Set(value)] as ProviderCodexEffort[];
-}
-
-function normalizeEffortMapping(value: unknown): Partial<Record<ProviderCodexEffort, string>> | undefined {
-  if (value === undefined) return undefined;
-  if (!isPlainObject(value)) throw new Error('Provider Codex effort wire mapping is invalid');
-  const result: Partial<Record<ProviderCodexEffort, string>> = {};
-  for (const [effort, wire] of Object.entries(value)) {
-    if (!PROVIDER_CODEX_EFFORTS.has(effort) || typeof wire !== 'string' || !wire.trim()) throw new Error('Provider Codex effort wire mapping is invalid');
-    result[effort as ProviderCodexEffort] = wire.trim();
-  }
-  return Object.keys(result).length ? result : undefined;
 }
 
 function normalizeOpenCodeModelProfiles(

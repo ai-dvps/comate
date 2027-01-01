@@ -7,10 +7,10 @@ import { kimiUsageService } from '../services/kimi-usage-service.js';
 import { bigModelUsageService } from '../services/bigmodel-usage-service.js';
 import { providerUsageLoginService, UsageLoginError } from '../services/provider-usage-login-service.js';
 import type { CreateProviderInput, UpdateProviderInput, Provider } from '../models/provider.js';
-import { BACKEND_IDS, type BackendId } from '../services/agent-backends.js';
+import { isBackendId, type BackendId } from '../services/agent-backends.js';
 import { BrowserDirectHttpClient } from '../services/browser-direct-http-client.js';
 import { applyProviderPreset, listProviderPresets, providerVendorFromProvenance } from '../services/provider-presets.js';
-import { effectiveProviderResourceUrl, providerAvailability, resolveProviderForAgent } from '../services/provider-resolver.js';
+import { providerModelsUrl, providerAvailability, resolveProviderForAgent } from '../services/provider-resolver.js';
 import { commandsService } from '../services/commands-service.js';
 
 const router = Router();
@@ -39,7 +39,6 @@ function publicConfiguration(configuration: NonNullable<Provider['configuration'
     },
     models: {
       ...(configuration.models.claudeCode ? { claudeCode: configuration.models.claudeCode } : {}),
-      ...(configuration.models.codex ? { codex: configuration.models.codex } : {}),
       ...(configuration.models.openCode ? { openCode: configuration.models.openCode } : {}),
       ...(configuration.models.deepseek ? { deepseek: configuration.models.deepseek } : {}),
     },
@@ -58,11 +57,6 @@ function publicConfiguration(configuration: NonNullable<Provider['configuration'
       ...(configuration.claude.effortLevel ? { effortLevel: configuration.claude.effortLevel } : {}),
       ...(configuration.claude.customEnvVars
         ? { customEnvVars: Object.fromEntries(Object.entries(configuration.claude.customEnvVars).map(([key, value]) => [key, value])) }
-        : {}),
-    },
-    codex: {
-      ...(configuration.codex.modelProfiles
-        ? { modelProfiles: structuredClone(configuration.codex.modelProfiles) }
         : {}),
     },
     ...(configuration.preset ? { preset: { id: configuration.preset.id, version: configuration.preset.version } } : {}),
@@ -99,7 +93,7 @@ function requestProviderModels(
   client: ProviderHealthClient,
 ) {
   return client.request({
-    url: effectiveProviderResourceUrl(resolved, 'models'),
+    url: providerModelsUrl(resolved),
     method: 'GET',
     redirectPolicy: 'error',
     destinationPolicy: 'provider',
@@ -157,12 +151,8 @@ export async function discoverProviderModels(
   }
 }
 
-function validAgent(value: unknown): value is BackendId {
-  return BACKEND_IDS.some(agent => agent === value);
-}
-
 export function resolveProviderRequestAgent(value: unknown): BackendId | undefined {
-  return value === undefined ? 'claude' : validAgent(value) ? value : undefined;
+  return value === undefined ? 'claude' : isBackendId(value) ? value : undefined;
 }
 
 function candidateConfiguration(input: CreateProviderInput): Provider['configuration'] {
@@ -174,10 +164,9 @@ function candidateConfiguration(input: CreateProviderInput): Provider['configura
     endpoints: openai
       ? { openai: { enabled: true, baseUrl: input.baseUrl, format: 'openai-responses' } }
       : { anthropic: { enabled: true, baseUrl: input.baseUrl } },
-    models: { claudeCode: input.model, codex: input.model, openCode: input.model },
+    models: { claudeCode: input.model, openCode: input.model },
     openCode: { protocol: openai ? 'openai' : 'anthropic' },
     claude: {},
-    codex: {},
   };
 }
 
@@ -199,7 +188,6 @@ function candidateProviderForUpdate(existing: Provider, input: UpdateProviderInp
     }
     if (input.model !== undefined) {
       configuration.models.claudeCode = input.model;
-      configuration.models.codex = input.model;
       configuration.models.openCode = input.model;
     }
   }
@@ -327,7 +315,7 @@ router.post('/', async (req, res) => {
     if (!input.skipHealthCheck) {
       const agent = resolveProviderRequestAgent(req.body?.agent);
       if (!agent) {
-        res.status(400).json({ error: "agent must be 'claude', 'codex', 'opencode', or 'deepseek'" });
+        res.status(400).json({ error: "agent must be 'claude', 'opencode', or 'deepseek'" });
         return;
       }
       const candidate: Provider = {
@@ -395,7 +383,7 @@ router.put('/:id', async (req, res) => {
     if (!input.skipHealthCheck && (input.configuration !== undefined || input.baseUrl !== undefined || input.authToken !== undefined)) {
       const agent = resolveProviderRequestAgent(req.body?.agent);
       if (!agent) {
-        res.status(400).json({ error: "agent must be 'claude', 'codex', 'opencode', or 'deepseek'" });
+        res.status(400).json({ error: "agent must be 'claude', 'opencode', or 'deepseek'" });
         return;
       }
       const candidate = candidateProviderForUpdate(existing, input);
@@ -467,7 +455,7 @@ router.post('/:id/health', async (req, res) => {
 
     const agent = resolveProviderRequestAgent(req.body?.agent);
     if (!agent) {
-      res.status(400).json({ error: "agent must be 'claude', 'codex', 'opencode', or 'deepseek'" });
+      res.status(400).json({ error: "agent must be 'claude', 'opencode', or 'deepseek'" });
       return;
     }
     const health = await runProviderHealthCheck(provider, agent);
@@ -486,8 +474,8 @@ router.get('/:id/models', async (req, res) => {
       return;
     }
     const agent = req.query.agent;
-    if (!validAgent(agent)) {
-      res.status(400).json({ error: "agent query is required and must be 'claude', 'codex', 'opencode', or 'deepseek'" });
+    if (!isBackendId(agent)) {
+      res.status(400).json({ error: "agent query is required and must be 'claude', 'opencode', or 'deepseek'" });
       return;
     }
     res.json(await discoverProviderModels(provider, agent));
@@ -509,7 +497,7 @@ router.post('/:id/usage', async (req, res) => {
     }
     const agent = resolveProviderRequestAgent(req.body?.agent);
     if (!agent) {
-      res.status(400).json({ error: "agent must be 'claude', 'codex', 'opencode', or 'deepseek'" });
+      res.status(400).json({ error: "agent must be 'claude', 'opencode', or 'deepseek'" });
       return;
     }
     const resolved = resolveProviderForAgent(provider, agent);

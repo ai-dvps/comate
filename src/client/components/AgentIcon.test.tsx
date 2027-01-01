@@ -6,7 +6,6 @@ import { AgentIcon } from './AgentIcon'
 const BRAND_SIGNATURES: Record<Exclude<BackendId, 'deepseek'>, { viewBox: string; pathStart: string }> = {
   claude: { viewBox: '0 0 24 24', pathStart: 'm4.7144 15.9555' },
   opencode: { viewBox: '0 0 24 30', pathStart: 'M18 6H6V24H18V6Z' },
-  codex: { viewBox: '0 0 22 22', pathStart: 'M8.438 8.069V6.094' },
 }
 
 describe('AgentIcon', () => {

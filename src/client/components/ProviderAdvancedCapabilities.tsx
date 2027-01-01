@@ -1,14 +1,11 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type {
-  ProviderCodexModelProfile,
   ProviderConfiguration,
-  ProviderEffort,
   ProviderOpenCodeModelProfile,
   ProviderOpenCodeVariant,
 } from '../stores/provider-store'
 
-const EFFORTS: ProviderEffort[] = ['minimal', 'low', 'medium', 'high', 'xhigh']
 const fieldClass = 'mt-1 block w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text-primary'
 
 function numberValue(value: string): number | undefined {
@@ -30,20 +27,8 @@ function BooleanSelect({ label, value, onChange }: { label: string; value?: bool
 
 export default function ProviderAdvancedCapabilities({ configuration, onChange }: { configuration: ProviderConfiguration; onChange(configuration: ProviderConfiguration): void }) {
   const { t } = useTranslation('settings')
-  const codexModel = configuration.models.codex?.trim()
   const openCodeModel = configuration.models.openCode?.trim()
-  const codexProfile = codexModel ? configuration.codex.modelProfiles?.[codexModel] ?? {} : {}
   const openCodeProfile = openCodeModel ? configuration.openCode.modelProfiles?.[openCodeModel] ?? {} : {}
-
-  const updateCodex = (patch: Partial<Record<keyof ProviderCodexModelProfile, unknown>>) => {
-    if (!codexModel) return
-    const profile = { ...codexProfile, ...patch } as ProviderCodexModelProfile
-    for (const key of Object.keys(profile) as Array<keyof ProviderCodexModelProfile>) if (profile[key] === undefined) delete profile[key]
-    const profiles = { ...configuration.codex.modelProfiles }
-    if (Object.keys(profile).length) profiles[codexModel] = profile
-    else delete profiles[codexModel]
-    onChange({ ...configuration, codex: { modelProfiles: Object.keys(profiles).length ? profiles : undefined } })
-  }
 
   const updateOpenCode = (patch: Partial<Record<keyof ProviderOpenCodeModelProfile, unknown>>) => {
     if (!openCodeModel) return
@@ -81,44 +66,10 @@ export default function ProviderAdvancedCapabilities({ configuration, onChange }
     updateVariant(`variant-${index}`, configuration.openCode.protocol === 'anthropic' ? { thinkingBudgetTokens: 4096 } : { reasoningEffort: 'high' })
   }
 
-  const updateEffortWireValue = (effort: ProviderEffort, value: string) => {
-    const effortWireMapping = { ...codexProfile.effortWireMapping }
-    if (value.trim()) effortWireMapping[effort] = value
-    else delete effortWireMapping[effort]
-    updateCodex({ effortWireMapping: Object.keys(effortWireMapping).length ? effortWireMapping : undefined })
-  }
-
   return <div className="mb-4 space-y-4">
     <fieldset className="grid gap-4 rounded-xl border border-border p-4 provider-grid">
       <legend className="px-1 text-xs font-semibold text-text-primary">{t('providers.claudeCapabilities')}</legend>
       {(['defaultOpusModel', 'defaultSonnetModel', 'defaultHaikuModel', 'subagentModel', 'effortLevel'] as const).map((key) => <label key={key} className="text-[11px] font-medium text-text-tertiary">{t(`providers.${key}`)}<input value={configuration.claude[key] ?? ''} onChange={(event) => onChange({ ...configuration, claude: { ...configuration.claude, [key]: event.target.value || undefined } })} className={fieldClass} /></label>)}
-    </fieldset>
-
-    <fieldset disabled={!codexModel} className="grid gap-4 rounded-xl border border-border p-4 disabled:opacity-60 provider-grid">
-      <legend className="px-1 text-xs font-semibold text-text-primary">{t('providers.codexCapabilities')}</legend>
-      <p className="text-xs text-text-tertiary col-span-full">{codexModel ? t('providers.editingModelProfile', { model: codexModel }) : t('providers.capabilitiesNeedModel')}</p>
-      <GroupHeading>{t('providers.modelLimits')}</GroupHeading>
-      <NumberField label={t('providers.contextWindow')} value={codexProfile.contextWindow} onChange={(contextWindow) => updateCodex({ contextWindow })} />
-      <NumberField label={t('providers.autoCompactTokenLimit')} value={codexProfile.autoCompactTokenLimit} onChange={(autoCompactTokenLimit) => updateCodex({ autoCompactTokenLimit })} />
-      <GroupHeading>{t('providers.declaredCapabilities')}</GroupHeading>
-      <label className="text-[11px] font-medium text-text-tertiary">{t('providers.thinking')}<select value={codexProfile.thinking ?? ''} onChange={(event) => updateCodex({ thinking: event.target.value || undefined })} className={fieldClass}><option value="">{t('providers.capabilityUnset')}</option>{['required', 'supported', 'unsupported', 'unknown'].map((value) => <option key={value}>{value}</option>)}</select></label>
-      <label className="text-[11px] font-medium text-text-tertiary">{t('providers.promptCacheRouting')}<select value={codexProfile.promptCacheRouting ?? ''} onChange={(event) => updateCodex({ promptCacheRouting: event.target.value || undefined })} className={fieldClass}><option value="">{t('providers.capabilityUnset')}</option><option value="auto">auto</option><option value="unsupported">unsupported</option></select></label>
-      <div className="col-span-full">
-        <span className="text-[11px] font-medium text-text-tertiary">{t('providers.supportedEfforts')}</span>
-        <div className="mt-2 grid gap-2 provider-grid">{EFFORTS.map((effort) => {
-          const supported = codexProfile.supportedEfforts?.includes(effort) ?? false
-          return <span key={effort} className="flex items-center gap-2"><label className="inline-flex min-w-20 items-center gap-1.5 text-xs"><input type="checkbox" checked={supported} onChange={(event) => {
-            const nextEfforts = event.target.checked ? [...(codexProfile.supportedEfforts ?? []), effort] : codexProfile.supportedEfforts?.filter((value) => value !== effort) ?? []
-            const effortWireMapping = { ...codexProfile.effortWireMapping }
-            if (!event.target.checked) delete effortWireMapping[effort]
-            updateCodex({ supportedEfforts: nextEfforts.length ? nextEfforts : undefined, effortWireMapping: Object.keys(effortWireMapping).length ? effortWireMapping : undefined })
-          }} />{effort}</label>{supported && <input aria-label={`${effort} ${t('providers.wireValue')}`} placeholder={t('providers.wireValue')} value={codexProfile.effortWireMapping?.[effort] ?? ''} onChange={(event) => updateEffortWireValue(effort, event.target.value)} className="min-w-0 flex-1 rounded-md border border-border bg-bg px-2 py-1 text-xs" />}</span>
-        })}</div>
-      </div>
-      <BooleanSelect label={t('providers.reasoningSummariesSupported')} value={codexProfile.supportsReasoningSummaries} onChange={(supportsReasoningSummaries) => updateCodex({ supportsReasoningSummaries })} />
-      <GroupHeading>{t('providers.runtimeBehavior')}</GroupHeading>
-      <label className="text-[11px] font-medium text-text-tertiary">{t('providers.reasoningSummary')}<select value={codexProfile.reasoningSummary ?? ''} onChange={(event) => updateCodex({ reasoningSummary: event.target.value || undefined })} className={fieldClass}><option value="">{t('providers.capabilityUnset')}</option>{['auto', 'concise', 'detailed', 'none'].map((value) => <option key={value}>{value}</option>)}</select></label>
-      <label className="text-[11px] font-medium text-text-tertiary">{t('providers.verbosity')}<select value={codexProfile.verbosity ?? ''} onChange={(event) => updateCodex({ verbosity: event.target.value || undefined })} className={fieldClass}><option value="">{t('providers.capabilityUnset')}</option>{['low', 'medium', 'high'].map((value) => <option key={value}>{value}</option>)}</select></label>
     </fieldset>
 
     <fieldset disabled={!openCodeModel} className="grid gap-4 rounded-xl border border-border p-4 disabled:opacity-60 provider-grid">

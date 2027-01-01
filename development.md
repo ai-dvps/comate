@@ -109,7 +109,7 @@ The CDP contract suite (`npm run test:shell-cdp`) drives Playwright's `chrome-he
 
 ## WeCom MCP
 
-Comate registers `comate-wecom` for WeCom bot conversations and their scheduled runs on Claude Code, OpenCode and Codex. The sidecar verifies the session and bot binding on every request. It handles message queues, file permissions and workbook export locally. The built-in skills are in `skills/wecom/.claude/skills/`.
+Comate registers `comate-wecom` for WeCom bot conversations and their scheduled runs on Claude Code and OpenCode. The sidecar verifies the session and bot binding on every request. It handles message queues, file permissions and workbook export locally. The built-in skills are in `skills/wecom/.claude/skills/`.
 
 For other operations, `discover` lists available services and methods from the pinned official `@wecom/cli`. Use `query` for reads and `execute` for writes. The sidecar obtains a token using the configured bot credentials and runs the platform binary in a temporary directory. WeCom grants still apply. The build stages the official binary from npm. There is no global install step.
 

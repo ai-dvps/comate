@@ -18,7 +18,7 @@ interface SkillsPageProps {
   onInstallSkill?: (workspaceId: string, text: string, invocationName: string) => void
 }
 
-const AGENTS = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' } as const
+const AGENTS = { claude: 'Claude Code', opencode: 'OpenCode' } as const
 const EXAMPLES = ['find', 'install', 'remove', 'update'] as const
 
 export default function SkillsPage({ workspaceId: activeWorkspaceId, onClose, onInstallSkill }: SkillsPageProps) {

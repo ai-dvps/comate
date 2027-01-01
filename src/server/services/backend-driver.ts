@@ -6,10 +6,7 @@ import { withSkillReferences } from './skill-input.js';
  * The core owns the approval lifecycle, question stepper, timeouts, event
  * fan-out, and session-backend locking. A driver provides only the runtime
  * transport: create a streaming query, and hand back its handle for
- * interrupt / control probes. The legacy Claude/OpenCode transports still
- * normalize through SDKMessage while Codex-facing service facets use the
- * backend-neutral contracts below. Keeping that compatibility bridge here
- * prevents Anthropic types from leaking into the registry and product policy.
+ * interrupt / control probes.
  */
 
 import type {
@@ -21,33 +18,6 @@ import type {
 import type { SdkClient } from './sdk-client.js';
 import type { BackendId } from './agent-backends.js';
 import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk';
-
-/** Backend-neutral identity for a persisted runtime conversation. */
-export interface BackendSessionRef {
-  backend: BackendId;
-  sessionId: string;
-}
-
-/** Input accepted by a backend session independent of its wire protocol. */
-export interface BackendTurnInput {
-  clientTurnId: string;
-  content: unknown;
-}
-
-/** Control operations exposed by a live backend session. */
-export interface BackendSessionControl {
-  interrupt(): Promise<unknown>;
-  close(): void;
-  stopTask?(taskId: string): Promise<unknown>;
-  getContextUsage?(): Promise<unknown>;
-  mcpServerStatus?(): Promise<unknown>;
-}
-
-/** A normalized event envelope can carry protocol-neutral UI events directly. */
-export interface BackendAgentEvent<TEvent = unknown> {
-  id?: string;
-  event: TEvent;
-}
 
 export interface BackendToolRequest {
   requestId: string;

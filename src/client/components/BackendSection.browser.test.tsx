@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { I18nextProvider } from 'react-i18next'
 import i18n from '../i18n'
 import { useBackendStore } from '../stores/backend-store'
@@ -16,23 +16,22 @@ it('keeps the agent list beside a separately scrollable panel at different setti
   await i18n.changeLanguage('en')
   useBackendStore.setState({
     backends: [
-      { id: 'codex', availability: { status: 'available' }, capabilities: {} },
+      { id: 'claude', availability: { status: 'available' }, capabilities: {} },
       { id: 'opencode', availability: { status: 'available' }, capabilities: {} },
     ],
-    defaultBackend: 'codex',
-    fetchCodexAccount: vi.fn().mockResolvedValue(undefined),
+    defaultBackend: 'claude',
   })
   const { container } = render(
     <I18nextProvider i18n={i18n}>
       <div className="settings-page" data-settings-tab="backend">
-        <div className="settings-content" style={{ height: 220 }}>
+        <div className="settings-content" style={{ height: 140 }}>
           <BackendSection />
         </div>
       </div>
     </I18nextProvider>,
   )
   const list = screen.getByRole('tablist')
-  const panel = screen.getByRole('tabpanel', { name: /Codex/ })
+  const panel = screen.getByRole('tabpanel', { name: /Claude Code/ })
   await Promise.all(panel.getAnimations().map((animation) => animation.finished))
   for (const width of [1000, 530, 360]) {
     container.style.width = width + 'px'

@@ -6,7 +6,7 @@ import ProviderUsageStatus from './ProviderUsageStatus'
 
 const mockChatStore = {
   sessions: {
-    ws1: [{ id: 's1', providerId: 'p2', backend: 'codex' as const }],
+    ws1: [{ id: 's1', providerId: 'p2', backend: 'opencode' as const }],
   },
 }
 
@@ -72,7 +72,7 @@ describe('ProviderUsageStatus', () => {
     renderComponent()
 
     expect(screen.getByLabelText(/Usage: 20 \/ 100/i)).toBeInTheDocument()
-    await waitFor(() => expect(fetchUsage).toHaveBeenCalledWith('p2', { agent: 'codex' }))
+    await waitFor(() => expect(fetchUsage).toHaveBeenCalledWith('p2', { agent: 'opencode' }))
   })
 
   it('renders nothing when the selected provider does not support usage', () => {

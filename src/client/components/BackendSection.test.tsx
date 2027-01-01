@@ -48,11 +48,6 @@ describe('BackendSection', () => {
       defaultBackend: 'claude',
       isLoading: false,
       error: null,
-      codexAccount: null,
-      codexModels: [],
-      codexUsage: null,
-      codexUsageLoading: false,
-      codexUsageError: null,
       fetchBackends: vi.fn().mockResolvedValue(undefined),
       setDefaultBackend,
     })
@@ -77,7 +72,7 @@ describe('BackendSection', () => {
   })
 
   it('falls back to the first agent if the configured default is missing', () => {
-    useBackendStore.setState({ defaultBackend: 'codex' })
+    useBackendStore.setState({ defaultBackend: null })
     renderSection()
     expect(screen.getByRole('tab', { name: /Claude Code/, selected: true })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Set as default' })).toBeEnabled()
@@ -165,141 +160,6 @@ describe('BackendSection', () => {
     expect(screen.getByRole('button', { name: 'Set as default' })).toBeEnabled()
     await userEvent.click(screen.getByRole('tab', { name: /Claude Code/ }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  })
-
-  it('offers native ChatGPT and API-key login for Codex', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input)
-      if (url.endsWith('/codex/account')) {
-        return { ok: true, json: async () => ({ account: null, requiresOpenaiAuth: true }) }
-      }
-      if (url.endsWith('/codex/login') && init?.method === 'POST') {
-        return { ok: true, json: async () => ({ type: 'apiKey' }) }
-      }
-      return { ok: true, json: async () => ({ data: [], nextCursor: null }) }
-    })
-    vi.stubGlobal('fetch', fetchMock)
-    useBackendStore.setState((state) => ({
-      backends: [
-        ...state.backends,
-        { id: 'codex', availability: { status: 'available' as const }, capabilities: {} },
-      ],
-      codexAccount: null,
-      codexAccountError: null,
-    }))
-    const user = userEvent.setup()
-    renderSection()
-
-    await user.click(screen.getByRole('tab', { name: /Codex/ }))
-    expect(await screen.findByRole('button', { name: 'Sign in with ChatGPT' })).toBeInTheDocument()
-    await user.type(screen.getByLabelText('OpenAI API key'), 'sk-secret')
-    await user.click(screen.getByRole('tab', { name: /Claude Code/ }))
-    expect(screen.queryByRole('button', { name: 'Use API key' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('tab', { name: /Codex/ }))
-    expect(screen.getByLabelText('OpenAI API key')).toHaveValue('sk-secret')
-    await user.click(screen.getByRole('button', { name: 'Use API key' }))
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/backends/codex/login', expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({ type: 'apiKey', apiKey: 'sk-secret' }),
-      }))
-    })
-    expect(screen.getByLabelText('OpenAI API key')).toHaveValue('')
-  })
-
-  it('offers model, effort, and speed defaults for a signed-in Codex account', async () => {
-    const setCodexDefaults = vi.fn().mockResolvedValue(undefined)
-    useBackendStore.setState((state) => ({
-      backends: [
-        ...state.backends,
-        { id: 'codex', availability: { status: 'available' as const }, capabilities: {} },
-      ],
-      defaultBackend: 'codex',
-      codexAccount: { type: 'chatgpt', email: 'user@example.com', planType: 'plus' },
-      codexModels: [{
-        id: 'model-1',
-        model: 'gpt-5.6-codex',
-        displayName: 'GPT-5.6 Codex',
-        description: '',
-        hidden: false,
-        isDefault: true,
-        supportedReasoningEfforts: [
-          { reasoningEffort: 'medium', description: '' },
-          { reasoningEffort: 'high', description: '' },
-        ],
-        defaultReasoningEffort: 'medium',
-        serviceTiers: [{ id: 'fast', name: 'Fast', description: '' }],
-        defaultServiceTier: null,
-      }],
-      codexDefaultModel: 'gpt-5.6-codex',
-      codexDefaultEffort: null,
-      codexDefaultSpeed: null,
-      fetchCodexAccount: vi.fn().mockResolvedValue(undefined),
-      fetchCodexModels: vi.fn().mockResolvedValue(undefined),
-      setCodexDefaults,
-    }))
-    const user = userEvent.setup()
-    renderSection()
-
-    await user.selectOptions(screen.getByLabelText('Default effort'), 'high')
-    await user.selectOptions(screen.getByLabelText('Default speed'), 'fast')
-
-    expect(setCodexDefaults).toHaveBeenNthCalledWith(1, {
-      model: 'gpt-5.6-codex', effort: 'high', speed: null,
-    })
-    expect(setCodexDefaults).toHaveBeenNthCalledWith(2, {
-      model: 'gpt-5.6-codex', effort: null, speed: 'fast',
-    })
-  })
-
-  it('shows Codex account rate limits, credits, and token usage', async () => {
-    useBackendStore.setState((state) => ({
-      backends: [
-        ...state.backends,
-        { id: 'codex', availability: { status: 'available' as const }, capabilities: {} },
-      ],
-      defaultBackend: 'codex',
-      codexAccount: { type: 'chatgpt', email: 'user@example.com', planType: 'plus' },
-      codexModels: [],
-      codexUsage: {
-        rateLimit: {
-          limitId: 'codex',
-          limitName: 'Codex',
-          primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1_800_000_000 },
-          secondary: { usedPercent: 18, windowDurationMins: 10_080, resetsAt: 1_800_500_000 },
-          credits: { hasCredits: true, unlimited: false, balance: '12.50' },
-          planType: 'plus',
-          spendControlReached: false,
-          rateLimitReachedType: null,
-        },
-        tokenUsage: {
-          lifetimeTokens: '9007199254740993',
-          peakDailyTokens: '4200',
-          currentStreakDays: '3',
-          longestStreakDays: '8',
-          dailyUsageBuckets: Array.from({ length: 30 }, (_, index) => ({
-            startDate: `2026-08-${String(index + 1).padStart(2, '0')}`,
-            tokens: '1000',
-          })),
-        },
-      },
-      codexUsageLoading: false,
-      codexUsageError: null,
-      fetchCodexAccount: vi.fn().mockResolvedValue(undefined),
-      fetchCodexModels: vi.fn().mockResolvedValue(undefined),
-      fetchCodexUsage: vi.fn().mockResolvedValue(undefined),
-    }))
-
-    renderSection()
-
-    expect(await screen.findByText('5-hour limit')).toBeInTheDocument()
-    expect(screen.getByText('42% used')).toBeInTheDocument()
-    expect(screen.getByText('Weekly limit')).toBeInTheDocument()
-    expect(screen.getByText('12.50 credits')).toBeInTheDocument()
-    expect(screen.getByText('7,000')).toBeInTheDocument()
-    expect(screen.getByText('30,000')).toBeInTheDocument()
-    expect(screen.getByText('9,007,199,254,740,993')).toBeInTheDocument()
   })
 
   it('renders loading, load-error, and empty states', async () => {

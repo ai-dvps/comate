@@ -65,7 +65,7 @@ The Comate server capability that performs HTTPS requests with saved browser aut
 桌面应用的后端:一个被打包成单一自包含二进制的 Node 服务进程,由 Electron 壳拉起并监督其生命周期。开发模式同样构建并运行这个打包二进制(而非直接用系统 Node 跑源码),因此只存在于打包运行时里的缺陷(如原生 API 崩溃)在开发环境会原样复现——不能用系统 Node 下的正常表现来排除打包产物的缺陷。
 
 ### Agent 后端 (agent backend)
-The runtime layer that executes an agent session (Claude Code, Codex, or OpenCode), distinct from the Provider layer. A backend determines session semantics and the client-side protocol it speaks; a Provider supplies the compatible endpoint, credential, model, and any required routing behavior. The two layers are selected independently only where the Provider declares a supported path for that backend.
+The runtime that executes a session. Comate supports Claude Code, OpenCode and DeepSeek Harness. The backend determines how a session runs and which model protocols it accepts.
 
 ### 能力声明表 (capability declaration table)
 A per-backend static table declaring which Comate capabilities are full, degraded, or unavailable on that backend. It is the single source of truth driving both the "disabled + reason" degradation UI and the parity acceptance checklist.
@@ -110,13 +110,10 @@ todo 同步行为按字段类别分区，而非单一全局策略：评论双向
 ## Provider credentials
 
 ### 多协议 Provider (multi-protocol Provider)
-A third-party model-service account shared across Agent backends. It owns one coding API credential plus protocol-specific endpoint configuration, while Claude Code, Codex, and OpenCode keep separate default models; OpenCode also chooses which configured protocol it uses. A Provider is selectable for an Agent only when that Agent has a complete direct or Comate-supported routed path.
+A third-party model-service account with one coding API credential and protocol-specific endpoints. Each Agent has its own model setting. OpenCode and DeepSeek Harness can also select their protocol independently.
 
 ### 后端模型能力档案 (backend model capability profile)
-A Provider-owned declaration keyed by an exact Agent backend and model ID. It records the limits, capabilities, compatibility behavior, and backend-native reasoning controls that the selected runtime can consume. Codex and OpenCode profiles remain independent even when they name the same upstream model; known presets may seed editable values, while unknown values are omitted so the backend retains its defaults.
-
-### Provider 本地路由 (Provider local route)
-A Comate-managed compatibility route started automatically for an Agent session when the Agent's client protocol differs from the Provider's declared upstream format along a supported conversion path. The first supported path translates Codex Responses traffic to an OpenAI Chat Completions upstream. Route failure blocks dispatch and never falls back to another Agent, Provider, or protocol.
+A Provider can specify limits, capabilities and reasoning options for each OpenCode model. Presets may supply editable values. OpenCode uses its defaults for omitted settings.
 
 ### Provider 用量令牌 (provider usage token)
 Each Provider can carry a second credential alongside its coding API key (`authToken`): a usage token, a web-login session JWT obtained by logging into the provider's website through the embedded browser. It is stored encrypted at rest, used only to query the provider's billing/usage endpoint, and never leaves the server. The coding API key drives model calls; the usage token drives quota/billing reads. Kimi is the first provider to carry one, and this two-credential split is the pattern other providers' usage will follow.

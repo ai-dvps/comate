@@ -86,8 +86,6 @@ async function characterize(mode: Mode): Promise<{ recording: Recording; message
     model: 'characterization-model',
     credential: 'sentinel-characterization',
     baseUrl: `http://127.0.0.1:${address.port}`,
-    supportedEfforts: [],
-    speedSupported: false,
   };
   const driver = new OpencodeBackendDriver({
     directory: mkdtempSync(join(tmpdir(), 'comate-opencode-characterization-')),

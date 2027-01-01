@@ -91,55 +91,12 @@ describe('chat route new chat creation', { concurrency: false }, () => {
     assert.strictEqual(persisted?.approvalMode, 'auto');
   });
 
-  it('persists per-session Codex model, effort, and speed selections', async () => {
+  it('rejects a removed backend before creating a session', async () => {
     const handler = await importCreateSessionHandler();
     const res = createMockRes();
-
-    await handler({
-      params: { id: 'ws-1' },
-      body: {
-        prompt: 'Start Codex with selected controls',
-        backend: 'codex',
-        codexModel: 'gpt-5.6-codex',
-        codexEffort: 'high',
-        codexSpeed: 'fast',
-      },
-    }, res);
-
-    assert.strictEqual(res.statusCode, 201);
-    const session = res.jsonBody as { id: string };
-    const persisted = workspaceStore.getLocalSession(session.id);
-    assert.strictEqual(persisted?.codexModel, 'gpt-5.6-codex');
-    assert.strictEqual(persisted?.codexEffort, 'high');
-    assert.strictEqual(persisted?.codexSpeed, 'fast');
-  });
-
-  it('returns the stable Provider capability code for an invalid third-party Codex selection', async () => {
-    const handler = await importCreateSessionHandler();
-    const provider = workspaceStore.createProvider({
-      name: 'Kimi', authToken: 'secret',
-      configuration: {
-        schemaVersion: 1,
-        endpoints: { openai: { enabled: true, baseUrl: 'https://api.kimi.com/coding/v1', format: 'openai-chat-completions' } },
-        models: { codex: 'kimi-k2.5' }, openCode: { protocol: 'openai' }, claude: {},
-        codex: { effortByModel: { 'kimi-k2.5': ['high'] } },
-      },
-    });
-    const res = createMockRes();
-
-    await handler({
-      params: { id: 'ws-1' },
-      body: {
-        prompt: 'invalid effort', backend: 'codex', providerId: provider.id,
-        codexModel: 'kimi-k2.5', codexEffort: 'low',
-      },
-    }, res);
-
-    assert.strictEqual(res.statusCode, 409);
-    assert.deepStrictEqual(res.jsonBody, {
-      error: 'The selected effort is not available for this Provider model',
-      code: 'CODEX_EFFORT_UNSUPPORTED',
-    });
+    await handler({ params: { id: 'ws-1' }, body: { prompt: 'hello', backend: 'removed-agent' } }, res);
+    assert.strictEqual(res.statusCode, 400);
+    assert.deepStrictEqual(workspaceStore.listLocalSessions('ws-1'), []);
   });
 });
 

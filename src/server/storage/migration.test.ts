@@ -1352,7 +1352,7 @@ describe('Provider configuration migration v1', { concurrency: false }, () => {
     assert.strictEqual(provider.createdAt, fixture.timestamp);
     assert.strictEqual(provider.updatedAt, fixture.timestamp);
     assert.deepStrictEqual(provider.configuration!.models, {
-      claudeCode: 'legacy-model', codex: 'legacy-model', openCode: 'legacy-model',
+      claudeCode: 'legacy-model', openCode: 'legacy-model',
     });
     assert.deepStrictEqual(provider.configuration!.endpoints.anthropic, {
       enabled: true, baseUrl: 'https://legacy.example/v1',

@@ -1,12 +1,11 @@
-import type { Provider, ProviderCodexEffort, ProviderCodexModelProfile, ProviderEndpoint, ProviderOpenAiEndpoint, ProviderOpenCodeModelProfile } from '../models/provider.js';
+import type { Provider, ProviderEndpoint, ProviderOpenAiEndpoint, ProviderOpenCodeModelProfile } from '../models/provider.js';
 import type { BackendId } from './agent-backends.js';
 import { providerVendorFromProvenance, type ProviderVendorId } from './provider-presets.js';
 
 export type ProviderRouteMode =
   | 'direct-anthropic'
   | 'direct-openai-chat'
-  | 'direct-openai-responses'
-  | 'codex-chat-route';
+  | 'direct-openai-responses';
 
 export type ProviderUnavailableReason =
   | 'configuration-missing'
@@ -24,10 +23,7 @@ export interface ResolvedProviderBase {
   credential: string;
   baseUrl: string;
   vendorId?: ProviderVendorId;
-  supportedEfforts: readonly ProviderCodexEffort[];
-  codexModelProfile?: ProviderCodexModelProfile;
   openCodeModelProfile?: ProviderOpenCodeModelProfile;
-  speedSupported: false;
 }
 
 export type EffectiveProviderConfiguration =
@@ -40,12 +36,10 @@ export type EffectiveProviderConfiguration =
       reason: ProviderUnavailableReason;
       model?: string;
       vendorId?: ProviderVendorId;
-      supportedEfforts: readonly ProviderCodexEffort[];
-      speedSupported: false;
     };
 
 export type PublicProviderAvailability = Omit<EffectiveProviderConfiguration,
-  'credential' | 'baseUrl' | 'codexModelProfile' | 'openCodeModelProfile'>;
+  'credential' | 'baseUrl' | 'openCodeModelProfile'>;
 
 type ResolutionSelection = {
   endpoint?: ProviderEndpoint | ProviderOpenAiEndpoint;
@@ -63,14 +57,6 @@ function selectionFor(provider: Provider, agent: BackendId): ResolutionSelection
   if (!config) return {};
   if (agent === 'claude') {
     return { endpoint: config.endpoints.anthropic, model: config.models.claudeCode, mode: 'direct-anthropic' };
-  }
-  if (agent === 'codex') {
-    const endpoint = config.endpoints.openai;
-    return {
-      endpoint,
-      model: config.models.codex,
-      mode: endpoint?.format === 'openai-chat-completions' ? 'codex-chat-route' : 'direct-openai-responses',
-    };
   }
   if (agent === 'deepseek') {
     const model = config.models.deepseek;
@@ -106,8 +92,6 @@ export function resolveProviderForAgent(provider: Provider, agent: BackendId): E
     reason,
     ...(model ? { model } : {}),
     ...(vendorId ? { vendorId } : {}),
-    supportedEfforts: [],
-    speedSupported: false,
   });
   if (!config) return unavailable('configuration-missing');
   const selected = selectionFor(provider, agent);
@@ -126,9 +110,7 @@ export function resolveProviderForAgent(provider: Provider, agent: BackendId): E
   if (!selected.model?.trim()) return unavailable('model-missing');
   if (!provider.authToken.trim()) return unavailable('credential-missing', selected.model);
   if (!selected.mode) return unavailable('protocol-unsupported', selected.model);
-  const codexModelProfile = agent === 'codex' ? config.codex.modelProfiles?.[selected.model] : undefined;
   const openCodeModelProfile = agent === 'opencode' ? config.openCode.modelProfiles?.[selected.model] : undefined;
-  const supportedEfforts = codexModelProfile?.supportedEfforts ?? [];
   return {
     available: true,
     providerId: provider.id,
@@ -138,17 +120,13 @@ export function resolveProviderForAgent(provider: Provider, agent: BackendId): E
     credential: provider.authToken,
     baseUrl: selected.endpoint.baseUrl,
     ...(vendorId ? { vendorId } : {}),
-    supportedEfforts,
-    ...(codexModelProfile ? { codexModelProfile: structuredClone(codexModelProfile) } : {}),
     ...(openCodeModelProfile ? { openCodeModelProfile: structuredClone(openCodeModelProfile) } : {}),
-    speedSupported: false,
   };
 }
 
 export function providerAvailability(provider: Provider): Record<BackendId, PublicProviderAvailability> {
   return {
     claude: redactResolvedProvider(resolveProviderForAgent(provider, 'claude')),
-    codex: redactResolvedProvider(resolveProviderForAgent(provider, 'codex')),
     opencode: redactResolvedProvider(resolveProviderForAgent(provider, 'opencode')),
     deepseek: redactResolvedProvider(resolveProviderForAgent(provider, 'deepseek')),
   };
@@ -163,40 +141,20 @@ export function redactResolvedProvider(resolved: EffectiveProviderConfiguration)
     mode: resolved.mode,
     model: resolved.model,
     ...(resolved.vendorId ? { vendorId: resolved.vendorId } : {}),
-    supportedEfforts: resolved.supportedEfforts,
-    speedSupported: false,
   };
 }
 
-/** Append a protocol resource while preserving versioned base paths and avoiding duplicate suffixes. */
-export function providerResourceUrl(baseUrl: string, resource: 'models' | 'responses' | 'chat/completions'): string {
-  return appendProviderResource(baseUrl, resource);
-}
-
-function appendProviderResource(baseUrl: string, resource: string): string {
-  const url = new URL(baseUrl);
-  const baseSegments = url.pathname.split('/').filter(Boolean);
-  const resourceSegments = resource.split('/');
-  const overlapLimit = Math.min(baseSegments.length, resourceSegments.length);
-  let overlap = 0;
-  for (let size = overlapLimit; size > 0; size -= 1) {
-    if (baseSegments.slice(-size).join('/') === resourceSegments.slice(0, size).join('/')) {
-      overlap = size;
-      break;
-    }
+export function providerModelsUrl(
+  resolved: Extract<EffectiveProviderConfiguration, { available: true }>,
+): string {
+  const url = new URL(resolved.baseUrl);
+  const segments = url.pathname.split('/').filter(Boolean);
+  if (segments.at(-1) !== 'models') {
+    if (resolved.mode === 'direct-anthropic' && segments.at(-1) !== 'v1') segments.push('v1');
+    segments.push('models');
   }
-  url.pathname = `/${[...baseSegments, ...resourceSegments.slice(overlap)].join('/')}`;
+  url.pathname = '/' + segments.join('/');
   url.search = '';
   url.hash = '';
-  return url.toString().replace(/\/$/, '');
-}
-
-export function effectiveProviderResourceUrl(
-  resolved: Extract<EffectiveProviderConfiguration, { available: true }>,
-  resource: 'models' | 'responses' | 'chat/completions',
-): string {
-  return appendProviderResource(
-    resolved.baseUrl,
-    resolved.mode === 'direct-anthropic' && resource === 'models' ? 'v1/models' : resource,
-  );
+  return url.toString();
 }

@@ -46,14 +46,9 @@ test('the README presents the canonical product story before installation', () =
 });
 
 test('the README states current Agent and Provider boundaries', () => {
-  for (const agent of ['Claude Code', 'OpenCode', 'Codex']) {
+  for (const agent of ['Claude Code', 'OpenCode', 'DeepSeek Harness']) {
     assert.match(readme, new RegExp(`\\b${agent.replace(' ', '\\s+')}\\b`, 'i'), `README must name ${agent}`);
   }
-  assert.match(
-    readme,
-    /(?:experimental[^.\n]*Codex|Codex[^.\n]*experimental)/i,
-    'README must identify the Codex backend as experimental',
-  );
 
   assert.equal(
     providerPrerequisite.agentExecutionRequiresConfiguredProvider,

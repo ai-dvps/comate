@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useChatStore, promptImageDraftKey, newChatDraftSessionId } from '../stores/chat-store'
 import { prepareSkillManagerDraft, prepareSkillInstallDraft } from './skill-manager-draft'
 
-const createSession = vi.fn<(workspaceId: string, options: unknown) => Promise<never>>().mockResolvedValue({ ok: true, session: { id: 'management', backend: 'codex' } } as never)
+const createSession = vi.fn<(workspaceId: string, options: unknown) => Promise<never>>().mockResolvedValue({ ok: true, session: { id: 'management', backend: 'opencode' } } as never)
 beforeEach(() => {
   createSession.mockClear()
   useChatStore.setState({
-    sessions: { ws: [{ id: 'existing', backend: 'codex', providerId: 'provider' }] as never },
+    sessions: { ws: [{ id: 'existing', backend: 'opencode', providerId: 'provider' }] as never },
     activeSessionIds: { ws: 'existing' }, drafts: {}, imageDrafts: {}, isStreaming: {}, draftQueue: {}, createSession,
   })
 })
@@ -28,7 +28,7 @@ describe('skill-manager draft handoff', () => {
     expect(await prepareSkillManagerDraft('ws', 'Install from URL', 'skill-manager')).toBe('management')
     expect(useChatStore.getState().drafts.existing).toBe(before.drafts.existing)
     expect(useChatStore.getState().imageDrafts).toEqual(before.imageDrafts)
-    expect(createSession).toHaveBeenCalledWith('ws', { name: 'skill-manager', backend: 'codex', providerId: 'provider' })
+    expect(createSession).toHaveBeenCalledWith('ws', { name: 'skill-manager', backend: 'opencode', providerId: 'provider' })
     expect(useChatStore.getState().drafts.management).toBe('/skill-manager Install from URL')
   })
   it('keeps the source workspace fixed during an asynchronous handoff', async () => {

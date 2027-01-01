@@ -1,7 +1,5 @@
 import '../src/server/test-utils/test-env.js';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -11,19 +9,12 @@ import { createServer } from 'node:http';
 import { SqliteStore } from '../src/server/storage/sqlite-store.js';
 import { McpConfigService } from '../src/server/services/mcp-config-service.js';
 import { ManagedMcpGateway, MANAGED_MCP_AUTH_ENV } from '../src/server/services/managed-mcp-gateway.js';
-import { resolveCodexBinary } from '../src/server/utils/resolve-codex-binary.js';
-import { CodexRpcClient } from '../src/server/services/codex-rpc-client.js';
 import { OpencodeServerManager, opencodeFetch } from '../src/server/services/opencode-server-manager.js';
 import { query, type SDKUserMessage, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { resolveSdkBinary } from '../src/server/utils/resolve-sdk-binary.js';
 import { PushableIterator } from '../src/server/services/pushable-iterator.js';
 import { startManagedMcpHttpFixture } from './fixtures/managed-mcp-http-fixture.js';
 import { McpOAuthService } from '../src/server/services/mcp-oauth-service.js';
-import { ChatSseToResponses } from '../src/server/services/codex-chat-route/sse-transform.js';
-import { transformResponsesRequest } from '../src/server/services/codex-chat-route/request-transform.js';
-import { CodexBackendDriver, codexThreadConfig } from '../src/server/services/codex-adapter.js';
-import type { Options } from '@anthropic-ai/claude-agent-sdk';
-import type { CodexAppServerManager } from '../src/server/services/codex-app-server-manager.js';
 import { McpSessionCoordinator } from '../src/server/services/mcp-session-coordinator.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 
@@ -49,7 +40,7 @@ if (transport === 'oauth') {
 const gateway = new ManagedMcpGateway(config);
 gateway.authProvider = record => oauth.provider(record);
 const context = await gateway.register({ sessionId: 'native-proof', workspaceId: workspace.id,
-  directory: process.cwd(), generation: 'proof', backend: 'codex' });
+  directory: process.cwd(), generation: 'proof', backend: 'opencode' });
 context.authorizeTool = async (_name, input) => input;
 const app = express();
 app.use('/mcp/managed', gateway.router(token => token === 'native-proof-token'));
@@ -106,37 +97,6 @@ const verifyBoundaries = async (invoke: () => Promise<void>, refresh: (expected:
     }
   } finally { callDelay = 0; callMessage = ''; coordinator.dispose(); context.refreshInventory = undefined; }
 };
-app.post('/v1/responses', (req, res) => {
-  const converted = transformResponsesRequest({ ...req.body,
-    tools: req.body.tools.filter((tool: { name?: string }) => tool.name === 'mcp__comate_managed'),
-  }, { providerId: 'proof', credential: 'fixture', sessionId: context.sessionId });
-  const offered = converted.body.tools as Array<{ function: { name: string } }>;
-  const discover = offered.find(tool => tool.function.name.endsWith('__discover'))?.function.name;
-  const invoke = offered.find(tool => tool.function.name.endsWith('__invoke'))?.function.name;
-  assert.ok(discover && invoke);
-  const items = converted.body.messages as Array<{ role?: string; content?: string }>;
-  const lastUser = items.findLastIndex(item => item.role === 'user');
-  const outputs = items.slice(lastUser + 1).filter(item => item.role === 'tool');
-  if (outputs.length === 2) assert.ok(outputs[1].content?.includes(callMessage || 'codex-model-proof'), 'Codex model invocation did not reach the upstream tool');
-  let toolCall: { name: string; arguments: string; id: string } | undefined;
-  if (outputs.length === 0) toolCall = { name: discover, arguments: '{}', id: `discover_${Date.now()}` };
-  else if (outputs.length === 1) {
-    const output = outputs[0].content!;
-    const result = JSON.parse(output.slice(output.search(/[[{]/), Math.max(output.lastIndexOf('}'), output.lastIndexOf(']')) + 1));
-    const catalog = result.tools ? result : result.structuredContent ?? JSON.parse((Array.isArray(result) ? result : result.content)[0].text);
-    modelInventories.push(catalog.tools.map((tool: { name: string }) => tool.name));
-    const selected = catalog.tools.find((tool: Tool) => tool.description?.startsWith('first /')) ?? catalog.tools[0];
-    toolCall = { name: invoke, arguments: JSON.stringify({ tool: selected.name, arguments: { message: callMessage || 'codex-model-proof', delay: callDelay } }), id: `invoke_${Date.now()}` };
-  }
-  const converter = new ChatSseToResponses({ responseId: `resp_${Date.now()}`, model: 'proof', toolNames: converted.toolNames });
-  const delta = toolCall ? { tool_calls: [{ index: 0, id: toolCall.id, type: 'function', function: { name: toolCall.name, arguments: toolCall.arguments } }] }
-    : { role: 'assistant', content: 'proof complete' };
-  const chunk = { id: 'proof', model: 'proof', choices: [{ index: 0, delta, finish_reason: toolCall ? 'tool_calls' : 'stop' }] };
-  res.setHeader('Content-Type', 'text/event-stream');
-  for (const frame of converter.push(Buffer.from(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`))) res.write(frame);
-  for (const frame of converter.finish()) res.write(frame);
-  res.end();
-});
 app.post('/v1/chat/completions', (req, res) => {
   const tools = (req.body.tools ?? []).map((tool: { function: { name: string } }) => tool.function.name)
     .filter((name: string) => name.startsWith('comate-managed_'));
@@ -177,61 +137,14 @@ await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
 const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/mcp/managed/native-proof`;
 const base = new URL(url).origin;
 const isolated = await mkdtemp(path.join(tmpdir(), 'comate-mcp-native-'));
-const child = spawn(resolveCodexBinary()!, ['app-server'], { env: { ...process.env, CODEX_HOME: isolated,
-  [MANAGED_MCP_AUTH_ENV]: 'Bearer native-proof-token' }, stdio: ['pipe', 'pipe', 'pipe'] });
-child.stderr.resume();
-const rpc = new CodexRpcClient(child.stdout, child.stdin);
 try {
-  await rpc.request('initialize', { clientInfo: { name: 'managed-proof', version: '1' }, capabilities: { experimentalApi: true } });
-  rpc.notify('initialized');
-  const started = await rpc.request<{ thread: { id: string } }>('thread/start', {
-    cwd: isolated, approvalPolicy: 'never', sandbox: 'read-only',
-    modelProvider: 'proof', model: 'proof',
-    config: { model_providers: { proof: { name: 'proof', wire_api: 'responses', base_url: `${base}/v1`, requires_openai_auth: false } },
-      ...codexThreadConfig({ mcpServers: { 'comate-managed': { type: 'http', url } } } as Options) },
-  });
-  const threadId = started.thread.id;
-  const codexPrompt = async () => {
-    const completed = new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => { rpc.off('notification', onNotification); reject(new Error('Codex proof turn timed out')); }, 15_000);
-      const onNotification = (event: { method?: string; params?: { threadId?: string; turn?: { status?: string } } }) => {
-        if (event.method !== 'turn/completed' || event.params?.threadId !== threadId) return;
-        clearTimeout(timer); rpc.off('notification', onNotification);
-        if (event.params?.turn?.status !== 'completed') reject(new Error('Codex proof turn failed'));
-        else resolve();
-      };
-      rpc.on('notification', onNotification);
-    });
-    await rpc.request('turn/start', { threadId, input: [{ type: 'text', text: callMessage || 'MCP inventory proof', text_elements: [] }] });
-    await completed;
-  };
-  const list = async () => rpc.request<{ data: Array<{ name: string; tools: Record<string, { name: string }> }> }>('mcpServerStatus/list', { threadId });
-  const first = await list();
-  assert.deepEqual(Object.keys(first.data.find(item => item.name === 'comate-managed')!.tools).sort(), ['discover', 'invoke']);
-  const discovered = await rpc.request<{ structuredContent: { tools: Array<{ name: string }> } }>('mcpServer/tool/call', { threadId, server: 'comate-managed', tool: 'discover', arguments: {} });
-  const tool = discovered.structuredContent.tools[0].name;
-  const called = await rpc.request('mcpServer/tool/call', { threadId, server: 'comate-managed', tool: 'invoke', arguments: { tool, arguments: { message: 'native-proof' } } });
-  assert.ok(JSON.stringify(called).includes('native-proof'));
-  await codexPrompt();
-  assert.equal(modelInventories.at(-1)?.length, 1);
   const added = await config.save({ scope: 'global', name: 'second', enabled: true, connection: fixture });
   if (transport === 'oauth') {
     const operation = await oauth.start(added.id);
     assert.equal((await fetch(operation.authorizationUrl!)).status, 200);
   }
   context.records.set(added.id, store.mcp.get(added.id)!);
-  await gateway.notify(context);
-  await new Promise(resolve => setTimeout(resolve, 250));
-  await codexPrompt();
-  assert.equal(modelInventories.at(-1)?.length, 2);
-  console.log('Codex model inventory addition: passed');
-  console.log('Codex live discovery, model tool execution and addition: passed');
-  const verifier = new CodexBackendDriver({ directory: isolated, backendSessionId: threadId, onBackendSessionId: () => {},
-    manager: { request: rpc.request.bind(rpc) } as CodexAppServerManager });
-  await verifier.verifyManagedMcpInventory((await gateway.listTools(context.sessionId)).map(tool => tool.name));
-  await verifyBoundaries(codexPrompt, async expected => verifier.verifyManagedMcpInventory(expected.map(tool => tool.name)));
   const opencode = new OpencodeServerManager();
-  context.backend = 'opencode';
   try {
     const instance = await opencode.ensureServer('managed-proof', isolated, {
       env: { ...process.env, HOME: isolated, [MANAGED_MCP_AUTH_ENV]: 'Bearer native-proof-token' },
@@ -335,9 +248,6 @@ try {
   await checkHistory(isolated);
   await checkHistory(process.env.COMATE_DATA_DIR!);
 } finally {
-  rpc.close();
-  child.kill();
-  if (child.exitCode === null) await once(child, 'exit');
   await gateway.close(context.sessionId);
   server.closeAllConnections();
   await new Promise<void>(resolve => server.close(() => resolve()));

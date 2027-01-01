@@ -58,10 +58,6 @@ import { teardownServices } from './service-teardown.js';
 import { sessionCapabilityService } from './services/session-capability-service.js';
 import { botEscalationLedger } from './services/bot-escalation-ledger.js';
 import { createLoopbackAuthMiddleware } from './services/security/loopback-auth.js';
-import {
-  createProviderRouteHttpRouter,
-  providerRouteAcceptanceTransportFromEnv,
-} from './services/provider-route-http.js';
 import { botAuditLogger, LOOPBACK_AUDIT_BOT_ID } from './services/bot-audit-logger.js';
 import {
   createCorsOriginCallback,
@@ -129,10 +125,6 @@ void browserUploadStagingService.cleanupOrphans().catch((error) => {
 // message (Tauri shell) and a 0600 file in the data dir (dev Vite proxy).
 // Never injected into any session environment.
 const desktopToken = sessionCapabilityService.mintDesktopToken();
-const providerRouteAcceptanceTransport = providerRouteAcceptanceTransportFromEnv(
-  process.env.COMATE_PROVIDER_ROUTE_ACCEPTANCE_UPSTREAM,
-);
-delete process.env.COMATE_PROVIDER_ROUTE_ACCEPTANCE_UPSTREAM;
 
 // Remote-surface hardening (plan U9): Host whitelist (anti-DNS-rebinding) →
 // CORS app-origin matrix → state-changing source check. Header-only checks,
@@ -142,15 +134,6 @@ delete process.env.COMATE_PROVIDER_ROUTE_ACCEPTANCE_UPSTREAM;
 let boundPort: number | undefined;
 const getSelfPort = (): number | undefined => boundPort;
 
-// Route authorization verifies the TCP peer before reading Authorization or
-// request body data. Keep it ahead of every generic parser and origin guard.
-// U5 production route registry: authenticated per-generation Responses
-// capabilities terminate here and are converted to the immutable Provider
-// snapshot held by the registry. It must remain ahead of CORS and every body
-// parser so unauthorized connections cannot make the app consume their body.
-app.use('/provider-route', createProviderRouteHttpRouter({
-  ...(providerRouteAcceptanceTransport ? { transport: providerRouteAcceptanceTransport } : {}),
-}));
 app.use(hostHeaderGuard());
 // U6: HTTP-hosted browser MCP for both agent backends (Bearer token auth,
 // loopback; no browser Origin — mount ahead of the CORS/origin guards).
