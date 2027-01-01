@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Trash2, AlertTriangle, Loader2, Crown, RefreshCw } from 'lucide-react';
+import { Trash2, AlertTriangle, Loader2, Crown, RefreshCw, UserRound, Pencil } from 'lucide-react';
 import type { BotUser, BotChannel, BotRole } from '../stores/bot-store';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
@@ -19,6 +19,23 @@ interface BotUserListProps {
 }
 
 const CHANNELS: BotChannel[] = ['wecom', 'feishu'];
+
+function mappedId(member: BotUser) {
+  if (member.channelKey === 'feishu' && member.plaintextUserId === member.channelUserId) return null;
+  return member.plaintextUserId;
+}
+
+function MemberAvatar({ member }: { member: BotUser }) {
+  const [failed, setFailed] = useState(false);
+  const url = member.feishuProfile?.avatarUrl;
+  return (
+    <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent/10 text-sm font-medium text-accent">
+      {url && !failed ? (
+        <img src={url} alt="" className="size-full object-cover" referrerPolicy="no-referrer" loading="lazy" onError={() => setFailed(true)} />
+      ) : member.displayName ? Array.from(member.displayName)[0] : <UserRound className="size-4" />}
+    </span>
+  );
+}
 
 export default function BotUserList({
   botId,
@@ -116,7 +133,7 @@ export default function BotUserList({
 
   const handleStartEdit = (member: BotUser) => {
     const key = `${member.channelKey}:${member.channelUserId}`;
-    setEditingPlaintext((prev) => ({ ...prev, [key]: member.plaintextUserId ?? '' }));
+    setEditingPlaintext((prev) => ({ ...prev, [key]: mappedId(member) ?? '' }));
     setFormError(null);
   };
 
@@ -157,7 +174,7 @@ export default function BotUserList({
   const handlePlaintextBlur = (member: BotUser) => {
     const key = `${member.channelKey}:${member.channelUserId}`;
     const value = editingPlaintext[key]?.trim() ?? '';
-    if (value && value !== (member.plaintextUserId ?? '')) {
+    if (value && value !== mappedId(member)) {
       handlePlaintextSave(member);
     } else {
       handlePlaintextCancel(member);
@@ -184,7 +201,7 @@ export default function BotUserList({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-xs font-medium text-text-secondary">{t('bots.membersTitle')}</h4>
         <div className="flex items-center gap-2">
           <button
@@ -271,17 +288,31 @@ export default function BotUserList({
                   const isTransferConfirm =
                     transferTarget?.channel === member.channelKey &&
                     transferTarget?.newOwnerChannelUserId === member.channelUserId;
-                  const isPending = member.resolutionStatus === 'pending';
+                  const feishu = member.channelKey === 'feishu';
+                  const profile = member.feishuProfile;
+                  const plaintext = mappedId(member);
+                  const isPending = feishu ? !member.displayName && !plaintext : member.resolutionStatus === 'pending';
+                  const details = [profile?.department, profile?.jobTitle].filter(Boolean).join(' · ');
                   const isEditingPlaintext = key in editingPlaintext;
                   return (
                     <div key={key} className="px-3 py-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex flex-col gap-1.5 min-w-0">
-                          <div className="flex items-center gap-3 flex-wrap">
-                            <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-surface-hover text-text-tertiary">
+                      <div className="flex items-start gap-2">
+                        {feishu && <MemberAvatar key={profile?.syncedAt} member={member} />}
+                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                          <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
+                            {!feishu && <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-surface-hover text-text-tertiary">
                               {member.channelKey}
-                            </span>
-                            <span className="text-xs text-text-primary font-mono">{member.channelUserId}</span>
+                            </span>}
+                            {feishu ? (
+                              <span className="text-sm font-medium text-text-primary [overflow-wrap:anywhere]">
+                                {member.displayName || plaintext || t('bots.fs.unknownMember')}
+                                {!!profile?.alternateNames?.length && <span className="ml-1.5 text-xs font-normal text-text-secondary">
+                                  {profile.alternateNames.join(' · ')}
+                                </span>}
+                              </span>
+                            ) : (
+                              <span className="break-all text-xs text-text-primary font-mono">{member.channelUserId}</span>
+                            )}
                             {member.roleKey === 'owner' ? (
                               <span className="inline-flex items-center gap-1 text-[10px] font-medium text-warning">
                                 <Crown className="w-3 h-3" />
@@ -324,7 +355,11 @@ export default function BotUserList({
                               {isPending ? t('bots.pending') : t('bots.resolved')}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2 flex-wrap">
+                          {details && <div className="text-xs text-text-secondary [overflow-wrap:anywhere]">{details}</div>}
+                          <div className="flex flex-wrap items-center gap-2">
+                            {feishu && (
+                              <span className="break-all font-mono text-[11px] text-text-tertiary">{member.channelUserId}</span>
+                            )}
                             {isEditingPlaintext ? (
                               <input
                                 autoFocus
@@ -334,26 +369,29 @@ export default function BotUserList({
                                 onKeyDown={(e) => handlePlaintextKeyDown(member, e)}
                                 placeholder={t('bots.plaintextUserIdPlaceholder')}
                                 disabled={savingPlaintextKey === key || isSaving}
-                                className="min-w-[120px] px-2 py-1 text-xs bg-bg border border-border rounded focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
+                                className="min-w-0 max-w-full px-2 py-1 text-xs bg-bg border border-border rounded focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
                               />
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => handleStartEdit(member)}
                                 disabled={isSaving}
-                                className="inline-flex items-center gap-2 text-left disabled:opacity-50"
+                                title={t('bots.plaintextUserIdPlaceholder')}
+                                className="inline-flex min-w-0 items-center gap-2 text-left disabled:opacity-50"
                               >
-                                {member.plaintextUserId ? (
+                                {plaintext && (!feishu || (member.displayName && plaintext !== member.displayName)) ? (
                                   <>
-                                    <span className="text-[11px] font-mono text-text-secondary">
-                                      {member.plaintextUserId}
+                                    <span className="break-all text-[11px] font-mono text-text-secondary">
+                                      {plaintext}
                                     </span>
-                                    {member.displayName && (
+                                    {!feishu && member.displayName && (
                                       <span className="text-[11px] text-text-secondary">
                                         ({member.displayName})
                                       </span>
                                     )}
                                   </>
+                                ) : feishu ? (
+                                  <Pencil aria-label={t('bots.plaintextUserIdPlaceholder')} className="size-3 text-text-tertiary hover:text-text-primary" />
                                 ) : (
                                   <span className="text-[11px] text-text-tertiary italic">
                                     {t('bots.plaintextUserIdPlaceholder')}
@@ -366,6 +404,7 @@ export default function BotUserList({
                         <button
                           type="button"
                           onClick={() => handleRemove(member)}
+                          aria-label={t('bots.removeMember', { name: member.displayName || member.channelUserId })}
                           disabled={removing === key || isSaving}
                           className="p-1.5 rounded-md text-text-tertiary hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
                         >
@@ -430,6 +469,9 @@ export default function BotUserList({
                     </div>
                   );
                 })}
+                {groupChannel === 'feishu' && items.some(m => !m.displayName && !mappedId(m)) && (
+                  <p className="px-3 py-2 text-[11px] text-text-secondary">{t('bots.fs.memberNameHint')}</p>
+                )}
               </div>
             )}
           </div>

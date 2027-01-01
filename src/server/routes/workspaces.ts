@@ -449,8 +449,8 @@ router.get('/:id/feishu/users', async (req, res) => {
     const result = users.map((u) => ({
       openId: u.channelUserId,
       userId: u.plaintextUserId ?? undefined,
-      name: u.plaintextUserId ?? undefined,
-      namePending: !u.plaintextUserId,
+      name: u.displayName ?? u.plaintextUserId ?? undefined,
+      namePending: u.resolutionStatus === 'pending',
     }));
 
     res.json({ users: result });

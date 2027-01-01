@@ -30,7 +30,7 @@ function check<T extends { code?: number }>(result: T): T {
   return result;
 }
 
-function client(config: FeishuChannelConfig) {
+export function createFeishuClient(config: FeishuChannelConfig) {
   if (!config.appId || !config.appSecret) throw new Error('Missing credentials');
   // Never verify a changed secret with an app-ID-only cached token, or log
   // the SDK's request objects (they can include authorization headers).
@@ -56,7 +56,7 @@ interface BotInfo {
 
 export const feishuAccess = {
   async inspect(config: FeishuChannelConfig): Promise<FeishuAccess> {
-    const api = client(config);
+    const api = createFeishuClient(config);
     const { bot } = check(await api.request<BotInfo>({ url: '/open-apis/bot/v3/info', method: 'GET' }));
     if (!bot?.open_id || !bot.app_name?.trim()) throw new Error('Missing identity');
     const result: FeishuAccess = {
@@ -85,12 +85,12 @@ export const feishuAccess = {
   },
 
   async apply(config: FeishuChannelConfig) {
-    check(await client(config).application.v6.scope.apply());
+    check(await createFeishuClient(config).application.v6.scope.apply());
   },
 
   async menu(config: FeishuChannelConfig, openId: string, operation: 'read' | 'publish' | 'reset',
     keys: FeishuMenuKey[] = []): Promise<FeishuMenu> {
-    const api = client(config).bot.v3.botMenu;
+    const api = createFeishuClient(config).bot.v3.botMenu;
     const params = { user_id_type: 'open_id' as const };
     if (operation === 'reset') {
       check(await api.deleteBotMenu({ params, data: { user_id: openId } }));

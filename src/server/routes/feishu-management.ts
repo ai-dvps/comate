@@ -3,6 +3,7 @@ import { FEISHU_MENU_KEYS, FEISHU_OPTIONAL, type FeishuMenuKey } from '@comate/a
 import { botService, BotValidationError } from '../services/bot-service.js';
 import { feishuScans, officialDomain } from '../services/feishu-scan.js';
 import { feishuAccess, provisionFeishuMenu } from '../services/feishu-access.js';
+import { feishuUserResolver } from '../services/feishu-user-resolver.js';
 import type { BotChannelSettings, FeishuChannelConfig } from '../models/bot.js';
 import { store } from '../storage/sqlite-store.js';
 
@@ -93,6 +94,11 @@ feishuManagement.post('/:id/feishu/:action', async (req, res) => {
     return res.status(409).json({ error: 'Feishu settings changed' });
   }
   try {
+    if (action === 'members') {
+      const result = await feishuUserResolver.sync(id, botService.listMembers(id), input.refresh === true);
+      if (!matches(id, config)) return res.status(409).json({ error: 'Feishu settings changed' });
+      return res.json({ ...result, members: result.resolved ? botService.listMembers(id) : undefined });
+    }
     if (action === 'access') {
       const info = await feishuAccess.inspect(config);
       if (!matches(id, config)) return res.status(409).json({ error: 'Feishu settings changed' });

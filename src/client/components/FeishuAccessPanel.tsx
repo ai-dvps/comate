@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bot, ChevronDown, ListChecks, QrCode, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
-  FEISHU_MENU_KEYS, FEISHU_MENU_SCOPES, FEISHU_OPTIONAL, FEISHU_REQUIRED, FEISHU_SCOPES,
+  FEISHU_MENU_KEYS, FEISHU_MENU_SCOPES, FEISHU_OPTION_SCOPES, FEISHU_REQUIRED, FEISHU_SCOPES,
   type FeishuMenu, type FeishuMenuKey,
 } from '@comate/api-contracts';
 import { useBotStore, type BotUser } from '../stores/bot-store';
@@ -85,7 +85,7 @@ function Permissions({ identity, onAuthorize, disabled, expanded }: {
       </summary>
       <div className="space-y-3 pb-3">
         {!scopes && <p className="text-warning">{t(failed || info ? 'scopesError' : 'syncing')}</p>}
-        {[...FEISHU_REQUIRED, ...FEISHU_MENU_SCOPES, ...FEISHU_OPTIONAL].map(key => (
+        {[...FEISHU_REQUIRED, ...FEISHU_MENU_SCOPES, ...new Set(Object.values(FEISHU_OPTION_SCOPES).flat())].map(key => (
           <div key={key} className="flex flex-wrap items-start justify-between gap-x-2">
             <div className="min-w-0">{t(`scopes.${key}`)}
               <code className="block break-all text-[10px] text-text-tertiary">{FEISHU_SCOPES[key]}</code>

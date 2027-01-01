@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Feishu members** — Comate now displays names instead of repeating Open IDs. Opening bot settings refreshes missing profiles. Optional directory permissions add aliases, avatars, primary departments and job titles.
 - **Feishu avatars** — Bot settings now load profile pictures from Feishu and show a default icon if the image is unavailable. Refresh the profile to retry.
 - **Feishu** — All enabled bots reconnect on startup. Messages, card actions and menu selections use the workspace assigned to the receiving bot.
 

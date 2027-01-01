@@ -45,7 +45,7 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
   const activeSessionIsBot = activeSession ? isBotSession(activeSession.source) : false
   const activeSessionIsFeishu = activeSession?.source === 'feishu'
   const [botUser, setBotUser] = useState<{
-    userId: string; lastSeenAt: string | null; botId?: string; botName?: string
+    userId: string; name?: string; lastSeenAt: string | null; botId?: string; botName?: string
   } | null>(null)
   const syncedName = useBotStore(s => botUser?.botId && s.bots.find(bot => bot.id === botUser.botId)?.name)
   const botName = activeSessionIsFeishu
@@ -181,9 +181,9 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
         const endpoint = activeSessionIsFeishu ? 'feishu-user' : 'wecom-user'
         const res = await fetch(`/api/workspaces/${workspaceId}/sessions/${activeSessionId}/${endpoint}`, { signal: controller.signal })
         if (!res.ok) return
-        const data = (await res.json()) as { userId?: string; lastSeenAt?: string | null; botId?: string; botName?: string }
+        const data = (await res.json()) as { userId?: string; name?: string; lastSeenAt?: string | null; botId?: string; botName?: string }
         if (!controller.signal.aborted && data.userId) {
-          setBotUser({ userId: data.userId, lastSeenAt: data.lastSeenAt ?? null, botId: data.botId, botName: data.botName })
+          setBotUser({ userId: data.userId, name: data.name, lastSeenAt: data.lastSeenAt ?? null, botId: data.botId, botName: data.botName })
         }
       } catch {
         // silently ignore

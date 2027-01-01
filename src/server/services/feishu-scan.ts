@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { registerApp } from '@larksuiteoapi/node-sdk';
-import { FEISHU_MENU_SCOPES, FEISHU_REQUIRED, FEISHU_SCOPES, type FeishuOption } from '@comate/api-contracts';
+import { FEISHU_MENU_SCOPES, FEISHU_OPTION_SCOPES, FEISHU_REQUIRED, FEISHU_SCOPES, type FeishuOption } from '@comate/api-contracts';
 import type { FeishuChannelConfig } from '../models/bot.js';
 
 export interface FeishuScanOptions {
@@ -56,9 +56,10 @@ export class FeishuScans {
         }),
         addons: {
           ...(!existing && { preset: false }),
-          scopes: { tenant: [
-            ...FEISHU_REQUIRED, ...(autoMenu ? FEISHU_MENU_SCOPES : []), ...optional,
-          ].map(key => FEISHU_SCOPES[key]) },
+          scopes: { tenant: [...new Set([
+            ...FEISHU_REQUIRED, ...(autoMenu ? FEISHU_MENU_SCOPES : []),
+            ...optional.flatMap(key => FEISHU_OPTION_SCOPES[key]),
+          ])].map(key => FEISHU_SCOPES[key]) },
           events: { items: { tenant: ['im.message.receive_v1', 'application.bot.menu_v6'] } },
           callbacks: { items: ['card.action.trigger'] },
         },

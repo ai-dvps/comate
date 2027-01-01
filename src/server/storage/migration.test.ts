@@ -309,6 +309,31 @@ describe('unified schema migration', { concurrency: false }, () => {
     dbPath = join(dbDir, 'data.db');
   });
 
+  it('upgrades existing Feishu members without changing the owner or Open ID', () => {
+    const initial = new SqliteStore(dbPath);
+    const bot = initial.createBot({ name: 'Legacy' });
+    const member = initial.createBotUser({
+      botId: bot.id, channelId: initial.getBotChannelByKey(bot.id, 'feishu')!.id,
+      roleId: initial.getBotRoleByKey(bot.id, 'owner')!.id, channelUserId: 'ou_legacy',
+    });
+    const db = openRawDb(initial);
+    db.exec('ALTER TABLE bot_users DROP COLUMN feishu_profile_json; UPDATE bot_users SET plaintext_user_id = channel_user_id');
+    db.close();
+
+    const upgraded = new SqliteStore(dbPath);
+    assert.equal(upgraded.getBotUser(member.id)?.resolutionStatus, 'pending');
+    upgraded.updateBotUser(member.id, { feishuProfile: { displayName: 'Alice', syncedAt: 1 } });
+    openRawDb(upgraded).close();
+
+    const reopened = new SqliteStore(dbPath);
+    const owner = reopened.getBotUser(member.id)!;
+    assert.equal(owner.roleKey, 'owner');
+    assert.equal(owner.channelUserId, 'ou_legacy');
+    assert.equal(owner.displayName, 'Alice');
+    assert.equal(owner.resolutionStatus, 'resolved');
+    openRawDb(reopened).close();
+  });
+
   it('rewrites a representative legacy database into the unified schema', () => {
     const { seedDb } = prepareLegacyDb(dbPath);
     const store = triggerMigration(seedDb, dbPath);

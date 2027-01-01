@@ -240,6 +240,10 @@ describe('chat route bot user info', { concurrency: false }, () => {
     const body = res.jsonBody as { userId: string; name: string | null };
     assert.strictEqual(body.userId, feishuUserId);
     assert.strictEqual(body.name, null);
+    workspaceStore.updateBotUser(user.id, { feishuProfile: { displayName: 'Alice', syncedAt: 1 } });
+    const refreshed = createMockRes();
+    await handler({ params: { id: workspaceId, sessionId: session.id } }, refreshed);
+    assert.deepStrictEqual(refreshed.jsonBody, { userId: feishuUserId, name: 'Alice' });
   });
 });
 

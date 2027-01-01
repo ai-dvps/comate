@@ -716,6 +716,10 @@ export class SqliteStore {
     this.migrateBotSettingsColumn();
     this.migrateBotMembersChannelColumns();
     this.migrateToUnifiedSchema();
+    const botUserColumns = this.db.pragma('table_info(bot_users)') as { name: string }[];
+    if (botUserColumns.length && !botUserColumns.some(c => c.name === 'feishu_profile_json')) {
+      this.db.exec('ALTER TABLE bot_users ADD COLUMN feishu_profile_json TEXT');
+    }
     this.migrateBrowserAuditSchema();
     this.migrateTodosGlobalSchema();
     this.migrateTodoContentColumn();
@@ -1722,6 +1726,7 @@ export class SqliteStore {
           role_id TEXT NOT NULL,
           channel_user_id TEXT NOT NULL,
           plaintext_user_id TEXT,
+          feishu_profile_json TEXT,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
         )
@@ -3982,6 +3987,10 @@ export class SqliteStore {
     if (!existing) return null;
     const now = new Date().toISOString();
     const encrypted = encryptChannelSettings(config);
+    if (existing.channelKey === 'feishu' && (existing.config.feishu?.appId !== config.feishu?.appId ||
+        existing.config.feishu?.serverUrl !== config.feishu?.serverUrl)) {
+      this.db.prepare('UPDATE bot_users SET feishu_profile_json = NULL WHERE channel_id = ?').run(id);
+    }
     this.db.prepare(`
       UPDATE bot_channels SET config_json = ?, updated_at = ? WHERE id = ?
     `).run(JSON.stringify(encrypted), now, id);
@@ -4047,6 +4056,7 @@ export class SqliteStore {
     const roleKey = (roleRow?.role_key ?? 'normal') as import('../models/bot.js').BotRoleKey;
     const channelRow = this.db.prepare('SELECT channel_key FROM bot_channels WHERE id = ?').get(input.channelId) as { channel_key: string } | undefined;
     const channelKey = (channelRow?.channel_key ?? 'wecom') as import('../models/bot.js').BotChannelKey;
+    const plaintext = channelKey === 'feishu' && input.plaintextUserId === input.channelUserId ? null : input.plaintextUserId;
     const user: BotUser = {
       id: uuidv4(),
       botId: input.botId,
@@ -4054,11 +4064,11 @@ export class SqliteStore {
       channelKey,
       roleId: input.roleId,
       channelUserId: input.channelUserId,
-      plaintextUserId: input.plaintextUserId ?? null,
+      plaintextUserId: plaintext ?? null,
       createdAt: now,
       updatedAt: now,
       roleKey,
-      resolutionStatus: input.plaintextUserId ? 'resolved' : 'pending',
+      resolutionStatus: plaintext ? 'resolved' : 'pending',
     };
     this.db.prepare(`
       INSERT INTO bot_users (id, bot_id, channel_id, role_id, channel_user_id, plaintext_user_id, created_at, updated_at)
@@ -4113,6 +4123,10 @@ export class SqliteStore {
     if (input.plaintextUserId !== undefined) {
       sets.push('plaintext_user_id = ?');
       values.push(input.plaintextUserId);
+    }
+    if (input.feishuProfile && existing.channelKey === 'feishu') {
+      sets.push('feishu_profile_json = ?');
+      values.push(JSON.stringify(input.feishuProfile));
     }
     if (sets.length === 0) return existing;
     sets.push('updated_at = ?');
@@ -5180,6 +5194,7 @@ interface RawBotUserRow {
   role_id: string;
   channel_user_id: string;
   plaintext_user_id: string | null;
+  feishu_profile_json: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -5187,6 +5202,11 @@ interface RawBotUserRow {
 function parseBotUserRow(row: RawBotUserRow, db: Database.Database): BotUser {
   const roleRow = db.prepare('SELECT role_key FROM bot_roles WHERE id = ?').get(row.role_id) as { role_key: string } | undefined;
   const channelRow = db.prepare('SELECT channel_key FROM bot_channels WHERE id = ?').get(row.channel_id) as { channel_key: string } | undefined;
+  const feishu = channelRow?.channel_key === 'feishu';
+  // Older builds cached basic_batch's echoed Open ID as a resolved ID.
+  const plaintext = feishu && row.plaintext_user_id === row.channel_user_id ? null : row.plaintext_user_id;
+  const profile = feishu && row.feishu_profile_json
+    ? safeJsonParse<BotUser['feishuProfile']>(row.feishu_profile_json, undefined) : undefined;
   return {
     id: row.id,
     botId: row.bot_id,
@@ -5194,11 +5214,12 @@ function parseBotUserRow(row: RawBotUserRow, db: Database.Database): BotUser {
     channelKey: (channelRow?.channel_key ?? 'wecom') as BotChannelKey,
     roleId: row.role_id,
     channelUserId: row.channel_user_id,
-    plaintextUserId: row.plaintext_user_id,
+    plaintextUserId: plaintext,
+    ...(profile && { displayName: profile.displayName, feishuProfile: profile }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     roleKey: (roleRow?.role_key ?? 'normal') as BotRoleKey,
-    resolutionStatus: row.plaintext_user_id ? 'resolved' : 'pending',
+    resolutionStatus: profile?.displayName || plaintext ? 'resolved' : 'pending',
   };
 }
 

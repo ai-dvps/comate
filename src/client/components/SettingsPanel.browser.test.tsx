@@ -166,6 +166,45 @@ it('links Feishu by ticket and manages permissions and per-user menus without ex
   expect(requests['DELETE /api/bots/feishu/scan']).toEqual({ id: 'ticket' })
 }, 15000)
 
+it('repairs Feishu member names on entry, reuses them in menus and refreshes them on demand', async () => {
+  const selected = { ...bot, channelSettings: { feishu: { enabled: true, appId: 'cli_demo', appSecret: true as const } } }
+  const member = {
+    id: 'member', channelKey: 'feishu', roleKey: 'owner', channelUserId: 'ou_' + 'a'.repeat(32),
+    plaintextUserId: null, resolutionStatus: 'pending',
+  }
+  const syncs: boolean[] = []
+  useBotStore.setState({ bots: [selected], fetchMembers: useBotStore.getInitialState().fetchMembers })
+  vi.mocked(fetch).mockImplementation(async (path, init) => {
+    if (path === '/api/bots/support') return Response.json({ bot: selected, members: [member] })
+    if (path === '/api/bots/support/feishu/members') {
+      const { appId, refresh } = JSON.parse(String(init?.body))
+      expect(appId).toBe('cli_demo')
+      syncs.push(refresh)
+      const displayName = refresh ? 'Alice Chen' : 'Alice'
+      return Response.json({ members: [{ ...member, displayName, resolutionStatus: 'resolved',
+        feishuProfile: { displayName, department: 'Design', avatarUrl: '/feishu-icon.svg', syncedAt: 1 },
+      }] })
+    }
+    return Response.json({ botName: 'Remote bot', openId: 'ou_profile', scopes: [] })
+  })
+  const { container } = renderSettings()
+  click('Bots')
+  click('Members')
+  await screen.findByText('Alice')
+  expect(screen.getAllByText(member.channelUserId)).toHaveLength(1)
+  expect(screen.getByText('Design')).toBeInTheDocument()
+  for (const width of [1024, 662, 360]) {
+    container.style.width = width + 'px'
+    const card = screen.getByText('Owner assigned').parentElement!.parentElement!
+    expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth)
+  }
+  fireEvent.click(screen.getByTitle('Refresh members'))
+  await screen.findByText('Alice Chen')
+  expect(syncs).toEqual([false, true])
+  click('Channels')
+  expect(screen.getByText(/· Alice Chen/)).toBeInTheDocument()
+})
+
 it('shows a fallback for a broken Feishu avatar and retries the same URL on profile refresh', async () => {
   useBotStore.setState({ bots: [{ ...bot, channelSettings: {
     feishu: { enabled: true, appId: 'cli_demo', appSecret: true },

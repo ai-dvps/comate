@@ -87,7 +87,7 @@ describe('FeishuBotService', () => {
   let activeSessions: Map<string, string>;
   let userSessions: Array<{ workspaceId: string; userId: string; sessionId: string }>;
   let sessionOwners: Map<string, string[]>;
-  let resolverCalls: Array<{ workspaceId: string; openId: string }>;
+  let resolverCalls: Array<{ botId: string; openId: string }>;
 
   let larkCalls: Array<{ method: string; args: unknown }>;
   let botId: string;
@@ -183,8 +183,8 @@ describe('FeishuBotService', () => {
     getFeishuBotUserId = (openId: string) =>
       workspaceStore.getBotUserByChannelIdentity(botId, feishuChannelId, openId)!.id;
 
-    feishuUserResolver.resolveOnMessage = async (workspaceId: string, openId: string) => {
-      resolverCalls.push({ workspaceId, openId });
+    feishuUserResolver.resolveOnMessage = async (botId: string, openId: string) => {
+      resolverCalls.push({ botId, openId });
     };
 
     workspaceStore.get = async () => workspace;
@@ -1078,7 +1078,7 @@ describe('FeishuBotService', () => {
       assert.strictEqual(user.channelUserId, feishuUserId);
 
       assert.strictEqual(resolverCalls.length, 1);
-      assert.strictEqual(resolverCalls[0].workspaceId, workspace.id);
+      assert.strictEqual(resolverCalls[0].botId, botId);
       assert.strictEqual(resolverCalls[0].openId, feishuUserId);
     });
 

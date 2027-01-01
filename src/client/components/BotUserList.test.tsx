@@ -257,6 +257,36 @@ describe('BotUserList', () => {
     expect(baseProps.onSetPlaintext).not.toHaveBeenCalled();
   });
 
+  it('never duplicates a Feishu Open ID or treats it as a resolved name', () => {
+    const member: BotUser = {
+      id: 'owner', botId: 'bot-1', channelId: 'f', roleId: 'r', channelKey: 'feishu',
+      channelUserId: 'ou_owner', plaintextUserId: 'ou_owner', roleKey: 'owner',
+      resolutionStatus: 'resolved', createdAt: '', updatedAt: '',
+    };
+    renderWithI18n(<BotUserList {...baseProps} members={[member]} />);
+    expect(screen.getAllByText('ou_owner')).toHaveLength(1);
+    expect(screen.queryByText('Resolved')).not.toBeInTheDocument();
+    expect(screen.getByText('Pending')).toBeVisible();
+  });
+
+  it('shows a name, localized aliases and optional organization details without an employee ID', () => {
+    const member: BotUser = {
+      id: 'owner', botId: 'bot-1', channelId: 'f', roleId: 'r', channelKey: 'feishu',
+      channelUserId: 'ou_owner', plaintextUserId: null, displayName: 'Alice', roleKey: 'owner',
+      resolutionStatus: 'resolved', createdAt: '', updatedAt: '',
+      feishuProfile: { displayName: 'Alice', alternateNames: ['林悦'], department: 'Research', jobTitle: 'Engineer',
+        avatarUrl: 'https://s1.feishucdn.com/static-resource/avatar', syncedAt: 10 },
+    };
+    const { container } = renderWithI18n(<BotUserList {...baseProps} members={[member]} />);
+    expect(screen.getByText('Alice')).toBeVisible();
+    expect(screen.getByText('林悦')).toBeVisible();
+    expect(screen.getByText('Research · Engineer')).toBeVisible();
+    expect(screen.getAllByText('ou_owner')).toHaveLength(1);
+    expect(screen.getByText('Resolved')).toBeVisible();
+    fireEvent.error(container.querySelector('img')!);
+    expect(screen.getByText('A')).toBeVisible();
+  });
+
   it('shows resolved plaintext and display name', () => {
     const members: BotUser[] = [
       { id: 'user-1', botId: 'bot-1', channelId: 'chan-1', roleId: 'role-1', channelKey: 'feishu', channelUserId: 'ou-1', roleKey: 'normal', plaintextUserId: 'user-1', displayName: 'Alice', resolutionStatus: 'resolved', createdAt: '', updatedAt: '' },
@@ -264,6 +294,6 @@ describe('BotUserList', () => {
     renderWithI18n(<BotUserList {...baseProps} members={members} />);
 
     expect(screen.getByText('user-1')).toBeInTheDocument();
-    expect(screen.getByText('(Alice)')).toBeInTheDocument();
+    expect(screen.getByText('Alice')).toBeInTheDocument();
   });
 });

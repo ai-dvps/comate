@@ -44,7 +44,15 @@ Expand **Feishu permissions** and check that **Required** shows **3/3**. Member 
 | `application:bot.menu:readonly` | Read a member’s personal menu |
 | `application:bot.menu:write` | Publish, replace or reset a personal menu |
 | `contact:user.basic_profile:readonly` | Read member names |
+| `directory:employee:read` | Look up existing members by Open ID |
+| `directory:employee.base.base:read` | Read names, aliases and avatars |
+| `directory:employee.base.department:read`, `directory:department.name:read` | Show the primary department name |
+| `directory:employee.work.job_title:read`, `directory:job_title.base:read` | Show the job title |
 | `application:application:self_manage` | Manage the app’s own resources so Comate can look up the description and app owner |
+
+### Sync member profiles
+
+Comate refreshes missing or outdated member profiles when you open bot settings. If **Members** only shows Open IDs, open **Channels → Feishu → Add access via QR** and select **Read member names**. Choose the additional options if you need avatars, aliases, primary departments or job titles. Once approved, select **Members → Refresh members**. The owner stays assigned. Feishu returns only the fields within the [app’s permissions and visibility range](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/directory-v1/employee/mget?lang=en-US).
 
 ## Publish personalized menus
 
@@ -78,7 +86,7 @@ Under **Permissions & Scopes**, request the first three [app permissions](#manag
 
 <BotScreenshot name="feishu-scope" alt="Search for the send permission and check its status" />
 
-**Optional member details.** To display names in Comate, request `contact:user.basic_profile:readonly`. Add `contact:user.employee_id:readonly` if you also need the organization’s `user_id` field. See [Feishu’s user lookup reference](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/contact-v3/user/basic_batch?lang=en-US).
+**Optional member details.** For names alone, request `contact:user.basic_profile:readonly`. Comate [looks up names by Open ID](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/contact-v3/user/basic_batch?lang=en-US), so members keep their sessions when their names change.
 
 ## Connect Comate
 

@@ -599,54 +599,29 @@ export class BotService {
     return this.setMemberPlaintext(pair.bot.id, channelKey, channelUserId, plaintextUserId);
   }
 
-  async resolvePendingMembers(
-    botId: string,
-    feishuResolver?: (workspaceId: string, openId: string) => Promise<{ userId: string; name: string } | null>,
-  ): Promise<{ resolved: number; failed: number }> {
+  async resolvePendingMembers(botId: string): Promise<{ resolved: number; failed: number }> {
     const bot = this.store.getBot(botId);
-    if (!bot) {
-      throw new BotNotFoundError(botId);
+    if (!bot) throw new BotNotFoundError(botId);
+
+    const members = this.listMembers(botId).filter(m => m.resolutionStatus === 'pending');
+    const feishu = members.filter(m => m.channelKey === 'feishu');
+    const result = { resolved: 0, failed: 0 };
+    if (feishu.length) {
+      const { feishuUserResolver } = await import('./feishu-user-resolver.js');
+      Object.assign(result, await feishuUserResolver.sync(botId, feishu));
     }
-
-    const members = this.listMembers(botId).filter((m) => m.resolutionStatus === 'pending');
-
-    const resolveFeishu =
-      feishuResolver ??
-      (async (workspaceId: string, openId: string) => {
-        const { feishuBotService } = await import('./feishu-bot-service.js');
-        return feishuBotService.resolveFeishuUserName(botId, workspaceId, openId);
-      });
-
-    let resolved = 0;
-    let failed = 0;
 
     for (const member of members) {
-      const channel = this.store.getBotChannel(member.channelId);
-      if (!channel) {
-        failed++;
-        continue;
-      }
+      if (member.channelKey !== 'wecom') continue;
       try {
-        if (channel.channelKey === 'wecom') {
-          await wecomUserResolver.resolveImmediate(bot.activeWorkspaceId ?? '', member.channelUserId);
-          resolved++;
-        } else if (channel.channelKey === 'feishu' && bot.activeWorkspaceId) {
-          const result = await resolveFeishu(bot.activeWorkspaceId, member.channelUserId);
-          if (result) {
-            resolved++;
-          } else {
-            failed++;
-          }
-        } else {
-          failed++;
-        }
+        await wecomUserResolver.resolveImmediate(bot.activeWorkspaceId ?? '', member.channelUserId);
+        result.resolved++;
       } catch (err) {
         diagLog('[BotService] resolvePendingMembers failed:', err);
-        failed++;
+        result.failed++;
       }
     }
-
-    return Promise.resolve({ resolved, failed });
+    return result;
   }
 
   setMemberPlaintext(

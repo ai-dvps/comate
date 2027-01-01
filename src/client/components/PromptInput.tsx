@@ -148,7 +148,7 @@ interface SessionPromptInputProps extends PromptInputCommonProps {
   refreshMeta?: RefreshMeta
   botName?: string
   botIcon?: string
-  botUser?: { userId: string; lastSeenAt: string | null } | null
+  botUser?: { userId: string; name?: string; lastSeenAt: string | null } | null
 }
 
 interface NewChatPromptInputProps extends PromptInputCommonProps {
@@ -1607,8 +1607,8 @@ export default function PromptInput(props: PromptInputProps) {
             </div>
             <div className="flex items-center gap-1.5 min-w-0">
               <User className="w-3.5 h-3.5 text-text-tertiary flex-shrink-0" />
-              <span className="text-sm text-text-secondary truncate">
-                {botUser?.userId ?? '...'}
+              <span className="text-sm text-text-secondary truncate" title={botUser?.userId}>
+                {botUser?.name || botUser?.userId || '...'}
               </span>
               {botUser?.lastSeenAt && (
                 <span className="text-xs text-text-tertiary flex-shrink-0">

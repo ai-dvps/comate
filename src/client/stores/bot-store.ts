@@ -109,6 +109,7 @@ export interface BotUser {
   channelUserId: string;
   plaintextUserId: string | null;
   displayName?: string | null;
+  feishuProfile?: import('@comate/api-contracts').FeishuMemberProfile;
   createdAt: string;
   updatedAt: string;
   roleKey: BotRole;
@@ -173,7 +174,7 @@ export interface BotState {
   updateBot: (id: string, input: UpdateBotInput) => Promise<Bot | null>;
   deleteBot: (id: string) => Promise<boolean>;
   switchWorkspace: (botId: string, workspaceId: string) => Promise<Bot | null>;
-  fetchMembers: (botId: string) => Promise<void>;
+  fetchMembers: (botId: string, mode?: 'auto' | 'refresh' | 'local') => Promise<void>;
   addMember: (botId: string, input: { channel: BotChannel; channelUserId: string; role: BotRole }) => Promise<BotUser | null>;
   setMemberRole: (botId: string, channel: BotChannel, channelUserId: string, role: BotRole) => Promise<boolean>;
   transferOwnership: (botId: string, channel: BotChannel, newOwnerChannelUserId: string) => Promise<boolean>;
@@ -311,14 +312,27 @@ export const useBotStore = create<BotState>((set, get) => ({
     }
   },
 
-  fetchMembers: async (botId) => {
+  fetchMembers: async (botId, mode = 'auto') => {
     try {
       const res = await fetch(`${API_BASE}/bots/${botId}`);
       if (!res.ok) throw new Error(await handleError(res));
       const data = (await res.json()) as { bot: Bot; members: BotUser[] };
+      const members = data.members || [];
       set({
-        membersByBotId: { ...get().membersByBotId, [botId]: data.members || [] },
+        membersByBotId: { ...get().membersByBotId, [botId]: members },
       });
+      const channel = data.bot?.channelSettings.feishu;
+      if (mode === 'local' || !channel?.enabled || !channel.appId || !members.some(m => m.channelKey === 'feishu')) return;
+      // Show local members immediately. A delayed profile refresh must not undo role edits or removals.
+      const sync = await fetch(`${API_BASE}/bots/${botId}/feishu/members`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appId: channel.appId, refresh: mode === 'refresh' }),
+      });
+      if (!sync.ok) return;
+      const updated = (await sync.json() as { members?: BotUser[] }).members;
+      if (updated && get().membersByBotId[botId] === members) {
+        set({ membersByBotId: { ...get().membersByBotId, [botId]: updated } });
+      }
     } catch (err) {
       set({ error: err instanceof Error ? err.message : String(err) });
     }
@@ -428,7 +442,7 @@ export const useBotStore = create<BotState>((set, get) => ({
       const res = await fetch(`${API_BASE}/bots/${botId}/members/resolve-pending`, { method: 'POST' });
       if (!res.ok) throw new Error(await handleError(res));
       const data = (await res.json()) as { resolved: number; failed: number };
-      await get().fetchMembers(botId);
+      await get().fetchMembers(botId, 'local');
       set({ isSaving: false });
       return data;
     } catch (err) {
@@ -470,7 +484,7 @@ export const useBotStore = create<BotState>((set, get) => ({
   refreshMembers: async (botId) => {
     set({ isLoading: true, error: null });
     try {
-      await get().fetchMembers(botId);
+      await get().fetchMembers(botId, 'refresh');
     } finally {
       set({ isLoading: false });
     }

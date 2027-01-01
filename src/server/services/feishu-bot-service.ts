@@ -241,25 +241,6 @@ export class FeishuBotService {
     }
   }
 
-  async resolveFeishuUserName(
-    botId: string,
-    workspaceId: string,
-    openId: string,
-  ): Promise<{ userId: string; name: string } | null> {
-    const connection = this.connections.get(botId);
-    const larkClient = connection?.larkClient;
-    if (!larkClient) {
-      diagLog(`[FeishuBotService] no lark client for bot ${botId}, cannot resolve ${openId}`);
-      return null;
-    }
-    try {
-      return await feishuUserResolver.resolveImmediate(workspaceId, openId, larkClient);
-    } catch (err) {
-      diagLog('[FeishuBotService] resolveFeishuUserName failed:', err);
-      return null;
-    }
-  }
-
   /**
    * Lark WS dispatcher. This covers Feishu apps that use long-connection event
    * subscription instead of the HTTP callback route.
@@ -601,10 +582,10 @@ export class FeishuBotService {
         // Feishu user discovery tests and workspace APIs that read firstSeenAt /
         // lastSeenAt working after the legacy table was dropped.
         this.touchFeishuUser(workspaceId, feishuUserId);
-        void feishuUserResolver.resolveOnMessage(workspaceId, feishuUserId, connection.larkClient);
 
         // Auto-add first-time messengers as normal bot members.
         this.ensureBotUser(connection.botId, 'feishu', feishuUserId);
+        void feishuUserResolver.resolveOnMessage(connection.botId, feishuUserId);
         // Only legacy/manual channels can promote the first sender. Missing
         // scanner identity must never give a stranger owner privileges.
         try {

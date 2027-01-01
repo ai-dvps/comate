@@ -6,12 +6,34 @@ export const FEISHU_SCOPES = {
   menuRead: 'application:bot.menu:readonly',
   menuWrite: 'application:bot.menu:write',
   contacts: 'contact:user.basic_profile:readonly',
+  directory: 'directory:employee:read',
+  profile: 'directory:employee.base.base:read',
+  departments: 'directory:employee.base.department:read',
+  departmentNames: 'directory:department.name:read',
+  titles: 'directory:employee.work.job_title:read',
+  titleNames: 'directory:job_title.base:read',
   appInfo: 'application:application:self_manage',
 } as const;
 export const FEISHU_REQUIRED = ['receive', 'send', 'cards'] as const;
 export const FEISHU_MENU_SCOPES = ['menuRead', 'menuWrite'] as const;
-export const FEISHU_OPTIONAL = ['contacts', 'appInfo'] as const;
+export const FEISHU_OPTIONAL = ['contacts', 'profile', 'organization', 'appInfo'] as const;
 export type FeishuOption = typeof FEISHU_OPTIONAL[number];
+export const FEISHU_OPTION_SCOPES = {
+  contacts: ['contacts'],
+  profile: ['directory', 'profile'],
+  organization: ['contacts', 'directory', 'departments', 'departmentNames', 'titles', 'titleNames'],
+  appInfo: ['appInfo'],
+} as const satisfies Record<FeishuOption, readonly (keyof typeof FEISHU_SCOPES)[]>;
+
+/** Presentation only. These fields never identify a member or authorize a session. */
+export interface FeishuMemberProfile {
+  displayName: string;
+  alternateNames?: string[];
+  avatarUrl?: string;
+  department?: string;
+  jobTitle?: string;
+  syncedAt: number;
+}
 export const FEISHU_MENU_KEYS = ['new', 'resume', 'stop', 'status', 'workspace'] as const;
 export type FeishuMenuKey = typeof FEISHU_MENU_KEYS[number];
 

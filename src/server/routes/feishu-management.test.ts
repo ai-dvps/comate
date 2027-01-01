@@ -9,6 +9,7 @@ import routes from './bots.js';
 import { botService } from '../services/bot-service.js';
 import { feishuBotService } from '../services/feishu-bot-service.js';
 import { feishuAccess } from '../services/feishu-access.js';
+import { feishuUserResolver } from '../services/feishu-user-resolver.js';
 import { feishuScans } from '../services/feishu-scan.js';
 import { store } from '../storage/sqlite-store.js';
 
@@ -80,6 +81,36 @@ it('uses the SDK minimal template and atomically binds the scanner before connec
   await call('/', input, 'POST', 400);
   await call('/', { name: 'Duplicate', feishuScanId: (await scan()).id }, 'POST', 400);
   assert.equal(botService.listBots().length, 1);
+});
+
+it('adds only the selected profile scopes, without duplicating shared permissions', async t => {
+  const { scan } = await setup(t);
+  const { qrUrl } = await scan({ optional: ['contacts', 'profile', 'organization'] });
+  const addons = JSON.parse(gunzipSync(Buffer.from(new URL(qrUrl).searchParams.get('addons')!, 'base64url')).toString());
+  assert.deepEqual(addons.scopes.tenant.slice(3), [
+    'contact:user.basic_profile:readonly', 'directory:employee:read', 'directory:employee.base.base:read',
+    'directory:employee.base.department:read', 'directory:department.name:read',
+    'directory:employee.work.job_title:read', 'directory:job_title.base:read',
+  ]);
+});
+
+it('syncs only stored members of the current Feishu app and refreshes the scanner without a first message', async t => {
+  const { scan, call } = await setup(t);
+  const { bot } = await call('/', { name: 'Agent', feishuScanId: (await scan()).id }, 'POST', 201);
+  const path = '/' + bot.id + '/feishu/members';
+  const sync = t.mock.method(feishuUserResolver, 'sync', async (id, members, force) => {
+    assert.equal(id, bot.id);
+    assert.equal(force, true);
+    assert.deepEqual(members.map((member: { channelUserId: string }) => member.channelUserId), ['ou_scanner']);
+    store.updateBotUser(members[0].id, { feishuProfile: { displayName: 'Alice', syncedAt: 10 } });
+    return { resolved: 1, failed: 0 };
+  });
+  await call(path, { appId: 'wrong' }, 'POST', 409);
+  assert.equal(sync.mock.callCount(), 0);
+  const response = await call(path, { appId: 'cli_demo', openId: 'ou_unknown', refresh: true });
+  assert.equal(response.members[0].displayName, 'Alice');
+  assert.equal(response.members[0].roleKey, 'owner');
+  assert.equal(response.members[0].resolutionStatus, 'resolved');
 });
 
 it('binds only the intended bot, preserves existing owners and excludes private origins from QR updates', async t => {

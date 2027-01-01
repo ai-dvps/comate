@@ -242,7 +242,7 @@ router.get('/sessions/:sessionId/feishu-user', async (req, res) => {
     }
     res.json({
       userId: user.plaintextUserId ?? user.channelUserId,
-      name: user.plaintextUserId ?? null,
+      name: user.displayName ?? user.plaintextUserId ?? null,
     });
   } catch (error) {
     console.error('Failed to get Feishu user:', error);

@@ -290,6 +290,12 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
       if (bot) {
         scannedBotId.current = null;
         const postForm = botToForm(bot);
+        const before = selectedBot.channelSettings.feishu;
+        const after = bot.channelSettings.feishu;
+        if (before?.appId !== after?.appId || before?.serverUrl !== after?.serverUrl ||
+            before?.enabled !== after?.enabled) {
+          void fetchMembers(selectedBotId);
+        }
         if (postForm.wecomEnabled && preSaveSnapshot?.wecomBotId === postForm.wecomBotId &&
             draft.wecomBotSecret !== preSaveSnapshot.wecomBotSecret) {
           // A rotated secret keeps the same Bot ID, so the selection effect won't run.
@@ -319,7 +325,7 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
         setPageError(err);
         throw new Error(err);
       }
-    }, [selectedBotId, selectedBot, drafts, updateBot, storeError, t, fetchStatus, snapshots, reconcilePendingActions, refreshName]);
+    }, [selectedBotId, selectedBot, drafts, updateBot, storeError, t, fetchMembers, fetchStatus, snapshots, reconcilePendingActions, refreshName]);
 
     const handleCancelBasic = useCallback(() => {
       if (!selectedBotId) return;
@@ -514,7 +520,7 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
       setPageError(null);
       setScanMode(null);
       void fetchStatus(saved.id);
-      if (feishu) void fetchMembers(saved.id);
+      if (feishu && saved.id === selectedBotId) void fetchMembers(saved.id, 'refresh');
     }
 
     const footer = (

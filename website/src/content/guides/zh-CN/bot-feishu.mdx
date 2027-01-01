@@ -44,7 +44,15 @@ import BotScreenshot from '../../../components/BotScreenshot.astro';
 | `application:bot.menu:readonly` | 读取成员的个人菜单 |
 | `application:bot.menu:write` | 发布、更新或重置个人菜单 |
 | `contact:user.basic_profile:readonly` | 读取成员姓名 |
+| `directory:employee:read` | 按 Open ID 查询已有成员的资料 |
+| `directory:employee.base.base:read` | 读取姓名、别名和头像 |
+| `directory:employee.base.department:read`、`directory:department.name:read` | 显示主部门名称 |
+| `directory:employee.work.job_title:read`、`directory:job_title.base:read` | 显示职务名称 |
 | `application:application:self_manage` | 管理应用自身资源，供 Comate 查询应用简介和所有者 |
+
+### 同步成员资料
+
+打开机器人配置页时，Comate 会自动补齐缺失或过期的成员资料。若 **成员** 中只有 Open ID，请在 **渠道 → 飞书 → 扫码补充授权** 勾选 **读取成员姓名**。如需头像、别名、主部门或职务，按需勾选相应选项。授权生效后点击 **成员 → 刷新成员**，无需重新绑定 Owner。飞书实际返回的字段取决于[应用权限与可见范围](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/directory-v1/employee/mget?lang=zh-CN)。
 
 ## 发布千人千面菜单
 
@@ -78,7 +86,7 @@ import BotScreenshot from '../../../components/BotScreenshot.astro';
 
 <BotScreenshot name="feishu-scope" alt="按标识搜索发送消息权限，确认开通状态" />
 
-**可选的成员信息权限**　如果希望 Comate 显示成员姓名，可申请 `contact:user.basic_profile:readonly`。需要读取企业内的 `user_id` 时，再增加 `contact:user.employee_id:readonly`。详见[飞书成员信息接口](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/contact-v3/user/basic_batch?lang=zh-CN)。
+**可选的成员信息权限**　仅显示姓名时，申请 `contact:user.basic_profile:readonly` 即可。Comate 使用 [Open ID 查询姓名](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/contact-v3/user/basic_batch?lang=zh-CN)，成员改名不影响会话绑定。
 
 ## 连接 Comate
 

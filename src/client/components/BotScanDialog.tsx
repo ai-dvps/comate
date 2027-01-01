@@ -6,7 +6,7 @@ import type { Bot } from '../stores/bot-store'
 import type { Workspace } from '../stores/workspace-store'
 import ModalOverlay from './ModalOverlay'
 import WecomAccess from './WecomAccess'
-import { FEISHU_OPTIONAL, FEISHU_REQUIRED, FEISHU_SCOPES, type FeishuOption, type WecomCliService } from '@comate/api-contracts'
+import { FEISHU_OPTIONAL, FEISHU_OPTION_SCOPES, FEISHU_REQUIRED, FEISHU_SCOPES, type FeishuOption, type WecomCliService } from '@comate/api-contracts'
 
 type Scan = { id: string; qrUrl: string; expiresAt: number }
 export type ScanBinding = { activeWorkspaceId: string; botId: string; scanId: string; disabled: WecomCliService[]; name: string }
@@ -200,7 +200,11 @@ export default function BotScanDialog({ channel, target, bots, workspaces, initi
                     <label key={key} className="flex items-start gap-2">
                       <input type="checkbox" className="mt-0.5" checked={optional.includes(key)}
                         onChange={e => setOptional(e.target.checked ? [...optional, key] : optional.filter(item => item !== key))} />
-                      <span>{t(`bots.fs.scopes.${key}`)}<code className="block break-all text-[10px] text-text-tertiary">{FEISHU_SCOPES[key]}</code></span>
+                      <span>{t(`bots.fs.scopes.${key}`)}
+                        {FEISHU_OPTION_SCOPES[key].map(scope => (
+                          <code key={scope} className="block break-all text-[10px] text-text-tertiary">{FEISHU_SCOPES[scope]}</code>
+                        ))}
+                      </span>
                     </label>
                   ))}
                 </fieldset>
