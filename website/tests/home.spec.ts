@@ -18,6 +18,33 @@ const locales = [
 ] as const;
 
 for (const expected of locales) {
+  test(`${expected.locale} compares role-specific replies and prompts with keyboard or touch`, async ({ page }) => {
+    const base = `/comate/${expected.locale}/`;
+    await page.setViewportSize({ width: 375, height: 760 });
+    await page.goto(base);
+    const section = page.locator('[data-bot-roles]');
+    const options = section.getByRole('radio');
+    await expect(options).toHaveCount(3);
+    await expect(options.first()).toBeChecked();
+    const height = await section.evaluate(el => el.clientHeight);
+    for (const [index, role] of ['owner', 'admin', 'normal'].entries()) {
+      if (index === 1) await options.first().press('ArrowRight');
+      if (index === 2) await options.last().click();
+      await expect(options.nth(index)).toBeChecked();
+      await expect(section.locator('.answer:visible')).toHaveId('answer-' + role);
+      const image = section.locator('.screen:visible img');
+      await expect(image).toHaveAttribute('src', new RegExp(`/${expected.locale}-persona-${role}\\.`));
+      await image.evaluate((img: HTMLImageElement) => { img.loading = 'eager'; return img.decode(); });
+      expect(await section.evaluate(el => el.clientHeight)).toBe(height);
+    }
+    await section.getByRole('button').click();
+    await expect(page.locator('.screen-viewer img')).toHaveAttribute('src', /persona-normal/);
+    await page.keyboard.press('Escape');
+    await section.locator(`a[href="${base}usage/bot-persona/"]`).click();
+    await expect(page.locator('.lesson pre button')).toHaveCount(5);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  });
+
   test(`${expected.locale} Feishu menus preview member and owner actions and link to setup`, async ({ page }) => {
     const base = `/comate/${expected.locale}/`;
     await page.setViewportSize({ width: 375, height: 760 });

@@ -3,6 +3,7 @@ import { getCollection, render } from 'astro:content';
 import { getRelativeLocaleUrl } from 'astro:i18n';
 import { getLocalizedEntries, type Lang } from '../i18n/utils.js';
 import Screen from './Screen.astro';
+import BotScreenshot from './BotScreenshot.astro';
 import Icon from './Icon.astro';
 
 interface Props { locale: Lang }
@@ -18,7 +19,7 @@ const previews = [
   {image: 'graph', zh: '在对话旁检查提交历史', en: 'Inspect commit history beside the conversation'},
   {image: 'skills', zh: '按项目查看已安装的技能', en: 'See installed Skills by project'},
   {image: 'todos', zh: '在待办中查看工作进展', en: 'Review work in the Todos view'},
-  {image: 'analytics', zh: '全局分析中的用量趋势', en: 'Usage trends across projects'},
+  {image: 'members', zh: '研发助手的三位示例成员分别担任所有者、管理员和普通成员', en: 'Three teammates assigned Owner, Admin and Normal roles in the same bot'},
 ];
 const related = [
   ['git/', 'Git 图谱', 'Git Graph'], ['mcp/', 'MCP 服务', 'MCP servers'],
@@ -48,7 +49,18 @@ const related = [
           </article>
         ))}
       </div>
-      <figure><Screen locale={locale} image={previews[i].image} alt={previews[i][locale]} eager={i===0}/></figure>
+      {previews[i].image === 'members' ? (
+        <div class="preview">
+          <BotScreenshot locale={locale} name="members" alt={previews[i][locale]} />
+          <BotScreenshot locale={locale} name="permissions"
+            alt={zh ? '权限示例中，普通成员不能主动搜索，读取指定网页需先确认' : 'In this policy, Normal members need confirmation to fetch a page. Web search is disabled.'} />
+          <a class="link-arrow" href={base + 'bot-permissions/'}>
+            {zh ? '配置工具权限、命令沙箱与技能' : 'Configure tools, sandbox rules and Skills'}<Icon name="arrow-right" size={16}/>
+          </a>
+        </div>
+      ) : (
+        <figure class="preview"><Screen locale={locale} image={previews[i].image} alt={previews[i][locale]} eager={i===0}/></figure>
+      )}
     </section>
   ))}
   <div class="related">
@@ -70,7 +82,9 @@ const related = [
   article { margin-top: 28px; }
   article h3 { font-size: 18px; }
   article :global(p) { margin-top: 8px; line-height: 1.8; color: var(--color-text-secondary); }
-  figure { grid-column: 2; grid-row: 1 / span 2; align-self: center; box-shadow: 0 14px 46px -20px #133d382b; }
+  article :global(p a) { text-decoration: underline; text-underline-offset: .2em; }
+  .preview { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  figure { box-shadow: 0 14px 46px -20px #133d382b; }
   @media(max-width: 850px) {
     section { display: block; padding-block: 36px; }
     figure { margin-top: 24px; }

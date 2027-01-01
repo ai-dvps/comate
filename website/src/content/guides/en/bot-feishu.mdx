@@ -34,7 +34,7 @@ Expand **Feishu permissions** and check that **Required** shows **3/3**. Member 
 
 - **Add access via QR.** For an app connected to the official Feishu service, select the additional permissions or subscriptions you need, scan and confirm in Feishu. Clearing a checkbox leaves existing grants in place.
 - **Request approval.** Review the list before selecting **Submit request**. This sends all pending permissions for the app to your administrator. After approval, refresh the bot profile to check the grants.
-- **Member access.** Feishu permissions control what the app can do. Review **Members** and **Role permissions** in Comate to check which tools and skills each person can use. Hiding a shortcut leaves the underlying permission unchanged.
+- **Member access.** Feishu permissions control what the app can do. In Comate, [check member roles](/comate/en/usage/bot-members/) and [review tool access and bot Skills](/comate/en/usage/bot-permissions/). Hiding a shortcut leaves the underlying permission unchanged.
 
 | App permission | Purpose |
 | --- | --- |
@@ -46,8 +46,10 @@ Expand **Feishu permissions** and check that **Required** shows **3/3**. Member 
 | `contact:user.basic_profile:readonly` | Read member names |
 | `directory:employee:read` | Look up existing members by Open ID |
 | `directory:employee.base.base:read` | Read names, aliases and avatars |
-| `directory:employee.base.department:read`, `directory:department.name:read` | Show the primary department name |
-| `directory:employee.work.job_title:read`, `directory:job_title.base:read` | Show the job title |
+| `directory:employee.base.department:read` | Look up department membership |
+| `directory:department.name:read` | Show the primary department name |
+| `directory:employee.work.job_title:read` | Look up a member’s job title |
+| `directory:job_title.base:read` | Show the job title |
 | `application:application:self_manage` | Manage the app’s own resources so Comate can look up the description and app owner |
 
 ### Sync member profiles
@@ -135,7 +137,7 @@ Under **Version Management & Release**, select **Create a version**. Enter the r
 
 1. Have the intended owner send a direct message asking the bot to reply with just “Connected”. Check that the reply appears in a card.
 2. Send `/resume` and select the session you just created. Confirm that the bot responds to the selection.
-3. In Comate, check the account and role under **Members**. Review **Role permissions** and available Skills before widening access in Feishu. See [Chat with a Bot](/comate/en/usage/bot-chat/).
+3. In Comate, check the account and role under **Members**. Review **Roles** and available Skills before widening access in Feishu. See [Chat with a Bot](/comate/en/usage/bot-chat/).
 
 ## Troubleshooting
 

@@ -24,6 +24,24 @@ The finance data above is synthetic, but the interface is the current Comate des
 - **Extend the workflow.** Use the built-in skill-manager to find, install, remove and update Skills through conversation across Claude Code and OpenCode. Apply Skills and MCP servers to repeatable work, and schedule automations when a task should run later or recur.
 - **Bring a bot into your team’s chat.** In Settings → Bots, choose [WeCom](https://ai-dvps.github.io/comate/en/usage/bot-wecom/) or [Feishu](https://ai-dvps.github.io/comate/en/usage/bot-feishu/), select a workspace and scan the QR code with that app. Comate connects the bot automatically. Each teammate has separate sessions. You can still edit an existing bot’s credentials under Channels.
 
+## One team bot, different roles and personas
+
+Give each teammate a separate conversation with the same WeCom or Feishu bot. In **Settings → Bots**, open **Members** to assign roles, **Roles** to review tools and Skills, and **Persona** to tailor the bot’s replies.
+
+Three teammates ask Development Assistant, “Can we ship the new sign-in page on Friday?” Their shared `release.md` says a rollback drill is still pending.
+
+| Member | Access in this example | What the persona asks for |
+| --- | --- | --- |
+| Lin · Owner | Switch the bot’s active workspace | A recommendation and the evidence needed to make a decision |
+| Zhou · Admin | Update shared files in the current workspace | A checklist that distinguishes pending tests from verified results |
+| Chen · Normal | Read shared notes and save work in a personal folder | Two sentences on timing and who will follow up |
+
+![Comate’s Persona editor with the release lead’s instructions in the Owner tab and Append selected](website/src/assets/bots/en-persona-owner.webp)
+
+This example uses Claude Code’s default bot sandbox and fictional team data. For Chen’s role, set **Roles → Normal → Network** to **Deny**, then set **WebFetch** to **Ask**. Chen can request a specific URL while web search stays blocked. A role-specific persona takes precedence over the bot’s default persona and never grants access.
+
+[Assign members](https://ai-dvps.github.io/comate/en/usage/bot-members/) · [Configure tools and the sandbox](https://ai-dvps.github.io/comate/en/usage/bot-permissions/) · [Copy the three personas](https://ai-dvps.github.io/comate/en/usage/bot-persona/)
+
 ## Installation
 
 Download the latest release for your platform:

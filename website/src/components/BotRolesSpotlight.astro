@@ -1,0 +1,100 @@
+---
+import { getRelativeLocaleUrl } from 'astro:i18n';
+import type { Lang } from '../i18n/utils.js';
+import BotScreenshot from './BotScreenshot.astro';
+import Icon from './Icon.astro';
+
+interface Props { locale: Lang }
+const { locale } = Astro.props;
+const zh = locale === 'zh';
+const guide = getRelativeLocaleUrl(locale, '/usage/');
+const examples = [
+  {
+    key: 'owner', name: zh ? '林悦' : 'Lin Yue', role: zh ? '所有者' : 'Owner',
+    reply: zh ? '建议等周四再定。回滚演练还没完成，等周宁提交结果后，再决定周五是否上线。' : 'Hold off until Thursday. The rollback drill is still pending. Review Zhou’s results before committing to Friday.',
+    access: zh ? '林悦可以切换整个机器人的活动工作区。' : 'Lin can switch the active workspace for the whole bot.',
+    alt: zh ? '所有者人设先给上线建议，再列出阻塞项和负责人' : 'The Owner prompt asks for a recommendation, blockers and who owns them',
+  },
+  {
+    key: 'admin', name: zh ? '周宁' : 'Zhou Ning', role: zh ? '管理员' : 'Admin',
+    reply: zh ? '周四待验证两项。先回滚到旧版，再确认用户能正常登录。两项都通过后，记录演练结果。' : 'Two checks for Thursday. Roll back to the previous version, then verify sign-in. Record both results. Neither check is confirmed yet.',
+    access: zh ? '周宁可以在当前工作区更新发布记录。' : 'Zhou can update release notes in the active workspace.',
+    alt: zh ? '管理员人设把待验证步骤与已完成的检查分开' : 'The Admin prompt separates proposed checks from verified results',
+  },
+  {
+    key: 'normal', name: zh ? '陈浩' : 'Chen Hao', role: zh ? '普通成员' : 'Normal',
+    reply: zh ? '据 release.md，新登录页计划周五上线。周宁周四会做回滚演练，结果通过后才能确定上线时间。' : 'The new sign-in page is planned for Friday, pending a rollback drill. Zhou will run the drill on Thursday, according to release.md.',
+    access: zh ? '陈浩可以查阅共享记录，工作成果写入自己的目录。' : 'Chen can read shared notes and save work in his own folder.',
+    alt: zh ? '普通成员人设用两句话说明进度和下一步，注明来源' : 'The Normal prompt requests a two-sentence update with a source',
+  },
+] as const;
+---
+<section class="site-wrap roles" aria-labelledby="bot-roles" data-bot-roles>
+  <fieldset>
+    <legend class="sr-only">{zh ? '切换角色查看回答示例和人设' : 'Choose a role to compare replies and personas'}</legend>
+    <div class="intro">
+      <h2 id="bot-roles" class="display">{zh ? '同一个机器人，按角色分工' : 'One bot, tailored to each role'}</h2>
+      <p>{zh ? '企微和飞书团队可以共用一个机器人。每个人有自己的会话，角色权限决定能做什么，人设（Persona）决定回答的侧重点。' : 'Share a WeCom or Feishu bot while keeping sessions separate. Permissions control what each role can do. A persona guides the bot’s replies.'}</p>
+      <p class="question">{zh ? '「新登录页周五能上线吗？」' : '“Can we ship the new sign-in page on Friday?”'}</p>
+      <small>{zh ? '切换成员，对比研发助手的示例回答和实际配置。' : 'Choose a teammate to see a sample reply and the prompt behind it.'}</small>
+    </div>
+    {examples.map(({ key, name, role, reply, access, alt }, i) => (
+      <>
+        <label>
+          <input type="radio" name="bot-role" value={key} checked={i === 0}
+            aria-controls={`answer-${key} prompt-${key}`} aria-describedby={`answer-${key}`} />
+          {name}<span>{role}</span>
+        </label>
+        <div class="answer" id={`answer-${key}`}>
+          <blockquote>{reply}</blockquote>
+          <p><Icon name="shield-check" size={18} />{access}</p>
+        </div>
+        <div class="prompt" id={`prompt-${key}`}>
+          <BotScreenshot locale={locale} name={`persona-${key}`} alt={alt} />
+        </div>
+      </>
+    ))}
+    <div class="links">
+      <a class="link-arrow" href={guide + 'bot-members/'}>{zh ? '分配角色' : 'Assign roles'}<Icon name="arrow-right" size={16}/></a>
+      <a class="link-arrow" href={guide + 'bot-permissions/'}>{zh ? '配置权限' : 'Set permissions'}<Icon name="arrow-right" size={16}/></a>
+      <a class="link-arrow" href={guide + 'bot-persona/'}>{zh ? '复制人设示例' : 'Copy prompts'}<Icon name="arrow-right" size={16}/></a>
+    </div>
+  </fieldset>
+</section>
+<style>
+  .roles { border-top: 1px solid var(--color-border); padding-block: clamp(56px, 7vw, 104px); }
+  fieldset {
+    min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 5% minmax(0, 3.6fr);
+    gap: 18px 8px; align-items: center;
+  }
+  .intro, .answer, .links { grid-column: 1 / 4; }
+  h2 { font-size: clamp(30px, 3.3vw, 44px); text-wrap: balance; }
+  .intro p { margin-top: 16px; line-height: 1.75; color: var(--color-text-secondary); }
+  .intro .question { margin-top: 24px; font-weight: 600; color: var(--color-text-primary); font-size: 19px; text-wrap: balance; }
+  small { display: block; margin-top: 5px; color: var(--color-text-tertiary); line-height: 1.6; }
+  label {
+    position: relative; grid-row: 2; padding: 9px 4px; text-align: center; font-weight: 600;
+    border-radius: 10px; border: 1px solid var(--color-border);
+  }
+  label span { display: block; font-size: 13px; font-weight: 400; }
+  input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; touch-action: manipulation; }
+  label:hover, label:has(:checked) { border-color: currentColor; color: var(--color-accent); }
+  label:has(:checked) { background: var(--color-surface-active); }
+  label:has(:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+  .answer, .prompt { visibility: hidden; min-width: 0; }
+  label:has(:checked) + .answer, label:has(:checked) + .answer + .prompt { visibility: visible; }
+  .answer { grid-row: 3; align-self: start; line-height: 1.75; }
+  blockquote { border-left: 3px solid var(--color-accent); padding-left: 16px; }
+  .answer p { display: flex; gap: 8px; margin-top: 16px; color: var(--color-text-secondary); font-size: 14px; }
+  .answer :global(svg) { color: var(--color-accent); flex-shrink: 0; margin-top: 3px; }
+  .links { grid-row: 4; display: flex; flex-wrap: wrap; gap: 10px 20px; font-size: 14px; }
+  .prompt { grid-column: 5; grid-row: 1 / 5; }
+  .prompt :global(figure) { margin: 0; }
+  .prompt :global(.screen) { box-shadow: 0 16px 44px -22px #133d3836; }
+  @media (max-width: 850px) {
+    fieldset { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .prompt { grid-column: 1 / 4; grid-row: 4; }
+    .links { grid-row: 5; }
+    label { font-size: 14px; }
+  }
+</style>

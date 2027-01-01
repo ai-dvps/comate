@@ -2,6 +2,25 @@ import { expect, test } from '@playwright/test';
 import { steps, topics } from '../src/lib/handbook';
 
 for (const lang of ['zh', 'en']) {
+  test(lang + ' shows localized bot setup examples and copies a role prompt', async ({page, context}) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.setViewportSize({ width: 375, height: 760 });
+    for (const [topic, names] of Object.entries({
+      members: ['members'], permissions: ['permissions', 'skills'], persona: ['persona-owner'],
+    })) {
+      await page.goto('/comate/' + lang + '/usage/bot-' + topic + '/');
+      const images = page.locator('.lesson figure img');
+      await expect(images).toHaveCount(names.length);
+      for (const [i, name] of names.entries()) {
+        await expect(images.nth(i)).toHaveAttribute('src', new RegExp(`/${lang}-${name}\\.`));
+        await images.nth(i).evaluate((img: HTMLImageElement) => { img.loading = 'eager'; return img.decode(); });
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    }
+    await page.locator('.lesson pre').last().getByRole('button').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('release.md');
+  });
+
   test(lang + ' links every chapter, heading, screen and next step', async ({ page }) => {
     const base = '/comate/' + lang + '/usage/';
     await page.goto(base);
@@ -55,9 +74,11 @@ for (const lang of ['zh', 'en']) {
         await expect(page.locator('.lesson td code')).toHaveText([
           'im:message.p2p_msg:readonly', 'im:message:send_as_bot', 'cardkit:card:write',
           'application:bot.menu:readonly', 'application:bot.menu:write',
-          'contact:user.basic_profile:readonly', 'application:application:self_manage',
+          'contact:user.basic_profile:readonly', 'directory:employee:read', 'directory:employee.base.base:read',
+          'directory:employee.base.department:read', 'directory:department.name:read',
+          'directory:employee.work.job_title:read', 'directory:job_title.base:read', 'application:application:self_manage',
         ]);
-        await expect(page.locator('.lesson td button')).toHaveCount(7);
+        await expect(page.locator('.lesson td button')).toHaveCount(13);
         await expect(page.locator('.lesson pre code')).toHaveText(['im.message.receive_v1', 'application.bot.menu_v6', 'card.action.trigger']);
         await page.goto(base + 'bot-chat/');
         await page.locator('.lesson a[href*="bot-feishu/#"]').click();

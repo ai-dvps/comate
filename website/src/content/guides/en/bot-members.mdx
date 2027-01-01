@@ -1,0 +1,38 @@
+---
+title: Members and roles
+description: Share a bot in WeCom or Feishu, match teammates to their channel identities and check that each person can resume their own sessions.
+---
+
+import BotScreenshot from '../../../components/BotScreenshot.astro';
+
+## Identify the right teammate
+
+In **Settings → Bots**, select a connected bot and open **Members**. Check the channel, name and account ID. If a teammate is missing, ask them to message the bot privately, then select **Refresh members**. If Feishu shows only an Open ID, [check name access](/comate/en/usage/bot-feishu/#sync-member-profiles).
+
+A person who messages the same bot on WeCom and Feishu has two channel identities. Check each role separately, even when the names match. Each channel has its own owner.
+
+<BotScreenshot name="members" alt="Sample Feishu members in Development Assistant. Lin Yue is the owner, Zhou Ning is an admin and Chen Hao has the Normal role." eager />
+
+## Assign roles for a release
+
+Three teammates use Development Assistant to prepare a new sign-in page. Choose a role beside each name to match the work they do. File access in this example assumes the default Claude Code sandbox policy.
+
+| Member and role | Release task | Access |
+| --- | --- | --- |
+| Lin Yue · Owner | Decide whether to ship | Can switch the active workspace for the whole bot with `/workspace` |
+| Zhou Ning · Admin | Verify rollback and update the shared release notes | Can edit project files in the active workspace. Cannot switch workspaces |
+| Chen Hao · Normal | Check progress and prepare a personal summary | Can read permitted material and write to his own data folder |
+
+Start teammates at Normal. Consider Admin when someone needs to maintain shared files. To give Chen shorter replies, set the [Normal persona](/comate/en/usage/bot-persona/) without changing his access.
+
+## Transfer ownership
+
+The first person to message an unowned [WeCom channel](/comate/en/usage/bot-wecom/) becomes its owner. For a [Feishu bot created by QR](/comate/en/usage/bot-feishu/), Comate usually assigns the person who scanned. If Feishu omitted their identity, verify their Open ID and assign the owner in **Channels → Feishu**.
+
+To hand Lin’s responsibilities to Zhou, select **Owner** beside Zhou in the same channel. Check both IDs in the confirmation and select **Confirm**. Zhou becomes the owner and Lin becomes an admin. You can leave both accounts in the list. Roles in the other channel stay the same.
+
+## Verify with two accounts
+
+Ask two people to message the bot separately. One sends `/new Release checks`, the other `/new Status brief`. Each sends `/resume` and checks their own session list. Switching sessions affects one person. Switching workspaces as the owner affects subsequent tasks for the team.
+
+People with separate sessions can still read the same shared file. Review [tool permissions, sandbox rules and Skills](/comate/en/usage/bot-permissions/) and [session controls](/comate/en/usage/bot-chat/).

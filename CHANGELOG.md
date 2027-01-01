@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Team bot guides** — Compare replies by role on the website, then follow the bilingual guides to assign members, review tool and sandbox permissions and set up role-specific personas.
 - **Feishu** — Scan a QR code in Settings → Bots to create and connect a bot, bind its owner and sync its profile. Check permission grants, request approval and publish a personalized menu for each member.
 
 ### Changed

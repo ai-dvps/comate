@@ -34,7 +34,7 @@ import BotScreenshot from '../../../components/BotScreenshot.astro';
 
 - **扫码补充授权**　使用飞书官方服务时，可以给已接入的应用增加权限或订阅。勾选需要的项目，扫码并在飞书确认。取消勾选不会撤销原有权限。
 - **向管理员申请**　有待审批权限时，先核对列表，再点 **提交申请**。本次会申请该应用全部待审批的权限。管理员批准后，点击资料旁的刷新按钮重新检查。
-- **成员能做什么**　飞书授权决定应用能调用哪些接口。回到 Comate 的 **成员** 和 **角色权限** 检查每个人可用的工具和技能。隐藏菜单按钮不会撤销对应的操作权限。
+- **成员能做什么**　飞书授权决定应用能调用哪些接口。在 Comate [核对成员角色](/comate/zh/usage/bot-members/)，再检查[工具权限和机器人技能](/comate/zh/usage/bot-permissions/)。隐藏菜单按钮不会撤销对应的操作权限。
 
 | 应用身份权限 | 用途 |
 | --- | --- |
@@ -46,8 +46,10 @@ import BotScreenshot from '../../../components/BotScreenshot.astro';
 | `contact:user.basic_profile:readonly` | 读取成员姓名 |
 | `directory:employee:read` | 按 Open ID 查询已有成员的资料 |
 | `directory:employee.base.base:read` | 读取姓名、别名和头像 |
-| `directory:employee.base.department:read`、`directory:department.name:read` | 显示主部门名称 |
-| `directory:employee.work.job_title:read`、`directory:job_title.base:read` | 显示职务名称 |
+| `directory:employee.base.department:read` | 查询成员所属部门 |
+| `directory:department.name:read` | 显示主部门名称 |
+| `directory:employee.work.job_title:read` | 查询成员职务 |
+| `directory:job_title.base:read` | 显示职务名称 |
 | `application:application:self_manage` | 管理应用自身资源，供 Comate 查询应用简介和所有者 |
 
 ### 同步成员资料

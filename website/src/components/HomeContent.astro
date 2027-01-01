@@ -5,6 +5,7 @@ import HeroSection from './HeroSection.astro';
 import ControlPillars from './ControlPillars.astro';
 import WeComSpotlight from './WeComSpotlight.astro';
 import FeishuSpotlight from './FeishuSpotlight.astro';
+import BotRolesSpotlight from './BotRolesSpotlight.astro';
 import FinanceWorkflow from './FinanceWorkflow.astro';
 import CTASection from './CTASection.astro';
 
@@ -17,6 +18,7 @@ const [entry] = getLocalizedEntries(await getCollection('home'), locale);
   <ControlPillars locale={locale} />
   <WeComSpotlight locale={locale} />
   <FeishuSpotlight locale={locale} />
+  <BotRolesSpotlight locale={locale} />
   <FinanceWorkflow locale={locale} />
   <CTASection locale={locale} />
 </main>

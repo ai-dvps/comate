@@ -1,13 +1,19 @@
 ---
 import Screen from './Screen.astro';
 
-const locale = Astro.params.lang === 'en' ? 'en' : 'zh';
+const locale = Astro.props.locale ?? (Astro.params.lang === 'en' ? 'en' : 'zh');
 const zh = locale === 'zh';
 const wecom = 'https://work.weixin.qq.com/help?doc_id=21657';
 const feishu = (path: string) => `https://open.feishu.cn/document/${path}?lang=${zh ? 'zh-CN' : 'en-US'}`;
 const create = feishu('home/message-development-tutorial/turn-on-app-permissions');
 const sources = {
   'botnew': null,
+  'members': null,
+  'permissions': null,
+  'skills': null,
+  'persona-owner': null,
+  'persona-admin': null,
+  'persona-normal': null,
   'wecom-scan': null,
   'feishu-scan': null,
   'feishu-permissions': null,
@@ -23,7 +29,7 @@ const sources = {
   'feishu-callback': feishu('event-subscription-guide/callback-subscription/step-1-choose-a-subscription-mode/configure-callback-request-address'),
   'feishu-publish': feishu('best-practices/intro-to-custom-app-review'),
 };
-interface Props { name: keyof typeof sources; alt: string; eager?: boolean }
+interface Props { name: keyof typeof sources; alt: string; eager?: boolean; locale?: 'zh' | 'en' }
 const { name, alt, eager } = Astro.props;
 const assets = import.meta.glob<{ default: ImageMetadata }>('../assets/bots/*.webp', { eager: true });
 // Only WeCom's English help page conceals the example secret. Use that image for both locales.

@@ -1,0 +1,42 @@
+---
+title: Role permissions and safeguards
+description: Configure tools for Normal members, check sandbox and approval rules, and choose which Skills the whole bot offers.
+---
+
+import BotScreenshot from '../../../components/BotScreenshot.astro';
+
+## Choose who can act
+
+In **Settings → Bots**, select your bot and open **Roles**. Check that Chen has the **Normal** role under [Members](/comate/en/usage/bot-members/). The **Normal tool policy** applies to all Normal members of this bot. Admins and owners have separate access rules.
+
+These examples use Claude Code bot sessions. WeCom or Feishu grants determine which platform resources the bot can access. Comate also checks roles, tools and file paths. Adding a menu shortcut or changing a persona leaves access unchanged.
+
+## Ask before fetching a page and deny searches
+
+Chen needs to check a document link from a colleague. The team wants confirmation for each fetch and wants to keep web search off.
+
+1. Select **Normal → Safe**. Expand **Network** and set the category to **Deny**.
+2. Set `WebFetch` to **Ask**. Leave `WebSearch` at **Inherit** so the category denies it.
+3. The posture changes to **Custom**. Select **Save**. Tool overrides take precedence over category defaults and survive changes of preset. Choose **Inherit** to clear an override.
+
+<BotScreenshot name="permissions" alt="Network defaults to Deny. WebFetch asks for confirmation and WebSearch inherits the denial." eager />
+
+Test both tools in a new session. Ask for a public search with `WebSearch`, then ask `WebFetch` to read a known public URL. The search should be denied and the fetch should prompt for confirmation. Check the URL before approving. Other network controls can still prevent access.
+
+## Check file and command boundaries
+
+A Normal member can read shared `release.md` and save a summary in their own data folder. Ask an admin to update the shared release notes. Sandbox and path rules also govern file writes and commands, so the tool switches alone cannot tell you whether an action will succeed.
+
+Start with the **Out-of-sandbox passlist** empty. Routine commands run inside the sandbox. When a Normal member requests an unlisted command outside it, WeCom routes the request to the channel owner or admins. Feishu currently denies this request. Check the requester, full command and potential impact before approving.
+
+If a reviewed command really needs to bypass approval, prefer an exact match. A prefix can admit additional arguments. A denial may be final, so you may receive no approval card.
+
+## Offer only the Skills the team needs
+
+The **Skills** settings apply to every role on this bot, including Owner and Admin. Unmounted Skills are hidden from the model. A disabled Skill is blocked even if mounted.
+
+Choose **Mount selected skills only**, select `changelog` and `release-notes`, add `publish` to **Disabled skills** and save. The team can draft notes while publishing through that Skill stays blocked. These names are examples. Substitute [Skills you have installed](/comate/en/usage/skills/).
+
+<BotScreenshot name="skills" alt="The bot offers two documentation Skills and disables the sample publish Skill for every role." />
+
+Next, [write a persona for each role](/comate/en/usage/bot-persona/).

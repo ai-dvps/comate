@@ -50,6 +50,8 @@ Search runs on the page without a remote service. Use only fictional data in scr
 
 The Feishu scan, permissions and menu images in `src/assets/bots` show the Comate settings UI with fictional data. Capture the form before generating a QR code. The manual walkthroughs also use lossless WebP copies of official help screenshots. Each external screenshot links to its source through `BotScreenshot.astro`. Choose the matching language in WeCom Help Center or Feishu Open Platform when refreshing them. Both WeCom guides use the connection screenshot from the English article because it conceals the credentials. Check replacement images for exposed secrets before publishing.
 
+The member, permission, Skills and persona screenshots use the desktop bot settings with a fictional release team. Capture both languages at 2× scale, encode the selected panel as lossless WebP and keep the prompts in `bot-persona.mdx` aligned with the screenshots. The homepage, features page, handbook and repository README share these images.
+
 ## Website analytics
 
 Set the GitHub Actions repository variable `PUBLIC_CLARITY_PROJECT_ID` to the public Microsoft Clarity project ID. Both builds use it. Set `PUBLIC_CLARITY_CN_PROJECT_ID` to use a separate project on the mainland mirror. Run **Deploy Website** and **Sync Tencent mirror** on main after changing variables. Clear both variables and rebuild both sites to disable Clarity. Never place dashboard access tokens in a public build.

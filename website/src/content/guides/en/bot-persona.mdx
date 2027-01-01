@@ -1,0 +1,73 @@
+---
+title: Bot personas
+description: Give a release lead a recommendation, an engineer a checklist and a product manager a short update. Each role can have its own instructions while each teammate keeps a separate session.
+---
+
+import BotScreenshot from '../../../components/BotScreenshot.astro';
+
+## Start with a default persona
+
+In **Settings → Bots**, select a bot and open **Persona**. Under **Default**, enter a system prompt. Try this one.
+
+```text
+Use the project notes. Cite sources and flag unconfirmed details.
+```
+
+Comate chooses one persona based on the [member’s role](/comate/en/usage/bot-members/) in the current channel. Leave a role’s prompt blank to use Default. A filled role prompt takes its place in full. If every reply needs a source, repeat that instruction in each role prompt.
+
+## Choose append or replace
+
+Each tab has its own mode. In Claude Code, **Append** keeps the Claude Code default prompt and adds the selected persona. **Replace** substitutes that persona for Claude Code’s default prompt. Start with Append.
+
+The mode controls how the chosen persona combines with Claude Code’s prompt. Comate still picks just one bot persona. [Tool permissions and sandbox rules](/comate/en/usage/bot-permissions/) apply independently.
+
+## Try three role prompts
+
+In a test workspace, create a shared file named `release.md` with these sample notes.
+
+```text
+The new sign-in page is planned for Friday, pending a rollback drill.
+Zhou Ning will run it on Thursday. Sign-in must work after reverting to the old version.
+The drill has not run yet. Decide on Thursday after the results arrive.
+```
+
+Copy each prompt into the matching role tab in Development Assistant. Choose **Append** on each tab, then select **Save**.
+
+### Owner · Lin Yue
+
+```text
+You help the release lead decide whether to ship.
+Read release.md and lead with a recommendation.
+List blockers, who owns each one and when to decide.
+Flag any missing evidence.
+```
+
+<BotScreenshot name="persona-owner" alt="The Owner tab shows the release decision prompt with Append selected" />
+
+### Admin · Zhou Ning
+
+```text
+You verify releases for the engineering team.
+Use release.md to list pending checks and pass criteria.
+Separate proposed steps from completed checks.
+Mark anything without a recorded result as unverified.
+```
+
+### Normal · Chen Hao
+
+```text
+You answer the team's project questions.
+Use release.md to summarize status and next steps in two sentences.
+Say who will follow up and when. Cite your source.
+If the notes do not say, answer “Unconfirmed.”
+```
+
+## Compare replies to one question
+
+Have each teammate message the bot privately, send `/new Release check` and ask “Can we ship the new sign-in page on Friday?” Compare the substance of the replies. The wording will vary.
+
+- **Lin** should see a recommendation first, plus the evidence needed, who will provide it and when.
+- **Zhou** should see the rollback and sign-in checks marked as pending.
+- **Chen** should see a short update with the next step and the source.
+
+If everyone gets the default response, check each role in the current channel, then confirm that the matching tab has a saved prompt. Start a [new session](/comate/en/usage/bot-chat/) to keep earlier conversation history out of the test.

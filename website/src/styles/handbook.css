@@ -62,7 +62,11 @@
 .lesson table { width: 100%; margin-block: 20px; font-size: 14px; text-align: left; line-height: 1.65; }
 .lesson th, .lesson td { padding: 12px 6px; border-bottom: 1px solid var(--color-border); }
 .lesson th { color: var(--color-text-primary); font-weight: 600; }
-.lesson td:first-child { width: 60%; line-height: 32px; }
+@container (width > 570px) {
+  .lesson td:first-child:has(> code:only-child) { width: 60%; line-height: 32px; }
+  .lesson tr:has(> td:nth-child(3)) > td:first-child { width: 29%; }
+}
+.lesson tr:has(> td:nth-child(3)) > td:first-child { font-weight: 600; }
 .lesson td code { font-size: 13px; background: transparent; padding: 0; }
 .lesson :is(pre, td) button { padding: 3px 12px; background: var(--color-surface-active); color: var(--color-accent); font: 600 13px/2 var(--font-sans); border-radius: 6px; }
 .lesson pre button { display: block; margin: 12px 0 0 auto; }
