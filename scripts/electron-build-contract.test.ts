@@ -55,26 +55,6 @@ test('local development and release builds share the Node 24 runtime contract', 
   );
 });
 
-test('Codex clients report the release package version', () => {
-  const packageJson = JSON.parse(readFileSync('package.json', 'utf8')) as PackageJson;
-  const appServerManager = readFileSync('src/server/services/codex-app-server-manager.ts', 'utf8');
-  const appServerVerifier = readFileSync('scripts/verify-codex-app-server.ts', 'utf8');
-  const expectedVersion = packageJson.version;
-
-  assert.ok(expectedVersion, 'package.json must declare the release version');
-  assert.match(
-    appServerManager,
-    new RegExp(`clientInfo: \\{ name: 'comate', title: 'Comate', version: '${expectedVersion}' \\}`),
-    'the production Codex client must report the package version',
-  );
-  assert.deepEqual(
-    [...appServerVerifier.matchAll(/clientInfo: \{[^}]+version: '([^']+)' \}/g)]
-      .map(([, version]) => version),
-    [expectedVersion, expectedVersion],
-    'both Codex verifier clients must report the package version',
-  );
-});
-
 test('the Electron distribution build produces both renderer and shell bundles', () => {
   const packageJson = JSON.parse(readFileSync('package.json', 'utf8')) as PackageJson;
   const buildCommand = packageJson.scripts?.['build:electron'] ?? '';

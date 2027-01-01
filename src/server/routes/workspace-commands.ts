@@ -5,8 +5,7 @@ import { chatService } from '../services/chat-service.js';
 import { discoverInstalledSkills, skillCommands } from '../services/skill-inventory.js';
 import { permittedSkills } from '../services/skill-input.js';
 import { sessionSkillOptions } from '../services/session-skills.js';
-import type { BackendId } from '../services/agent-backends.js';
-import { codexAppServerManager } from '../services/codex-app-server-manager.js';
+import { isBackendId } from '../services/agent-backends.js';
 
 const router = Router({ mergeParams: true });
 
@@ -31,20 +30,13 @@ router.get('/', async (req, res) => {
     if (backend === 'deepseek') {
       res.json({ commands: [], partial: false }); return;
     }
-    if (!['claude', 'codex', 'opencode'].includes(String(backend))) {
+    if (!isBackendId(backend)) {
       res.status(400).json({ error: 'Unsupported backend' }); return;
     }
     const installations = await discoverInstalledSkills(workspace.folderPath);
-    const selected = permittedSkills(installations, backend as BackendId, { ...sessionSkillOptions(session), cwd: workspace.folderPath });
-    const skills = skillCommands(selected, backend as BackendId);
+    const selected = permittedSkills(installations, backend, { ...sessionSkillOptions(session), cwd: workspace.folderPath });
+    const skills = skillCommands(selected, backend);
     const installedNames = new Set(installations.flatMap(skill => [skill.name, skill.invocationName]));
-    if (backend === 'codex') {
-      // Runtime validation also honors Codex's disabled Skills configuration.
-      const native = await codexAppServerManager.listSkills(workspace.folderPath);
-      const nativePaths = new Set(native.map(skill => skill.path));
-      const commands = [...skills.filter(skill => nativePaths.has(skill.skillPath)), ...native.filter(skill => !installedNames.has(skill.name)).map(skill => ({ name: skill.name, description: skill.description, skillPath: skill.path }))];
-      res.json({ commands, partial: false }); return;
-    }
     if (backend === 'opencode') {
       const native = sessionId ? await chatService.getSessionBackendCommands(sessionId) : [];
       res.json({ commands: [...native.filter(command => !installedNames.has(command.name)), ...skills], partial: false }); return;

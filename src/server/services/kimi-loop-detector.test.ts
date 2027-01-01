@@ -14,7 +14,7 @@ describe('isKimiProvider', () => {
   it('detects Kimi only from immutable stored preset provenance', () => {
     assert.strictEqual(isKimiProvider({
       available: true, providerId: 'p1', agent: 'claude', mode: 'direct-anthropic', model: 'kimi',
-      credential: 'secret', baseUrl: 'https://example.com', vendorId: 'kimi', supportedEfforts: [], speedSupported: false,
+      credential: 'secret', baseUrl: 'https://example.com', vendorId: 'kimi',
     }), true);
   });
 
@@ -22,7 +22,7 @@ describe('isKimiProvider', () => {
     assert.strictEqual(
       isKimiProvider({
         available: true, providerId: 'p1', agent: 'claude', mode: 'direct-anthropic', model: 'claude',
-        credential: 'secret', baseUrl: 'https://example.com', supportedEfforts: [], speedSupported: false,
+        credential: 'secret', baseUrl: 'https://example.com',
       }),
       false,
     );

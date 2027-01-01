@@ -8,7 +8,7 @@ export interface SkillInstallation {
   installPath: string;
   realPath: string;
   aliases: string[];
-  backends: Array<'claude' | 'codex' | 'opencode'>;
+  backends: Array<'claude' | 'opencode'>;
   isLegacySymlink: boolean;
   kind: 'skill' | 'expert-package-orchestrator';
   packageSlug?: string;

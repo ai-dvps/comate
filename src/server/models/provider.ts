@@ -13,7 +13,6 @@ export interface ProviderOpenAiEndpoint extends ProviderEndpoint {
 
 export interface ProviderAgentModels {
   claudeCode?: string;
-  codex?: string;
   openCode?: string;
   deepseek?: string;
 }
@@ -27,26 +26,8 @@ export interface ProviderClaudeOptions {
   customEnvVars?: Record<string, string>;
 }
 
-export type ProviderCodexEffort = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
-
-export type ProviderPromptCacheRouting = 'auto' | 'unsupported';
-export type ProviderThinkingSupport = 'required' | 'supported' | 'unsupported' | 'unknown';
-
 export type ProviderReasoningSummary = 'auto' | 'concise' | 'detailed' | 'none';
-export type ProviderVerbosity = 'low' | 'medium' | 'high';
 export type ProviderOpenCodeReasoningField = 'reasoning' | 'reasoning_content' | 'reasoning_details';
-
-export interface ProviderCodexModelProfile {
-  contextWindow?: number;
-  autoCompactTokenLimit?: number;
-  promptCacheRouting?: ProviderPromptCacheRouting;
-  thinking?: ProviderThinkingSupport;
-  supportedEfforts?: ProviderCodexEffort[];
-  effortWireMapping?: Partial<Record<ProviderCodexEffort, string>>;
-  reasoningSummary?: ProviderReasoningSummary;
-  supportsReasoningSummaries?: boolean;
-  verbosity?: ProviderVerbosity;
-}
 
 export interface ProviderOpenCodeVariant {
   reasoningEffort?: string;
@@ -63,18 +44,6 @@ export interface ProviderOpenCodeModelProfile {
   outputModalities?: Array<'text'>;
   reasoningField?: ProviderOpenCodeReasoningField;
   variants?: Record<string, ProviderOpenCodeVariant>;
-}
-
-export interface ProviderCodexCapabilities {
-  modelProfiles?: Record<string, ProviderCodexModelProfile>;
-  /** Legacy read input; normalization folds this into modelProfiles. */
-  promptCacheRouting?: ProviderPromptCacheRouting;
-  /** Legacy read input; normalization folds this into modelProfiles. */
-  thinking?: ProviderThinkingSupport;
-  /** Legacy read input; normalization folds this into modelProfiles. */
-  effortByModel?: Record<string, ProviderCodexEffort[]>;
-  /** Legacy read input; normalization folds this into modelProfiles. */
-  effortWireMappingByModel?: Record<string, Partial<Record<ProviderCodexEffort, string>>>;
 }
 
 export interface ProviderPresetProvenance {
@@ -96,7 +65,6 @@ export interface ProviderConfigurationV1 {
   };
   deepseek?: { protocol: ProviderOpenCodeProtocol };
   claude: ProviderClaudeOptions;
-  codex: ProviderCodexCapabilities;
   preset?: ProviderPresetProvenance;
 }
 

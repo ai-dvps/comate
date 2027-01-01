@@ -2,15 +2,13 @@ import '../test-utils/test-env.js';
 import { afterEach, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import router from './workspace-commands.js';
 import { store } from '../storage/sqlite-store.js';
 import { commandsService } from '../services/commands-service.js';
-import { codexAppServerManager } from '../services/codex-app-server-manager.js';
-const originals = { get: store.get, session: store.getLocalSession, commands: commandsService.getCommands, skills: codexAppServerManager.listSkills };
-afterEach(() => { store.get = originals.get; store.getLocalSession = originals.session; commandsService.getCommands = originals.commands; codexAppServerManager.listSkills = originals.skills; });
+const originals = { get: store.get, session: store.getLocalSession, commands: commandsService.getCommands };
+afterEach(() => { store.get = originals.get; store.getLocalSession = originals.session; commandsService.getCommands = originals.commands; });
 const handler = (router as unknown as { stack: Array<{ route: { stack: Array<{ handle: (req: unknown, res: unknown) => Promise<void> }> } }> }).stack[0].route.stack[0].handle;
 function response() { return { statusCode: 200, body: undefined as unknown, status(code: number) { this.statusCode = code; return this; }, json(body: unknown) { this.body = body; } }; }
 it('validates the session belongs to the requested workspace', async () => {
@@ -26,8 +24,7 @@ it('discovers current files without adding suffixes to duplicate names', async (
     for (const directory of paths) { await mkdir(directory, { recursive: true }); await writeFile(path.join(directory, 'SKILL.md'), '---\nname: same\ndescription: Example\n---\nUse me'); }
     store.get = async () => ({ id: 'workspace', folderPath: root }) as never;
     commandsService.getCommands = async () => ({ commands: [{ name: 'ordinary-command', description: 'Command' }], partial: false });
-    codexAppServerManager.listSkills = async () => paths.map(directory => ({ name: 'same', description: 'Example', path: realpathSync(path.join(directory, 'SKILL.md')) }));
-    for (const backend of ['claude', 'codex', 'opencode']) {
+    for (const backend of ['claude', 'opencode']) {
       const res = response(); await handler({ params: { id: 'workspace' }, query: { backend } }, res);
       assert.equal(res.statusCode, 200);
       const same = (res.body as { commands: Array<{ name: string; skillPath: string }> }).commands.filter(command => command.name === 'same');

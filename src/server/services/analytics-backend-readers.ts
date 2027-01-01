@@ -1,5 +1,3 @@
-import type { Thread } from '../generated/codex-protocol/v2/Thread.js';
-import type { ThreadUsage } from '../generated/codex-protocol/v2/ThreadUsage.js';
 import type {
   DailyStatEntry,
   HeatmapCell,
@@ -8,7 +6,6 @@ import type {
   ToolUsageEntry,
 } from '../storage/analytics-cache.js';
 import { mapToolName } from './opencode-event-mapper.js';
-import { projectCodexToolItem } from './codex-event-mapper.js';
 import type { OpencodeRestMessage } from './opencode-transcript.js';
 import { calculateModelCostUsd, hasExplicitModelPricing } from './analytics-pricing.js';
 
@@ -219,105 +216,6 @@ export function extractOpenCodeSessionAnalytics(
     firstMessageTs,
     lastMessageTs,
     hasCompaction: false,
-    modelUsage: [...models.values()].sort((a, b) => b.totalTokens - a.totalTokens),
-    toolUsage: sortedTools(tools),
-    dailyStats: sortedDaily(daily),
-    heatmap: sortedHeatmap(heatmap),
-  });
-}
-
-export function extractCodexSessionAnalytics(
-  input: BaseExtractionInput & { thread: Thread; usage: ThreadUsage | null },
-): SessionAnalyticsRow {
-  const models = new Map<string, ModelUsageEntry>();
-  const tools = new Map<string, number>();
-  const daily = new Map<string, DayBucket>();
-  const heatmap = new Map<string, HeatBucket>();
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let cacheReadTokens = 0;
-  let totalTokens = 0;
-  let estimatedCostUsd = 0;
-  let coveredTokens = 0;
-  let durationMs = 0;
-  let messageCount = 0;
-  let hasCompaction = false;
-
-  for (const group of input.usage?.groups ?? []) {
-    const cached = finiteNumber(group.cachedInputTokens);
-    const reportedInput = finiteNumber(group.inputTokens);
-    const freshInput = group.netNewInputTokens === null
-      ? Math.max(0, reportedInput - cached)
-      : finiteNumber(group.netNewInputTokens);
-    const output = finiteNumber(group.outputTokens);
-    const total = group.totalTokens === null
-      ? freshInput + cached + output
-      : finiteNumber(group.totalTokens);
-    const model = group.model ?? 'codex';
-    inputTokens += freshInput;
-    outputTokens += output;
-    cacheReadTokens += cached;
-    totalTokens += total;
-    addModelUsage(models, model, freshInput, output, cached, 0, total);
-  }
-
-  const reportedCost = input.usage?.estimatedUsageUsdMicros;
-  if (reportedCost !== null && reportedCost !== undefined) {
-    estimatedCostUsd = finiteNumber(reportedCost) / 1_000_000;
-    coveredTokens = totalTokens;
-  } else {
-    for (const model of models.values()) {
-      estimatedCostUsd += calculateModelCostUsd(
-        model.model,
-        model.inputTokens,
-        model.outputTokens,
-        model.cacheCreationTokens,
-        model.cacheReadTokens,
-      );
-      if (hasExplicitModelPricing(model.model)) coveredTokens += model.totalTokens;
-    }
-  }
-
-  let firstMessageTs: number | null = null;
-  let lastMessageTs: number | null = null;
-  for (const turn of input.thread.turns) {
-    const started = turn.startedAt === null ? null : turn.startedAt * 1_000;
-    const completed = turn.completedAt === null ? null : turn.completedAt * 1_000;
-    for (const timestamp of [started, completed]) {
-      if (timestamp === null || !Number.isFinite(timestamp)) continue;
-      firstMessageTs = firstMessageTs === null ? timestamp : Math.min(firstMessageTs, timestamp);
-      lastMessageTs = lastMessageTs === null ? timestamp : Math.max(lastMessageTs, timestamp);
-    }
-    const turnDuration = turn.durationMs ?? (
-      started !== null && completed !== null ? Math.max(0, completed - started) : 0
-    );
-    durationMs += turnDuration;
-    messageCount += 1;
-    if (started !== null) addActivity(daily, heatmap, started, 0, 1, turnDuration);
-
-    for (const item of turn.items) {
-      if (item.type === 'contextCompaction') hasCompaction = true;
-      const tool = projectCodexToolItem(item);
-      if (tool) tools.set(tool.name, (tools.get(tool.name) ?? 0) + 1);
-    }
-  }
-
-  if (firstMessageTs === null) firstMessageTs = input.thread.createdAt * 1_000;
-  if (lastMessageTs === null) lastMessageTs = input.thread.updatedAt * 1_000;
-
-  return makeRow(input, {
-    totalTokens,
-    inputTokens,
-    outputTokens,
-    cacheReadTokens,
-    cacheCreationTokens: 0,
-    estimatedCostUsd,
-    costCoveragePercent: totalTokens > 0 ? (coveredTokens / totalTokens) * 100 : 100,
-    durationMs,
-    messageCount,
-    firstMessageTs,
-    lastMessageTs,
-    hasCompaction,
     modelUsage: [...models.values()].sort((a, b) => b.totalTokens - a.totalTokens),
     toolUsage: sortedTools(tools),
     dailyStats: sortedDaily(daily),

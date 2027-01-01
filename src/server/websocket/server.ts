@@ -454,8 +454,8 @@ export class ComateWebSocketServer {
 
   private async handleLoadMessages(ctx: ClientContext, req: WsRequest): Promise<void> {
     const { workspaceId, sessionId } = req.payload as unknown as LoadMessagesPayload;
-    const { messages, tasks, subagents, workflows, total, contextUsage } = await chatService.loadMessages(sessionId, workspaceId);
-    this.sendOk(ctx.socket, req.id, { messages, tasks, subagents, workflows, total, contextUsage });
+    const { messages, tasks, subagents, workflows, total } = await chatService.loadMessages(sessionId, workspaceId);
+    this.sendOk(ctx.socket, req.id, { messages, tasks, subagents, workflows, total });
   }
 
   private async handleLoadMessagesAfter(ctx: ClientContext, req: WsRequest): Promise<void> {

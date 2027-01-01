@@ -1930,8 +1930,6 @@ describe('session-runtime Kimi loop detection', { concurrency: false }, () => {
       credential: 'test',
       model: 'kimi-k2',
       vendorId: 'kimi',
-      supportedEfforts: [],
-      speedSupported: false,
     };
   }
 
@@ -1944,8 +1942,6 @@ describe('session-runtime Kimi loop detection', { concurrency: false }, () => {
       baseUrl: 'https://api.anthropic.com',
       credential: 'test',
       model: 'claude-3-5-sonnet',
-      supportedEfforts: [],
-      speedSupported: false,
     };
   }
 
@@ -3021,7 +3017,7 @@ describe('session-runtime backend driver seam (KTD-1)', { concurrency: false }, 
     let received: unknown;
     const messages = (async function* () {})();
     const driver = {
-      backendId: 'codex' as const,
+      backendId: 'opencode' as const,
       prepareUserContent: (content: unknown) => ({ wrapped: content }),
       createStreamingQuery: (input: AsyncIterable<SDKUserMessage>) => {
         void (async () => {

@@ -16,7 +16,6 @@ const PROVIDER_PROTOCOLS = {
   'direct-anthropic': 'anthropic-messages',
   'direct-openai-chat': 'openai-completions',
   'direct-openai-responses': 'openai-responses',
-  'codex-chat-route': 'openai-completions',
 } as const;
 
 export type DeepSeekProviderRoute = Pick<Extract<EffectiveProviderConfiguration, { available: true }>,

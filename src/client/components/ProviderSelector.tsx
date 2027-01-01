@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useChatStore } from '../stores/chat-store'
-import { providerReasonKey, useProviderStore, type Provider } from '../stores/provider-store'
-import { useBackendStore, type BackendId, type CodexModel } from '../stores/backend-store'
+import { providerReasonKey, useProviderStore } from '../stores/provider-store'
+import { useBackendStore, type BackendId } from '../stores/backend-store'
 import {
   useProviderUsageStore,
   hasUsageSupport,
@@ -31,125 +31,9 @@ interface NewChatProviderSelectorProps extends ProviderSelectorCommonProps {
   backendId?: BackendId | null
   providerId: string | null
   onProviderChange: (providerId: string | null) => void
-  codexModel?: string | null
-  codexEffort?: string | null
-  codexSpeed?: string | null
-  onCodexSettingsChange?: (settings: CodexSettingsSelection) => void
 }
 
 type ProviderSelectorProps = SessionProviderSelectorProps | NewChatProviderSelectorProps
-
-interface CodexSettingsSelection {
-  codexModel: string | null
-  codexEffort: string | null
-  codexSpeed: string | null
-}
-
-function CodexSettingsControls({
-  models,
-  selection,
-  defaults,
-  onChange,
-}: {
-  models: CodexModel[]
-  selection: CodexSettingsSelection
-  defaults: { model: string | null; effort: string | null; speed: string | null }
-  onChange: (settings: CodexSettingsSelection) => void
-}) {
-  const { t } = useTranslation('chat')
-  const effectiveModel = selection.codexModel ?? defaults.model
-  const selectedModel = models.find((model) => model.model === effectiveModel)
-    ?? models.find((model) => model.isDefault)
-  const selectClass = 'h-8 w-full rounded-md border border-border bg-bg px-2 text-[11px] text-text-primary outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/20'
-
-  return (
-    <div className="grid gap-2 border-t border-border/70 px-2.5 py-2.5">
-      <label className="grid grid-cols-[4.5rem_1fr] items-center gap-2 text-[11px] text-text-tertiary">
-        <span>{t('provider.codexModel')}</span>
-        <select
-          value={selection.codexModel ?? ''}
-          onChange={(event) => onChange({
-            codexModel: event.target.value || null,
-            codexEffort: null,
-            codexSpeed: null,
-          })}
-          className={selectClass}
-        >
-          <option value="">{t('provider.codexUseDefault')}</option>
-          {models.map((model) => (
-            <option key={model.id} value={model.model}>{model.displayName}</option>
-          ))}
-        </select>
-      </label>
-      <label className="grid grid-cols-[4.5rem_1fr] items-center gap-2 text-[11px] text-text-tertiary">
-        <span>{t('provider.codexEffort')}</span>
-        <select
-          value={selection.codexEffort ?? ''}
-          onChange={(event) => onChange({ ...selection, codexEffort: event.target.value || null })}
-          className={selectClass}
-        >
-          <option value="">{t('provider.codexUseDefault')}</option>
-          {selectedModel?.supportedReasoningEfforts.map((option) => (
-            <option key={option.reasoningEffort} value={option.reasoningEffort}>{option.reasoningEffort}</option>
-          ))}
-        </select>
-      </label>
-      <label className="grid grid-cols-[4.5rem_1fr] items-center gap-2 text-[11px] text-text-tertiary">
-        <span>{t('provider.codexSpeed')}</span>
-        <select
-          value={selection.codexSpeed ?? ''}
-          onChange={(event) => onChange({ ...selection, codexSpeed: event.target.value || null })}
-          className={selectClass}
-        >
-          <option value="">{t('provider.codexUseDefault')}</option>
-          {selectedModel?.serviceTiers.map((tier) => (
-            <option key={tier.id} value={tier.id}>{tier.name}</option>
-          ))}
-        </select>
-      </label>
-    </div>
-  )
-}
-
-function ThirdPartyCodexControls({
-  provider,
-  selection,
-  onChange,
-}: {
-  provider: Provider
-  selection: CodexSettingsSelection
-  onChange: (settings: CodexSettingsSelection) => void
-}) {
-  const { t } = useTranslation('chat')
-  const compatibility = provider.availability.codex
-  const configuredModel = compatibility.model ?? provider.configuration?.models.codex ?? ''
-  const efforts = compatibility.supportedEfforts
-  const unsupportedEffort = Boolean(selection.codexEffort && !efforts.includes(selection.codexEffort as never))
-  return (
-    <fieldset className="grid gap-2 border-t border-border/70 px-2.5 py-2.5">
-      <legend className="sr-only">{t('provider.thirdPartyCodexSettings')}</legend>
-      <div className="grid grid-cols-[4.5rem_1fr] items-center gap-2 text-[11px] text-text-tertiary">
-        <span>{t('provider.codexModel')}</span><span className="truncate text-text-secondary">{configuredModel}</span>
-      </div>
-      <label className="grid grid-cols-[4.5rem_1fr] items-center gap-2 text-[11px] text-text-tertiary">
-        <span>{t('provider.codexEffort')}</span>
-        <select
-          value={selection.codexEffort ?? ''}
-          aria-invalid={unsupportedEffort}
-          aria-describedby={unsupportedEffort ? 'provider-effort-unsupported' : undefined}
-          onChange={(event) => onChange({ ...selection, codexModel: configuredModel || null, codexEffort: event.target.value || null, codexSpeed: null })}
-          className="h-8 w-full rounded-md border border-border bg-bg px-2 text-[11px] text-text-primary outline-none focus:ring-2 focus:ring-accent/20"
-        >
-          <option value="">{t('provider.codexUseDefault')}</option>
-          {unsupportedEffort && <option value={selection.codexEffort ?? ''}>{t('provider.unsupportedEffortValue', { effort: selection.codexEffort })}</option>}
-          {efforts.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
-        </select>
-      </label>
-      {unsupportedEffort && <p id="provider-effort-unsupported" role="alert" className="text-[10px] text-destructive">{t('provider.unsupportedEffortHint')}</p>}
-      <p className="text-[10px] text-text-tertiary">{t('provider.thirdPartySpeedUnavailable')}</p>
-    </fieldset>
-  )
-}
 
 function ProviderAvatar({ name, className = '' }: { name: string; className?: string }) {
   const initial = name.charAt(0).toUpperCase()
@@ -232,20 +116,12 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
     sessionId ? s.sessions[workspaceId]?.find((ses) => ses.id === sessionId) : undefined,
   )
   const setSessionProvider = useChatStore((s) => s.setSessionProvider)
-  const setSessionCodexSettings = useChatStore((s) => s.setSessionCodexSettings)
 
   const providers = useProviderStore((s) => s.providers)
   const defaultProvider = useProviderStore((s) => s.providers.find((p) => p.isDefault))
   const fetchProviders = useProviderStore((s) => s.fetchProviders)
   const fetchUsage = useProviderUsageStore((s) => s.fetchUsage)
   const defaultBackend = useBackendStore((s) => s.defaultBackend)
-  const codexAccount = useBackendStore((s) => s.codexAccount)
-  const codexModels = useBackendStore((s) => s.codexModels)
-  const codexDefaultModel = useBackendStore((s) => s.codexDefaultModel)
-  const codexDefaultEffort = useBackendStore((s) => s.codexDefaultEffort)
-  const codexDefaultSpeed = useBackendStore((s) => s.codexDefaultSpeed)
-  const fetchCodexAccount = useBackendStore((s) => s.fetchCodexAccount)
-  const fetchCodexModels = useBackendStore((s) => s.fetchCodexModels)
   const activeBackend = ((isNewChat ? props.backendId : session?.backend) ?? defaultBackend ?? 'claude') as BackendId
 
   useEffect(() => {
@@ -254,17 +130,6 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
     }
   }, [fetchProviders, providers.length])
 
-  useEffect(() => {
-    if (activeBackend !== 'codex') return
-    void fetchCodexAccount()
-  }, [activeBackend, fetchCodexAccount])
-
-  useEffect(() => {
-    if (activeBackend === 'codex' && codexAccount && codexModels.length === 0) {
-      void fetchCodexModels()
-    }
-  }, [activeBackend, codexAccount, codexModels.length, fetchCodexModels])
-
   // On open, fetch usage for each Kimi coding-plan provider (on-demand; the
   // client throttle prevents over-fetching, and the server always fetches
   // live). Never auto-open the login modal — that only happens on explicit
@@ -272,8 +137,8 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
   useEffect(() => {
     if (!open) return
     for (const provider of providers) {
-      const isCodexCompatible = provider.availability?.[activeBackend]?.available ?? false
-      if (isCodexCompatible && hasUsageSupport(provider)) {
+      const isCompatible = provider.availability?.[activeBackend]?.available ?? false
+      if (isCompatible && hasUsageSupport(provider)) {
         fetchUsage(provider.id, { agent: activeBackend })
       }
     }
@@ -301,22 +166,6 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
     setOpen(false)
   }
 
-  const codexSelection: CodexSettingsSelection = isNewChat
-    ? {
-        codexModel: props.codexModel ?? null,
-        codexEffort: props.codexEffort ?? null,
-        codexSpeed: props.codexSpeed ?? null,
-      }
-    : {
-        codexModel: session?.codexModel ?? null,
-        codexEffort: session?.codexEffort ?? null,
-        codexSpeed: session?.codexSpeed ?? null,
-      }
-  const handleCodexSettingsChange = (settings: CodexSettingsSelection) => {
-    if (isNewChat) props.onCodexSettingsChange?.(settings)
-    else void setSessionCodexSettings(workspaceId, props.sessionId, settings).catch(() => undefined)
-  }
-
   const handleRowKey = (e: React.KeyboardEvent, providerId: string) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
@@ -324,11 +173,10 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
     }
   }
 
-  const nativeCodexActive = Boolean(activeBackend === 'codex' && codexAccount && !currentProviderId)
   const nativeDeepSeek = activeBackend === 'deepseek'
-  const nativeLabel = nativeDeepSeek ? t('provider.deepSeekOfficial') : t('provider.codexAccount')
-  const nativeActive = nativeCodexActive || (nativeDeepSeek && !currentProviderId)
-  const fallbackName = activeBackend === 'codex' ? t('provider.selectProvider') : defaultProvider?.name ?? t('provider.default')
+  const nativeLabel = t('provider.deepSeekOfficial')
+  const nativeActive = nativeDeepSeek && !currentProviderId
+  const fallbackName = defaultProvider?.name ?? t('provider.default')
   const selectedName = missingProvider ? t('provider.unavailableProvider', { id: currentProviderId }) : fallbackName
   const displayName = nativeActive ? nativeLabel : currentProvider?.name ?? selectedName
 
@@ -360,13 +208,13 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
         <div className="px-2 py-1 text-[10px] font-medium text-text-tertiary uppercase tracking-wider">
           {t('provider.selectProvider')}
         </div>
-        {(isRestarting || session?.providerRoute) && (
-          <div role="status" aria-live="polite" className={cn('mx-2 mb-1 rounded-md px-2 py-1.5 text-[10px]', session?.providerRoute?.state === 'failed' ? 'bg-destructive/10 text-destructive' : 'bg-surface-hover text-text-tertiary')}>
-            {isRestarting ? t('provider.routePending') : session?.providerRoute?.state === 'ready' ? t('provider.routeReady') : t('provider.routeFailed', { code: session?.providerRoute?.code ?? t('provider.routeFailureUnknown') })}
+        {isRestarting && (
+          <div role="status" aria-live="polite" className="mx-2 mb-1 rounded-md bg-surface-hover px-2 py-1.5 text-[10px] text-text-tertiary">
+            {t('provider.restarting')}
           </div>
         )}
         {missingProvider && <div role="alert" className="mx-2 mb-1 rounded-md bg-destructive/10 px-2 py-1.5 text-[10px] text-destructive">{t('provider.missingProviderRepair')}</div>}
-        {(nativeDeepSeek || (activeBackend === 'codex' && codexAccount)) && (
+        {nativeDeepSeek && (
           <div
             role="button"
             tabIndex={0}
@@ -381,10 +229,10 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
               nativeActive ? 'bg-surface-active text-text-primary' : 'text-text-secondary hover:bg-surface-hover'
             }`}
           >
-            <ProviderAvatar name={nativeDeepSeek ? 'DeepSeek' : 'Codex'} className="w-5 h-5 text-[10px] flex-shrink-0" />
+            <ProviderAvatar name="DeepSeek" className="w-5 h-5 text-[10px] flex-shrink-0" />
             <div className="min-w-0 flex-1">
               <div className="font-medium truncate">{nativeLabel}</div>
-              <div className="text-[10px] text-text-tertiary truncate">{t(nativeDeepSeek ? 'provider.deepSeekOfficialCredential' : 'provider.codexManagedByCodex')}</div>
+              <div className="text-[10px] text-text-tertiary truncate">{t('provider.deepSeekOfficialCredential')}</div>
             </div>
             <Check className={`w-3.5 h-3.5 flex-shrink-0 ${nativeActive ? '' : 'opacity-0'}`} />
           </div>
@@ -392,24 +240,24 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
         {providers.map((provider) => {
           const isActive = provider.id === currentProviderId
           const compatibility = provider.availability?.[activeBackend]
-          const isCodexCompatible = compatibility?.available ?? false
-          const showUsage = isCodexCompatible && hasUsageSupport(provider)
+          const isCompatible = compatibility?.available ?? false
+          const showUsage = isCompatible && hasUsageSupport(provider)
           return (
             <div
               key={provider.id}
               role="button"
-              tabIndex={isCodexCompatible ? 0 : -1}
-              aria-disabled={!isCodexCompatible}
+              tabIndex={isCompatible ? 0 : -1}
+              aria-disabled={!isCompatible}
               onClick={() => {
-                if (isCodexCompatible) handleSelect(provider.id)
+                if (isCompatible) handleSelect(provider.id)
               }}
               onKeyDown={(e) => {
-                if (isCodexCompatible) handleRowKey(e, provider.id)
+                if (isCompatible) handleRowKey(e, provider.id)
               }}
               className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-left text-xs rounded-md transition-colors cursor-pointer ${
                 isActive
                   ? 'bg-surface-active text-text-primary'
-                  : isCodexCompatible
+                  : isCompatible
                     ? 'text-text-secondary hover:bg-surface-hover'
                     : 'cursor-not-allowed text-text-tertiary opacity-60'
               }`}
@@ -418,7 +266,7 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
               <div className="min-w-0 flex-1">
                 <div className="font-medium truncate">{provider.name}</div>
                 <div className="text-[10px] text-text-tertiary truncate">{nativeDeepSeek ? compatibility?.model : provider.baseUrl}</div>
-                {!isCodexCompatible && <div className="whitespace-normal break-words text-[10px] text-amber-500">{t(providerReasonKey(compatibility?.reason))}</div>}
+                {!isCompatible && <div className="whitespace-normal break-words text-[10px] text-amber-500">{t(providerReasonKey(compatibility?.reason))}</div>}
                 {showUsage && (
                   <div className="mt-0.5">
                     <ProviderUsageLine providerId={provider.id} onLogin={() => setOpen(false)} />
@@ -429,25 +277,10 @@ export default function ProviderSelector(props: ProviderSelectorProps) {
             </div>
           )
         })}
-        {providers.length === 0 && !nativeDeepSeek && !(activeBackend === 'codex' && codexAccount) && (
+        {providers.length === 0 && !nativeDeepSeek && (
           <div className="px-2.5 py-2 text-xs text-text-tertiary text-center">
             {t('provider.noProviders')}
           </div>
-        )}
-        {nativeCodexActive && codexModels.length > 0 && (
-          <CodexSettingsControls
-            models={codexModels}
-            selection={codexSelection}
-            defaults={{
-              model: codexDefaultModel,
-              effort: codexDefaultEffort,
-              speed: codexDefaultSpeed,
-            }}
-            onChange={handleCodexSettingsChange}
-          />
-        )}
-        {activeBackend === 'codex' && currentProvider?.availability.codex.available && (
-          <ThirdPartyCodexControls provider={currentProvider} selection={codexSelection} onChange={handleCodexSettingsChange} />
         )}
       </PopoverContent>
     </Popover>

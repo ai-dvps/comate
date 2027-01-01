@@ -806,7 +806,7 @@ export default function AgentCommandCenter({
                                       className="h-3.5 w-3.5 object-contain"
                                     />
                                   )
-                                : <AgentIcon className="size-3.5" backendId={session.backend === 'codex' || session.backend === 'opencode' || session.backend === 'deepseek' ? session.backend : 'claude'} />}
+                                : <AgentIcon className="size-3.5" backendId={session.backend === 'opencode' || session.backend === 'deepseek' ? session.backend : 'claude'} />}
                             {(isStreaming[session.id] || sessionActivity[session.id]?.active) ? (
                               <span className="absolute bottom-0 right-0 h-1.5 w-1.5 rounded-full bg-agent ring-1 ring-chrome" title="Running" />
                             ) : null}

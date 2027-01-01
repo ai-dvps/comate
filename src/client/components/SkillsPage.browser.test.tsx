@@ -9,8 +9,8 @@ import { useBackendStore } from '../stores/backend-store'
 import SkillsPage from './SkillsPage'
 
 vi.mock('../lib/skill-manager-draft', () => ({ prepareSkillManagerDraft: vi.fn(async () => 'draft') }))
-const manager = { id: 'app-manager', name: 'skill-manager', invocationName: 'skill-manager', description: 'Find, install, remove and update Skills', scope: 'builtin', source: 'Comate', installPath: '/Comate/skills/skill-manager', realPath: '/Comate/skills/skill-manager', aliases: [], backends: ['claude', 'codex', 'opencode'], kind: 'skill' }
-beforeEach(async () => { await i18n.changeLanguage('en'); vi.clearAllMocks(); useBackendStore.setState({ backends: (['claude', 'codex', 'opencode'] as const).map(id => ({ id, availability: { status: 'available' }, capabilities: {} })) }) })
+const manager = { id: 'app-manager', name: 'skill-manager', invocationName: 'skill-manager', description: 'Find, install, remove and update Skills', scope: 'builtin', source: 'Comate', installPath: '/Comate/skills/skill-manager', realPath: '/Comate/skills/skill-manager', aliases: [], backends: ['claude', 'opencode'], kind: 'skill' }
+beforeEach(async () => { await i18n.changeLanguage('en'); vi.clearAllMocks(); useBackendStore.setState({ backends: (['claude', 'opencode'] as const).map(id => ({ id, availability: { status: 'available' }, capabilities: {} })) }) })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 function show(installed: unknown[] = []) {
   const fetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>().mockImplementation(async () => Response.json({ skills: [manager, ...installed] }))
@@ -20,8 +20,8 @@ function show(installed: unknown[] = []) {
   render(<I18nextProvider i18n={i18n}><div style={{ height: 760 }}><SkillsPage onInstallSkill={onInstallSkill} workspaceId="ws" onClose={onClose} /></div></I18nextProvider>)
   return { fetch, onClose, onInstallSkill }
 }
-const project = { ...manager, id: 'project', name: 'review', scope: 'project', version: '1.2', source: 'owner/repo', installPath: '/project/.agents/skills/review', realPath: '/project/.agents/skills/review', backends: ['codex', 'opencode'] }
-const global = { ...project, id: 'global', scope: 'global', version: undefined, installPath: '/home/.codex/skills/review', realPath: '/home/.codex/skills/review', backends: ['codex'] }
+const project = { ...manager, id: 'project', name: 'review', scope: 'project', version: '1.2', source: 'owner/repo', installPath: '/project/.claude/skills/review', realPath: '/project/.claude/skills/review', backends: ['claude', 'opencode'] }
+const global = { ...project, id: 'global', scope: 'global', version: undefined, installPath: '/home/.claude/skills/review', realPath: '/home/.claude/skills/review', backends: ['claude'] }
 const click = async (element: HTMLElement) => { await act(async () => { await userEvent.click(element) }) }
 describe('installed Skills contextual management', () => {
   it('refreshes only on request, with no focus refresh or periodic scan', async () => {
@@ -71,7 +71,7 @@ describe('installed Skills contextual management', () => {
     await waitFor(() => expect(screen.getAllByRole('heading', { name: 'review' })).toHaveLength(2))
     expect(screen.getByText('1.2')).not.toBeVisible()
     expect(screen.getByText('Version unknown')).not.toBeVisible()
-    await act(async () => { await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Filter by Agent' }), 'codex'); await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Filter by scope' }), 'project') })
+    await act(async () => { await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Filter by Agent' }), 'claude'); await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Filter by scope' }), 'project') })
     expect(screen.getAllByRole('heading', { name: 'review' })).toHaveLength(1)
     expect(screen.getByRole('heading', { name: 'skill-manager' })).toBeVisible()
     await click(screen.getByRole('button', { name: 'Actions for review' }))
@@ -79,7 +79,7 @@ describe('installed Skills contextual management', () => {
     const draft = vi.mocked(prepareSkillManagerDraft).mock.calls[0][1]
     expect(draft).toContain(project.installPath)
     expect(draft).toContain('OpenCode')
-    expect(draft).toContain('Codex')
+    expect(draft).toContain('Claude Code')
     expect(draft).toContain('"scope": "project"')
     expect(draft).not.toContain(global.installPath)
   })
@@ -106,7 +106,7 @@ describe('installed Skills contextual management', () => {
     expect(prepareSkillManagerDraft).toHaveBeenCalledWith('ws', expect.stringContaining('presentation'), 'skill-manager')
   })
   it('keeps paths inside installation details even for same-scope copies', async () => {
-    show([project, { ...project, id: 'second', installPath: '/project/.codex/skills/review' }])
+    show([project, { ...project, id: 'second', installPath: '/project/.opencode/skills/review' }])
     await waitFor(() => expect(screen.getAllByRole('heading', { name: 'review' })).toHaveLength(2))
     const row = screen.getAllByRole('heading', { name: 'review' })[0].closest('li')!
     expect(within(row).getByText(project.installPath)).not.toBeVisible()
@@ -118,16 +118,16 @@ describe('installed Skills contextual management', () => {
   })
   it('hides unavailable Agent names in the summary while retaining full details and action scope', async () => {
     useBackendStore.setState({ backends: [
-      { id: 'codex', availability: { status: 'available' }, capabilities: {} },
+      { id: 'claude', availability: { status: 'available' }, capabilities: {} },
       { id: 'opencode', availability: { status: 'unavailable' }, capabilities: {} },
     ] })
     show([project])
     await waitFor(() => expect(screen.getByRole('heading', { name: 'review' })).toBeVisible())
     const row = screen.getByRole('heading', { name: 'review' }).closest('li')!
-    expect(within(row).getByText('Available to Codex')).toBeVisible()
-    expect(within(row).getByText('Codex、OpenCode')).not.toBeVisible()
+    expect(within(row).getByText('Available to Claude Code')).toBeVisible()
+    expect(within(row).getByText('Claude Code、OpenCode')).not.toBeVisible()
     await click(within(row).getByText('Installation details'))
-    expect(within(row).getByText('Codex、OpenCode')).toBeVisible()
+    expect(within(row).getByText('Claude Code、OpenCode')).toBeVisible()
     await click(within(row).getByRole('button', { name: 'Actions for review' }))
     await click(screen.getByRole('button', { name: 'Update…' }))
     expect(vi.mocked(prepareSkillManagerDraft).mock.calls[0][1]).toContain('OpenCode')

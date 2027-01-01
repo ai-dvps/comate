@@ -10,7 +10,7 @@ import type { SkillInstallation } from '../../shared/skill-types.js';
 export type { SkillInstallation } from '../../shared/skill-types.js';
 
 interface SkillRoot { path: string; scope: SkillInstallation['scope']; backends: SkillInstallation['backends'] }
-const ALL: SkillInstallation['backends'] = ['claude', 'codex', 'opencode'];
+const ALL: SkillInstallation['backends'] = ['claude', 'opencode'];
 
 export function skillRoots(workspace?: string, home = getPrimaryHomeDir(), config = process.env.XDG_CONFIG_HOME || path.join(home, '.config')): SkillRoot[] {
   const roots: SkillRoot[] = [];
@@ -18,14 +18,13 @@ export function skillRoots(workspace?: string, home = getPrimaryHomeDir(), confi
   for (const [base, scope] of [[workspace, 'project'], [home, 'global']] as const) {
     if (!base) continue;
     add(base, scope, '.claude/skills', ALL);
-    add(base, scope, '.agents/skills', ['codex', 'opencode']);
+    add(base, scope, '.agents/skills', ['opencode']);
     if (scope === 'project') {
       add(base, scope, '.opencode/skills', ['opencode']);
       add(base, scope, '.opencode/skill', ['opencode']);
     }
   }
   if (process.env.CLAUDE_CONFIG_DIR?.trim()) add(process.env.CLAUDE_CONFIG_DIR.trim(), 'global', 'skills', ['claude']);
-  add(process.env.CODEX_HOME || path.join(home, '.codex'), 'global', 'skills', ['codex']);
   add(config, 'global', 'opencode/skills', ['opencode']);
   add(config, 'global', 'opencode/skill', ['opencode']);
   for (const builtin of builtinSkillRoots()) roots.push({ path: builtin, scope: 'builtin', backends: ALL });

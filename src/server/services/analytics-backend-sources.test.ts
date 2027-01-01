@@ -6,10 +6,8 @@ import { describe, it } from 'node:test';
 import type { ChatSession } from '../models/session.js';
 import type { Workspace } from '../models/workspace.js';
 import {
-  CodexAnalyticsSource,
   OpenCodeAnalyticsSource,
 } from './analytics-backend-sources.js';
-import type { CodexAppServerManager } from './codex-app-server-manager.js';
 import type { OpencodeServerInstance, OpencodeServerManager } from './opencode-server-manager.js';
 
 const workspace = {
@@ -18,7 +16,7 @@ const workspace = {
   folderPath: '/workspace',
 } as Workspace;
 
-function session(backend: 'opencode' | 'codex', backendSessionId: string): ChatSession {
+function session(backend: 'opencode', backendSessionId: string): ChatSession {
   return {
     id: `comate-${backend}`,
     workspaceId: workspace.id,
@@ -106,75 +104,5 @@ describe('analytics backend sources', () => {
       '/session/working/message',
     ]);
     assert.match(calls[2] ?? '', /^stop:analytics:ws-1:/);
-  });
-
-  it('combines Codex thread history with thread-scoped account usage', async () => {
-    const calls: Array<{ method: string; params: unknown }> = [];
-    const manager = {
-      async request(method: string, params: unknown) {
-        calls.push({ method, params });
-        if (method === 'thread/read') {
-          return {
-            thread: {
-              id: 'thread-1', createdAt: 1, updatedAt: 2,
-              turns: [{
-                id: 'turn-1', startedAt: 1, completedAt: 2, durationMs: 1_000,
-                status: 'completed', error: null, itemsView: { type: 'full' }, items: [],
-              }],
-            },
-          };
-        }
-        return {
-          summary: {}, dailyUsageBuckets: null,
-          threadUsage: {
-            threadId: 'thread-1', estimatedUsageCreditsMicros: '0', estimatedUsageUsdMicros: '10000',
-            groups: [{
-              model: 'gpt-5.6', reasoningEffort: null, speed: null,
-              estimatedUsageCreditsMicros: '0', netNewInputTokens: '20', cachedInputTokens: '5',
-              inputTokens: '25', outputTokens: '10', totalTokens: '35',
-            }],
-          },
-        };
-      },
-    } as unknown as CodexAppServerManager;
-    const source = new CodexAnalyticsSource(manager);
-
-    const rows = await source.extractWorkspace(workspace, [{
-      session: session('codex', 'thread-1'), fingerprint: 88,
-    }], 456);
-
-    assert.equal(rows[0]?.totalTokens, 35);
-    assert.equal(rows[0]?.estimatedCostUsd, 0.01);
-    assert.deepEqual(calls, [
-      { method: 'thread/read', params: { threadId: 'thread-1', includeTurns: true } },
-      { method: 'account/usage/read', params: { threadId: 'thread-1' } },
-    ]);
-  });
-
-  it('keeps Codex history activity when thread-scoped usage is unavailable', async () => {
-    const manager = {
-      async request(method: string) {
-        if (method === 'account/usage/read') throw new Error('usage unavailable');
-        return {
-          thread: {
-            id: 'thread-1', createdAt: 1, updatedAt: 2,
-            turns: [{
-              id: 'turn-1', startedAt: 1, completedAt: 2, durationMs: 1_000,
-              status: 'completed', error: null, itemsView: { type: 'full' }, items: [],
-            }],
-          },
-        };
-      },
-    } as unknown as CodexAppServerManager;
-    const source = new CodexAnalyticsSource(manager);
-
-    const rows = await source.extractWorkspace(workspace, [{
-      session: session('codex', 'thread-1'), fingerprint: 88,
-    }], 456);
-
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0]?.totalTokens, 0);
-    assert.equal(rows[0]?.messageCount, 1);
-    assert.equal(rows[0]?.durationMs, 1_000);
   });
 });

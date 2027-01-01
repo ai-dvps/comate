@@ -43,7 +43,6 @@ import {
 } from './session-capability-service.js';
 import { browserService } from './browser-service.js';
 import { browserApiBrokerService } from './browser-api-broker-service.js';
-import { ProviderRouteRegistry } from './provider-route-registry.js';
 import {
   opencodeServerManager,
   type OpencodeServerInstance,
@@ -85,7 +84,6 @@ function createMockProvider(): Provider {
       models: { claudeCode: 'test-model', openCode: 'test-model' },
       openCode: { protocol: 'anthropic' },
       claude: {},
-      codex: {},
     },
     baseUrl: 'https://test',
     authToken: 'test',
@@ -5405,7 +5403,7 @@ describe('chat-service deferred runtime rebuild', { concurrency: false }, () => 
     const sessions: Record<string, ChatSession> = {
       explicit: { ...createMockSession('explicit'), providerId: 'p1' },
       inheritedDraft: { ...createMockSession('inheritedDraft'), backend: undefined, providerId: undefined },
-      nativeCodex: { ...createMockSession('nativeCodex'), backend: 'codex', providerId: undefined },
+      nativeDeepSeek: { ...createMockSession('nativeDeepSeek'), backend: 'deepseek', providerId: undefined },
     };
     workspaceStore.getLocalSession = (id: string) => sessions[id];
     const internals = service as unknown as {
@@ -5416,7 +5414,7 @@ describe('chat-service deferred runtime rebuild', { concurrency: false }, () => 
     for (const id of Object.keys(sessions)) internals.runtimeContexts.set(id, { workspaceId: 'ws-1' });
     internals.runtimeProviderSnapshots.set('explicit', { source: 'explicit', revision: 'a', generation: 1 });
     internals.runtimeProviderSnapshots.set('inheritedDraft', { source: 'inherited', revision: 'b', generation: 2 });
-    internals.runtimeProviderSnapshots.set('nativeCodex', { source: 'native', revision: 'native', generation: 3 });
+    internals.runtimeProviderSnapshots.set('nativeDeepSeek', { source: 'native', revision: 'native', generation: 3 });
     const scheduled: string[] = [];
     internals.scheduleRuntimeRebuild = (id: string) => { scheduled.push(id); };
 
@@ -5485,7 +5483,7 @@ describe('chat-service session backend resolution (KTD-5/KTD-9)', { concurrency:
     captured = undefined;
     SessionRuntime.open = (...args: unknown[]) => {
       captured = args;
-      const driver = args[10] as { backendId?: 'claude' | 'opencode' | 'codex' } | undefined;
+      const driver = args[10] as { backendId?: 'claude' | 'opencode' | 'deepseek' } | undefined;
       return {
         isClosed: () => false,
         getStatus: () => ({ pendingCount: 0, isProcessing: false, workspaceId: 'ws' }),
@@ -5565,12 +5563,12 @@ describe('chat-service session backend resolution (KTD-5/KTD-9)', { concurrency:
   });
 
   it('does not fall back when the selected default backend is unavailable', async () => {
-    await setDefaultBackend('codex');
+    await setDefaultBackend('opencode');
     const { workspace, session } = await createFixture('gui');
 
     await assert.rejects(
       () => service.getOrCreateRuntime(session.id, workspace.id),
-      /codex|not available|unavailable/i,
+      /opencode|not available|unavailable/i,
     );
     assert.strictEqual(captured, undefined);
   });
@@ -5584,306 +5582,18 @@ describe('chat-service session backend resolution (KTD-5/KTD-9)', { concurrency:
     assert.strictEqual(workspaceStore.getLocalSession(session.id)?.backend, 'claude');
   });
 
-  it('starts a native Codex session without a configured LLM provider', async () => {
-    registerBackendRuntime('codex', {
-      resolveBinaryPath: () => '/fake/codex',
-      healthCheck: async () => true,
-    });
-    const folderPath = fs.mkdtempSync(path.join(os.tmpdir(), 'comate-codex-native-'));
-    const workspace = await workspaceStore.create({ name: 'W', folderPath });
-    const session = workspaceStore.createLocalSession(
-      workspace.id,
-      'S',
-      undefined,
-      undefined,
-      'gui',
-    );
-    workspaceStore.updateSessionBackend(session.id, 'codex');
-    workspaceStore.updateLocalSession(session.id, {
-      codexModel: 'gpt-5.6-codex',
-      codexEffort: 'high',
-      codexSpeed: 'fast',
-    });
-
-    await service.getOrCreateRuntime(session.id, workspace.id);
-
-    assert.ok(captured, 'runtime opened');
-    assert.strictEqual(captured[9], undefined, 'native Codex has no third-party Provider override');
-    assert.strictEqual((captured[10] as { backendId?: string }).backendId, 'codex');
-    const driverDeps = (captured[10] as unknown as { deps: Record<string, unknown> }).deps;
-    assert.strictEqual(driverDeps.directory, folderPath);
-    assert.strictEqual(driverDeps.model, 'gpt-5.6-codex');
-    assert.strictEqual(driverDeps.effort, 'high');
-    assert.strictEqual(driverDeps.serviceTier, 'fast');
-    assert.strictEqual(
-      (service as unknown as { runtimeProviderRoutes: Map<string, unknown> }).runtimeProviderRoutes.size,
-      0,
-      'native Account sessions must not allocate a compatibility route',
-    );
-  });
-
-  it('rejects an explicit Anthropic provider for a Codex session without native fallback', async () => {
-    registerBackendRuntime('codex', {
-      resolveBinaryPath: () => '/fake/codex',
-      healthCheck: async () => true,
-    });
-    const folderPath = fs.mkdtempSync(path.join(os.tmpdir(), 'comate-codex-provider-'));
-    const workspace = await workspaceStore.create({ name: 'W', folderPath });
-    const provider = workspaceStore.createProvider({
-      name: 'Anthropic only',
-      baseUrl: 'https://api.example.com',
-      authToken: 'secret',
-      protocol: 'anthropic',
-      model: 'model-1',
-    });
-    const session = workspaceStore.createLocalSession(workspace.id, 'S', undefined, provider.id, 'gui');
-    workspaceStore.updateSessionBackend(session.id, 'codex');
-
-    await assert.rejects(
-      () => service.getOrCreateRuntime(session.id, workspace.id),
-      /endpoint-missing|unavailable for codex/,
-    );
+  it('keeps removed-backend transcripts in storage without listing or resuming them', async () => {
+    const { workspace, session } = await createFixture('gui');
+    workspaceStore.updateSessionBackend(session.id, 'removed-agent');
+    assert.deepStrictEqual(await service.listSessions(workspace.id), []);
+    assert.strictEqual(await service.getSession(session.id, workspace.id), null);
+    assert.strictEqual(await service.updateSession(session.id, { backend: 'claude' }, workspace.id), null);
+    await assert.rejects(() => service.loadMessages(session.id, workspace.id), /Session not found/);
+    await assert.rejects(() => service.loadMessagesAfter(session.id, workspace.id), /Session not found/);
+    await assert.rejects(() => service.forkSession(session.id, workspace.id), /Session not found/);
+    await assert.rejects(() => service.getOrCreateRuntime(session.id, workspace.id), /Session not found/);
     assert.strictEqual(captured, undefined);
-  });
-
-  it('accepts an explicitly Responses-compatible provider for Codex', async () => {
-    registerBackendRuntime('codex', {
-      resolveBinaryPath: () => '/fake/codex',
-      healthCheck: async () => true,
-    });
-    const folderPath = fs.mkdtempSync(path.join(os.tmpdir(), 'comate-codex-provider-'));
-    const workspace = await workspaceStore.create({ name: 'W', folderPath });
-    const provider = workspaceStore.createProvider({
-      name: 'Enterprise Responses',
-      baseUrl: 'https://api.example.com/v1',
-      authToken: 'secret',
-      protocol: 'openai-responses',
-      model: 'model-1',
-    });
-    const session = workspaceStore.createLocalSession(workspace.id, 'S', undefined, provider.id, 'gui');
-    workspaceStore.updateSessionBackend(session.id, 'codex');
-    (service as unknown as { providerRouteFailures: Map<string, unknown> }).providerRouteFailures.set(session.id, {
-      providerId: provider.id, code: 'stale-route-failure', updatedAt: new Date().toISOString(),
-    });
-
-    await service.getOrCreateRuntime(session.id, workspace.id);
-
-    assert.ok(captured, 'runtime opened');
-    assert.strictEqual((captured[10] as { backendId?: string }).backendId, 'codex');
-    assert.strictEqual(
-      (service as unknown as { runtimeProviderRoutes: Map<string, unknown> }).runtimeProviderRoutes.size,
-      0,
-      'direct Responses sessions must not allocate a compatibility route',
-    );
-    assert.strictEqual((await service.getSession(session.id, workspace.id))?.providerRoute, undefined);
-  });
-
-  it('readiness-gates a Chat Provider route and revokes its matching generation on close', async () => {
-    registerBackendRuntime('codex', {
-      resolveBinaryPath: () => '/fake/codex',
-      healthCheck: async () => true,
-    });
-    const registry = new ProviderRouteRegistry();
-    await service.closeAllRuntimes();
-    service = new ChatService(undefined, async () => null, registry);
-    const folderPath = fs.mkdtempSync(path.join(os.tmpdir(), 'comate-codex-route-'));
-    const workspace = await workspaceStore.create({ name: 'W', folderPath });
-    const provider = workspaceStore.createProvider({
-      name: 'Kimi route',
-      authToken: 'provider-secret-sentinel',
-      configuration: {
-        schemaVersion: 1,
-        endpoints: {
-          openai: {
-            enabled: true,
-            baseUrl: 'https://api.kimi.com/coding/v1',
-            format: 'openai-chat-completions',
-          },
-        },
-        models: { codex: 'kimi-k2.5' },
-        openCode: { protocol: 'openai' },
-        claude: {},
-        codex: {
-          promptCacheRouting: 'auto',
-          effortByModel: { 'kimi-k2.5': ['low', 'high'] },
-          effortWireMappingByModel: { 'kimi-k2.5': { high: 'high' } },
-        },
-      },
-    });
-    const session = workspaceStore.createLocalSession(workspace.id, 'S', undefined, provider.id, 'gui');
-    workspaceStore.updateSessionBackend(session.id, 'codex');
-    workspaceStore.updateLocalSession(session.id, { codexModel: 'kimi-k2.5', codexEffort: 'high' });
-
-    await service.getOrCreateRuntime(session.id, workspace.id);
-
-    assert.strictEqual(registry.processStatus().leases, 1);
-    const driverDeps = (captured?.[10] as unknown as { deps: { provider: { baseUrl: string; bearerToken: string } } }).deps;
-    assert.match(driverDeps.provider.baseUrl, /^http:\/\/127\.0\.0\.1:\d+\/provider-route\/route_/);
-    assert.notStrictEqual(driverDeps.provider.bearerToken, 'provider-secret-sentinel');
-    assert.doesNotMatch(JSON.stringify(await service.getSession(session.id, workspace.id)), /provider-secret-sentinel|cap_/);
-    const storedRoute = (registry as unknown as {
-      leases: Map<string, { upstream: { suppressSamplingParameters?: boolean } }>;
-    }).leases.values().next().value;
-    assert.strictEqual(storedRoute?.upstream.suppressSamplingParameters, false);
-
-    await service.closeRuntime(session.id);
-    assert.strictEqual(registry.processStatus().leases, 0);
-  });
-
-  it('rolls back a provisional Chat Provider route when runtime creation fails', async () => {
-    registerBackendRuntime('codex', {
-      resolveBinaryPath: () => '/fake/codex',
-      healthCheck: async () => true,
-    });
-    const registry = new ProviderRouteRegistry();
-    await service.closeAllRuntimes();
-    service = new ChatService(undefined, async () => null, registry);
-    const folderPath = fs.mkdtempSync(path.join(os.tmpdir(), 'comate-codex-route-failure-'));
-    const workspace = await workspaceStore.create({ name: 'W', folderPath });
-    const provider = workspaceStore.createProvider({
-      name: 'Chat route', authToken: 'provider-secret',
-      configuration: {
-        schemaVersion: 1,
-        endpoints: { openai: { enabled: true, baseUrl: 'https://example.com/v1', format: 'openai-chat-completions' } },
-        models: { codex: 'model-1' }, openCode: { protocol: 'openai' }, claude: {}, codex: {},
-      },
-    });
-    const session = workspaceStore.createLocalSession(workspace.id, 'S', undefined, provider.id, 'gui');
-    workspaceStore.updateSessionBackend(session.id, 'codex');
-    SessionRuntime.open = () => { throw new Error('runtime open failed'); };
-
-    await assert.rejects(() => service.getOrCreateRuntime(session.id, workspace.id), /runtime open failed/);
-    assert.strictEqual(registry.processStatus().leases, 0);
-  });
-
-  it('rotates the route on resume, preserves the transcript id, and ignores a stale fatal callback', async () => {
-    registerBackendRuntime('codex', {
-      resolveBinaryPath: () => '/fake/codex', healthCheck: async () => true,
-    });
-    const registry = new ProviderRouteRegistry();
-    await service.closeAllRuntimes();
-    service = new ChatService(undefined, async () => null, registry);
-    const folderPath = fs.mkdtempSync(path.join(os.tmpdir(), 'comate-codex-route-resume-'));
-    const workspace = await workspaceStore.create({ name: 'W', folderPath });
-    const provider = workspaceStore.createProvider({
-      name: 'Chat route', authToken: 'provider-secret',
-      configuration: {
-        schemaVersion: 1,
-        endpoints: { openai: { enabled: true, baseUrl: 'https://example.com/v1', format: 'openai-chat-completions' } },
-        models: { codex: 'model-1' }, openCode: { protocol: 'openai' }, claude: {}, codex: {},
-      },
-    });
-    const session = workspaceStore.createLocalSession(workspace.id, 'S', undefined, provider.id, 'gui');
-    workspaceStore.updateSessionBackend(session.id, 'codex');
-    workspaceStore.updateSessionBackendSessionId(session.id, 'thread-preserved');
-
-    await service.getOrCreateRuntime(session.id, workspace.id);
-    const firstDeps = (captured?.[10] as unknown as { deps: { backendSessionId?: string; provider: { bearerToken: string }; onFatal(): void } }).deps;
-    await service.closeRuntime(session.id);
-    await service.getOrCreateRuntime(session.id, workspace.id);
-    const secondDeps = (captured?.[10] as unknown as { deps: { backendSessionId?: string; provider: { bearerToken: string } } }).deps;
-
-    assert.strictEqual(firstDeps.backendSessionId, 'thread-preserved');
-    assert.strictEqual(secondDeps.backendSessionId, 'thread-preserved');
-    assert.notStrictEqual(firstDeps.provider.bearerToken, secondDeps.provider.bearerToken);
-    firstDeps.onFatal();
-    assert.strictEqual(registry.processStatus().leases, 1, 'old generation must not revoke its replacement');
-    assert.strictEqual((await service.getSession(session.id, workspace.id))?.providerRoute?.state, 'ready');
-    await service.closeRuntime(session.id);
-    assert.strictEqual((await service.getSession(session.id, workspace.id))?.providerRoute, undefined);
-  });
-
-  it('fails closed at route admission before constructing Codex and returns a safe reason code', async () => {
-    registerBackendRuntime('codex', {
-      resolveBinaryPath: () => '/fake/codex', healthCheck: async () => true,
-    });
-    const registry = new ProviderRouteRegistry({ limits: { maxLeases: 1 } });
-    registry.register({
-      sessionId: 'occupied', generation: 'g1',
-      upstream: { providerId: 'occupied-provider', baseUrl: 'https://example.com/v1', credential: 'secret', model: 'm' },
-    });
-    await service.closeAllRuntimes();
-    service = new ChatService(undefined, async () => null, registry);
-    const folderPath = fs.mkdtempSync(path.join(os.tmpdir(), 'comate-codex-route-capacity-'));
-    const workspace = await workspaceStore.create({ name: 'W', folderPath });
-    const provider = workspaceStore.createProvider({
-      name: 'Chat route', authToken: 'credential-sentinel',
-      configuration: {
-        schemaVersion: 1,
-        endpoints: { openai: { enabled: true, baseUrl: 'https://example.com/v1', format: 'openai-chat-completions' } },
-        models: { codex: 'model-1' }, openCode: { protocol: 'openai' }, claude: {}, codex: {},
-      },
-    });
-    const session = workspaceStore.createLocalSession(workspace.id, 'S', undefined, provider.id, 'gui');
-    workspaceStore.updateSessionBackend(session.id, 'codex');
-
-    await assert.rejects(
-      () => service.getOrCreateRuntime(session.id, workspace.id),
-      (error: unknown) => (error as { code?: string }).code === 'PROVIDER_ROUTE_LEASE_CAPACITY',
-    );
-    assert.strictEqual(captured, undefined, 'Codex must not be constructed before route readiness');
-    const projection = await service.getSession(session.id, workspace.id);
-    assert.strictEqual(projection?.providerRoute?.code, 'lease_capacity');
-    assert.doesNotMatch(JSON.stringify(projection), /credential-sentinel|cap_|https:\/\//);
-  });
-
-  it('rejects unsupported third-party Codex effort and every speed selection with stable codes', async () => {
-    const folderPath = fs.mkdtempSync(path.join(os.tmpdir(), 'comate-codex-validation-'));
-    const workspace = await workspaceStore.create({ name: 'W', folderPath });
-    const provider = workspaceStore.createProvider({
-      name: 'Kimi', authToken: 'secret',
-      configuration: {
-        schemaVersion: 1,
-        endpoints: { openai: { enabled: true, baseUrl: 'https://api.kimi.com/coding/v1', format: 'openai-chat-completions' } },
-        models: { codex: 'kimi-k2.5' }, openCode: { protocol: 'openai' }, claude: {},
-        codex: { effortByModel: { 'kimi-k2.5': ['low', 'high'] } },
-      },
-    });
-    await assert.rejects(
-      () => service.createSession({ workspaceId: workspace.id, name: 'bad effort', backend: 'codex', providerId: provider.id, codexModel: 'kimi-k2.5', codexEffort: 'medium' }),
-      (error: unknown) => (error as { code?: string }).code === 'CODEX_EFFORT_UNSUPPORTED',
-    );
-    await assert.rejects(
-      () => service.createSession({ workspaceId: workspace.id, name: 'bad speed', backend: 'codex', providerId: provider.id, codexModel: 'kimi-k2.5', codexEffort: 'high', codexSpeed: 'fast' }),
-      (error: unknown) => (error as { code?: string }).code === 'THIRD_PARTY_CODEX_SPEED_UNSUPPORTED',
-    );
-  });
-
-  it('preserves an invalidated stored effort as unsupported and blocks dispatch until replacement', async () => {
-    registerBackendRuntime('codex', {
-      resolveBinaryPath: () => '/fake/codex', healthCheck: async () => true,
-    });
-    const folderPath = fs.mkdtempSync(path.join(os.tmpdir(), 'comate-codex-effort-invalidation-'));
-    const workspace = await workspaceStore.create({ name: 'W', folderPath });
-    const makeProvider = (name: string, model: string, efforts: Array<'low' | 'high'>) => workspaceStore.createProvider({
-      name, authToken: `${name}-secret`,
-      configuration: {
-        schemaVersion: 1,
-        endpoints: { openai: { enabled: true, baseUrl: 'https://example.com/v1', format: 'openai-chat-completions' } },
-        models: { codex: model }, openCode: { protocol: 'openai' }, claude: {},
-        codex: { effortByModel: { [model]: efforts } },
-      },
-    });
-    const first = makeProvider('First', 'model-1', ['high']);
-    const second = makeProvider('Second', 'model-2', ['low']);
-    const session = await service.createSession({
-      workspaceId: workspace.id, name: 'S', backend: 'codex', providerId: first.id,
-      codexModel: 'model-1', codexEffort: 'high',
-    });
-
-    const updated = await service.updateSession(session.id, {
-      providerId: second.id, codexModel: 'model-2',
-    }, workspace.id);
-
-    assert.strictEqual(updated?.codexEffort, 'high');
-    assert.deepStrictEqual(updated?.codexProviderSelection, {
-      state: 'unsupported', code: 'CODEX_EFFORT_UNSUPPORTED', model: 'model-2',
-      supportedEfforts: ['low'], speedSupported: false,
-    });
-    await assert.rejects(
-      () => service.getOrCreateRuntime(session.id, workspace.id),
-      (error: unknown) => (error as { code?: string }).code === 'CODEX_EFFORT_UNSUPPORTED',
-    );
+    assert.strictEqual(workspaceStore.getLocalSession(session.id)?.backend, 'removed-agent');
   });
 
   it('rejects with a clear error when the session backend has no registered runtime', async () => {
@@ -5922,6 +5632,16 @@ describe('chat-service session backend update guard (R4)', { concurrency: false 
     return { workspace, session };
   }
 
+  it('rejects an unknown backend before changing session metadata', async () => {
+    const { workspace, session } = await createSession();
+    const before = workspaceStore.getLocalSession(session.id);
+    await assert.rejects(
+      () => service.updateSession(session.id, { backend: 'removed-agent', isWip: true, isArchived: true }, workspace.id),
+      { code: 'INVALID_BACKEND' },
+    );
+    assert.deepStrictEqual(workspaceStore.getLocalSession(session.id), before);
+  });
+
   it('pre-selects the backend on an unlocked session', async () => {
     const { workspace, session } = await createSession();
     const updated = await service.updateSession(session.id, { backend: 'opencode' }, workspace.id);
@@ -5958,16 +5678,16 @@ describe('chat-service session backend update guard (R4)', { concurrency: false 
     );
   });
 
-  it('clears the previous backend session id when switching a draft to Codex', async () => {
+  it('clears the previous backend session id when switching a draft to Claude', async () => {
     const { workspace, session } = await createSession();
     workspaceStore.updateLocalSession(session.id, { providerId: null });
     workspaceStore.updateSessionBackend(session.id, 'opencode');
     workspaceStore.updateSessionBackendSessionId(session.id, 'ses_opencode_1');
 
-    await service.updateSession(session.id, { backend: 'codex' }, workspace.id);
+    await service.updateSession(session.id, { backend: 'claude' }, workspace.id);
 
     const stored = workspaceStore.getLocalSession(session.id);
-    assert.strictEqual(stored?.backend, 'codex');
+    assert.strictEqual(stored?.backend, 'claude');
     assert.strictEqual(stored?.backendSessionId, undefined);
   });
 
@@ -6079,45 +5799,6 @@ describe('chat-service backend review fixes (P1/P2)', { concurrency: false }, ()
     };
     await assert.rejects(() => service.getOrCreateRuntime(session.id, workspace.id));
     assert.strictEqual(workspaceStore.getLocalSession(session.id)?.backend, undefined);
-  });
-
-  it('waits for runtime close before a non-draft Codex settings update resolves', async () => {
-    const { workspace, session } = await createFixture('gui', 'codex');
-    // This test exercises the native Account settings lifecycle; third-party
-    // selections are validated against their Provider capability declaration.
-    workspaceStore.updateLocalSession(session.id, { providerId: null });
-    workspaceStore.clearDraftFlag(session.id);
-
-    let releaseClose!: () => void;
-    let markCloseStarted!: () => void;
-    const closeStarted = new Promise<void>((resolve) => { markCloseStarted = resolve; });
-    const closeReleased = new Promise<void>((resolve) => { releaseClose = resolve; });
-    const runtime = {
-      isClosed: () => false,
-      close: async () => {
-        markCloseStarted();
-        await closeReleased;
-      },
-    } as unknown as SessionRuntime;
-    (service as unknown as { runtimes: Map<string, SessionRuntime> }).runtimes.set(session.id, runtime);
-
-    let updateResolved = false;
-    const update = service.updateSession(
-      session.id,
-      { codexEffort: 'high' },
-      workspace.id,
-    ).then((result) => {
-      updateResolved = true;
-      return result;
-    });
-
-    await closeStarted;
-    await Promise.resolve();
-    assert.strictEqual(updateResolved, false, 'settings update must wait for runtime.close()');
-
-    releaseClose();
-    const updated = await update;
-    assert.strictEqual(updated?.codexEffort, 'high');
   });
 
   it('opencode history loads via the backend-aware REST path (P1)', async () => {
@@ -6400,7 +6081,7 @@ describe('chat-service Provider rebuild generation', { concurrency: false }, () 
       id: 'p1', name: 'broken', baseUrl: '', authToken: 'secret', isDefault: true,
       createdAt: '', updatedAt: '', configuration: {
         schemaVersion: 1, endpoints: {}, models: { claudeCode: 'm' },
-        openCode: { protocol: 'anthropic' }, claude: {}, codex: {},
+        openCode: { protocol: 'anthropic' }, claude: {},
       },
     });
     try {

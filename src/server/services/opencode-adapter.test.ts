@@ -22,8 +22,6 @@ function makeProvider(
     baseUrl: 'https://test',
     credential: 'tok',
     model: 'test-model',
-    supportedEfforts: [],
-    speedSupported: false,
     ...overrides,
   };
 }
@@ -35,7 +33,7 @@ function makeResolved(
 ): Extract<EffectiveProviderConfiguration, { available: true }> {
   return {
     available: true, providerId: 'p1', agent: 'opencode', mode, model,
-    credential: 'tok', baseUrl, supportedEfforts: [], speedSupported: false,
+    credential: 'tok', baseUrl,
   };
 }
 

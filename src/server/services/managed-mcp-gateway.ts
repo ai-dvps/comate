@@ -15,14 +15,6 @@ import { connectManagedMcp, managedMcpError, sanitizeMcpValue, type ManagedMcpCl
 
 export const MANAGED_MCP_SERVER_KEY = 'comate-managed';
 export const MANAGED_MCP_AUTH_ENV = 'COMATE_MANAGED_MCP_AUTH';
-export const MANAGED_MCP_DISCOVER = 'discover';
-export const MANAGED_MCP_INVOKE = 'invoke';
-const CODEX_TOOLS: Tool[] = [
-  { name: MANAGED_MCP_DISCOVER, description: 'Discover currently configured MCP tools, their source service, opaque tool IDs and JSON input schemas. Call before using invoke: the available services and schemas can change during this chat.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
-  { name: MANAGED_MCP_INVOKE, description: 'Call an MCP tool using its opaque ID and arguments from a fresh discover result. Comate applies the current service configuration and asks for approval when required.',
-    inputSchema: { type: 'object', properties: { tool: { type: 'string' }, arguments: { type: 'object', additionalProperties: true } }, required: ['tool', 'arguments'], additionalProperties: false } },
-];
 export interface ManagedMcpSession {
   sessionId: string; workspaceId: string; directory: string; generation: string; backend: string;
   records: Map<string, ManagedMcpRecord>;
@@ -287,28 +279,13 @@ export class ManagedMcpGateway extends EventEmitter {
     });
     server.setRequestHandler(ListToolsRequestSchema, async () => {
       const generation = session.inventoryGeneration;
-      if (session.backend === 'codex') return { tools: CODEX_TOOLS };
       const tools = await this.listTools(session.sessionId);
       if (generation === session.inventoryGeneration) session.inventoryReceipt = this.inventoryDigest(tools);
       this.emit('inventory', session.sessionId);
       return { tools };
     });
     server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-      let name = request.params.name, args = request.params.arguments;
-      if (session.backend === 'codex') {
-        if (name === MANAGED_MCP_DISCOVER) {
-          const tools = await this.listTools(session.sessionId);
-          const catalog = { tools, revision: this.inventoryDigest(tools) };
-          return { content: [{ type: 'text', text: JSON.stringify(catalog) }], structuredContent: catalog };
-        }
-        if (name !== MANAGED_MCP_INVOKE || typeof args?.tool !== 'string' ||
-            !args.arguments || typeof args.arguments !== 'object' || Array.isArray(args.arguments)) {
-          throw new McpError(ErrorCode.InvalidParams, 'Use discover and invoke with a current tool ID and arguments');
-        }
-        name = args.tool; args = args.arguments as Record<string, unknown>;
-      }
-      return this.callTool(session.sessionId, name,
-      args, extra.signal, request.params._meta?.progressToken === undefined ? undefined : progress => {
+      return this.callTool(session.sessionId, request.params.name, request.params.arguments, extra.signal, request.params._meta?.progressToken === undefined ? undefined : progress => {
         void extra.sendNotification({ method: 'notifications/progress', params: {
           ...progress, progressToken: request.params._meta!.progressToken!,
         } }).catch(() => undefined);

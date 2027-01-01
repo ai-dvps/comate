@@ -34,10 +34,9 @@ function canonicalProvider(): Provider {
     configuration: {
       schemaVersion: 1,
       endpoints: { openai: { enabled: true, baseUrl: 'https://api.kimi.com/coding/v1', format: 'openai-chat-completions' } },
-      models: { codex: 'kimi-k2.5' },
+      models: { openCode: 'kimi-k2.5' },
       openCode: { protocol: 'openai' },
       claude: { customEnvVars: { SAFE_NAME: 'round-trip-value' } },
-      codex: { modelProfiles: { 'kimi-k2.5': { promptCacheRouting: 'auto', thinking: 'required', supportedEfforts: ['low'] } } },
       preset: { id: 'kimi', version: 2 },
     },
     baseUrl: 'legacy', authToken: 'super-secret', isDefault: true,
@@ -50,7 +49,7 @@ describe('provider API projection', () => {
 
   it('preserves the legacy omitted-Agent contract while rejecting invalid explicit values', () => {
     assert.equal(resolveProviderRequestAgent(undefined), 'claude');
-    assert.equal(resolveProviderRequestAgent('codex'), 'codex');
+    assert.equal(resolveProviderRequestAgent('opencode'), 'opencode');
     assert.equal(resolveProviderRequestAgent('invalid'), undefined);
   });
 
@@ -60,7 +59,7 @@ describe('provider API projection', () => {
     const projected = publicProvider(provider);
 
     assert.strictEqual(projected.authTokenPresent, true);
-    assert.equal(projected.configuration?.codex.modelProfiles?.['kimi-k2.5']?.thinking, 'required');
+    assert.equal(projected.configuration?.models.openCode, 'kimi-k2.5');
     assert.equal(projected.configuration?.claude.customEnvVars?.SAFE_NAME, 'round-trip-value');
     assert.ok(!JSON.stringify(projected).includes('future-secret'));
     assert.ok(!JSON.stringify(projected).includes('super-secret'));
@@ -70,7 +69,7 @@ describe('provider API projection', () => {
   it('treats authoritative nested configuration edits as runtime snapshot changes', () => {
     const provider = canonicalProvider();
     const configuration = structuredClone(provider.configuration!);
-    configuration.models.codex = 'edited-model';
+    configuration.models.openCode = 'edited-model';
     assert.equal(hasSnapshottedProviderChange({ configuration }, provider), true);
   });
 
@@ -99,7 +98,7 @@ describe('provider API projection', () => {
         return { url: input.url, method: 'GET', status: 200, headers: {}, body: Buffer.from('{}'), redirects: [] };
       },
     };
-    assert.deepEqual(await runProviderHealthCheck(provider, 'codex', client), { ok: true });
+    assert.deepEqual(await runProviderHealthCheck(provider, 'opencode', client), { ok: true });
     assert.equal(captured?.url, 'https://api.kimi.com/coding/v1/models');
     assert.equal(captured?.redirectPolicy, 'error');
     assert.equal(captured?.destinationPolicy, 'provider');
@@ -112,7 +111,7 @@ describe('provider API projection', () => {
         body: Buffer.from(JSON.stringify({ data: [{ id: 'kimi-k2.5' }, { id: 123 }, { secret: 'drop' }] })), redirects: [],
       }),
     };
-    assert.deepEqual(await discoverProviderModels(provider, 'codex', modelsClient), { models: ['kimi-k2.5'] });
+    assert.deepEqual(await discoverProviderModels(provider, 'opencode', modelsClient), { models: ['kimi-k2.5'] });
   });
 
   it('reveals one saved auth token through the explicit no-store endpoint', () => {

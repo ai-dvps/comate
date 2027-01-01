@@ -14,7 +14,6 @@ const customConfiguration: ProviderConfiguration = {
     openai: { enabled: false, baseUrl: '', format: 'openai-responses' },
   },
   models: {}, openCode: { protocol: 'anthropic' }, claude: {},
-  codex: {},
   preset: { id: 'custom', version: 1 },
 }
 const kimiConfiguration: ProviderConfiguration = {
@@ -23,15 +22,14 @@ const kimiConfiguration: ProviderConfiguration = {
     anthropic: { enabled: true, baseUrl: 'https://api.kimi.com/coding' },
     openai: { enabled: true, baseUrl: 'https://api.kimi.com/coding/v1', format: 'openai-chat-completions' },
   },
-  models: { claudeCode: 'kimi-k2.5', codex: 'kimi-k2.5', openCode: 'kimi-k2.5', deepseek: 'kimi-for-coding' },
+  models: { claudeCode: 'kimi-k2.5', openCode: 'kimi-k2.5', deepseek: 'kimi-for-coding' },
   deepseek: { protocol: 'anthropic' },
   openCode: { protocol: 'openai' }, claude: {},
-  codex: { modelProfiles: { 'kimi-k2.5': { promptCacheRouting: 'auto', thinking: 'required', supportedEfforts: ['low', 'high', 'xhigh'] } } },
   preset: { id: 'kimi', version: 3 },
 }
 const presets: ProviderPreset[] = [
-  { id: 'kimi', version: 3, name: 'Kimi For Coding', vendorId: 'kimi', configuration: kimiConfiguration, capabilities: { promptCacheRouting: 'auto', thinking: 'required', codexEffortWireMapping: {}, thirdPartySpeed: false } },
-  { id: 'custom', version: 1, name: 'Custom', vendorId: 'custom', configuration: customConfiguration, capabilities: { promptCacheRouting: 'unsupported', thinking: 'unknown', codexEffortWireMapping: {}, thirdPartySpeed: false } },
+  { id: 'kimi', version: 3, name: 'Kimi For Coding', vendorId: 'kimi', configuration: kimiConfiguration },
+  { id: 'custom', version: 1, name: 'Custom', vendorId: 'custom', configuration: customConfiguration },
 ]
 
 function kimiProvider(): Provider {
@@ -43,9 +41,8 @@ function kimiProvider(): Provider {
     authTokenPresent: true,
     isDefault: false,
     availability: {
-      claude: { available: true, providerId, agent: 'claude', mode: 'anthropic', supportedEfforts: [], speedSupported: false },
-      codex: { available: true, providerId, agent: 'codex', mode: 'routed', supportedEfforts: ['low', 'high', 'xhigh'], speedSupported: false },
-      opencode: { available: true, providerId, agent: 'opencode', mode: 'openai', supportedEfforts: [], speedSupported: false },
+      claude: { available: true, providerId, agent: 'claude', mode: 'anthropic' },
+      opencode: { available: true, providerId, agent: 'opencode', mode: 'openai' },
     },
     baseUrl: 'https://api.kimi.com/coding/v1',
     protocol: 'openai-responses',
@@ -187,7 +184,7 @@ describe('ProviderSection', () => {
 
     expect(screen.getByLabelText('OpenAI endpoint Base URL')).toHaveValue('https://api.kimi.com/coding/v1')
     expect(screen.getByLabelText('OpenAI upstream format')).toHaveValue('openai-chat-completions')
-    expect(screen.getByLabelText('Codex model')).toHaveValue('kimi-k2.5')
+    expect(screen.getByLabelText('OpenCode model')).toHaveValue('kimi-k2.5')
     expect(screen.getByLabelText('Protocol used by OpenCode')).toHaveValue('openai')
     expect(screen.getByLabelText('DeepSeek Harness model')).toHaveValue('kimi-for-coding')
     expect(screen.getByLabelText('Protocol used by DeepSeek Harness')).toHaveValue('anthropic')
@@ -205,7 +202,7 @@ describe('ProviderSection', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(updateProvider).toHaveBeenCalledWith('provider-kimi', expect.objectContaining({
       configuration: expect.objectContaining({
-        models: expect.objectContaining({ deepseek: 'harness-model', codex: 'kimi-k2.5' }),
+        models: expect.objectContaining({ deepseek: 'harness-model', openCode: 'kimi-k2.5' }),
         deepseek: { protocol: 'openai' },
       }),
     }), expect.any(Object))
@@ -231,18 +228,18 @@ describe('ProviderSection', () => {
     renderSection()
     await user.click(screen.getByRole('button', { name: 'Advanced' }))
 
-    const codexContext = screen.getAllByLabelText('Context window (tokens)')[0]
-    await user.type(codexContext, '128000')
-    expect(codexContext).toHaveValue(128000)
+    const openCodeContext = screen.getByLabelText('Context window (tokens)')
+    await user.type(openCodeContext, '128000')
+    expect(openCodeContext).toHaveValue(128000)
 
-    const codexModel = screen.getByLabelText('Codex model')
-    await user.clear(codexModel)
-    await user.type(codexModel, 'another-model')
-    expect(screen.getAllByLabelText('Context window (tokens)')[0]).toHaveValue(null)
+    const openCodeModel = screen.getByLabelText('OpenCode model')
+    await user.clear(openCodeModel)
+    await user.type(openCodeModel, 'another-model')
+    expect(screen.getByLabelText('Context window (tokens)')).toHaveValue(null)
 
-    await user.clear(codexModel)
-    await user.type(codexModel, 'kimi-k2.5')
-    expect(screen.getAllByLabelText('Context window (tokens)')[0]).toHaveValue(128000)
+    await user.clear(openCodeModel)
+    await user.type(openCodeModel, 'kimi-k2.5')
+    expect(screen.getByLabelText('Context window (tokens)')).toHaveValue(128000)
   })
 
   it('renders the advanced backend panels in the documented order', async () => {
@@ -251,14 +248,13 @@ describe('ProviderSection', () => {
     const { container } = renderSection()
     await user.click(screen.getByRole('button', { name: 'Advanced' }))
 
-    expect([...container.querySelectorAll('legend')].slice(-3).map((legend) => legend.textContent)).toEqual([
+    expect([...container.querySelectorAll('legend')].slice(-2).map((legend) => legend.textContent)).toEqual([
       'Advanced Claude Code capabilities',
-      'Advanced Codex capabilities',
       'Advanced OpenCode capabilities',
     ])
-    expect(screen.getAllByRole('heading', { name: 'Model limits' })).toHaveLength(2)
-    expect(screen.getAllByRole('heading', { name: 'Declared capabilities' })).toHaveLength(2)
-    expect(screen.getAllByRole('heading', { name: 'Runtime behavior' })).toHaveLength(2)
+    expect(screen.getAllByRole('heading', { name: 'Model limits' })).toHaveLength(1)
+    expect(screen.getAllByRole('heading', { name: 'Declared capabilities' })).toHaveLength(1)
+    expect(screen.getAllByRole('heading', { name: 'Runtime behavior' })).toHaveLength(1)
   })
 
   it('adds and removes protocol-aware OpenCode variants', async () => {
@@ -297,7 +293,7 @@ describe('ProviderSection', () => {
     useProviderStore.setState({ providers: [provider], updateProvider })
     renderSection()
     await user.click(screen.getByRole('button', { name: 'Advanced' }))
-    await user.type(screen.getAllByLabelText('Context window (tokens)')[1], '100')
+    await user.type(screen.getByLabelText('Context window (tokens)'), '100')
     await user.type(screen.getByLabelText('Maximum output (tokens)'), '101')
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -318,6 +314,14 @@ describe('ProviderSection', () => {
 
     fireEvent.change(anthropicUrl, { target: { value: 'http://llm.internal:0/v1' } })
     expect(screen.getByText('Structurally invalid HTTP(S) URL')).toBeInTheDocument()
+  })
+
+  it('checks an OpenAI-compatible endpoint with the configured OpenCode model', async () => {
+    const runHealthCheck = vi.fn().mockResolvedValue({ ok: true })
+    useProviderStore.setState({ providers: [kimiProvider()], runHealthCheck })
+    renderSection()
+    await userEvent.click(screen.getAllByRole('button', { name: i18n.t('settings:providers.testEndpoint') })[1])
+    expect(runHealthCheck).toHaveBeenCalledWith('provider-kimi', 'opencode')
   })
 
   it('discards a stale health check after the endpoint changes', async () => {

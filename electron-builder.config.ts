@@ -182,7 +182,9 @@ const config: Configuration = {
       // Belt-and-suspenders on top of the build-sidecar assertion gate: the
       // enterprise flavor must not ship a claude binary even if a stale one
       // is sitting in the staging tree.
-      filter: isEnterpriseVariant ? ['**/*', '!claude', '!claude.exe'] : ['**/*'],
+      // Agent binaries live at the resource root. Skip obsolete runtime trees
+      // that may remain in a staging directory from an older build.
+      filter: ['**/*', '!*-runtime/**', ...(isEnterpriseVariant ? ['!claude', '!claude.exe'] : [])],
     },
     // Window/tray icon consumed at runtime by electron/main.ts.
     { from: 'build/icon.png', to: 'icon.png' },

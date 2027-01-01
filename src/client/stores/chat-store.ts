@@ -88,7 +88,6 @@ export function mergeSessionStatusEntry(
 const sessionSubscriptions = new Map<string, { close: () => void; timer?: ReturnType<typeof setTimeout>; workspaceId: string }>()
 const lastEventId = new Map<string, string>()
 const workspacePollIntervals = new Map<string, ReturnType<typeof setInterval>>()
-const codexSettingsMutationIds = new Map<string, number>()
 
 interface WorkflowPollEntry {
   timer?: ReturnType<typeof setTimeout>
@@ -382,9 +381,6 @@ export interface CreateSessionOptions {
   providerId?: string
   backend?: string
   fastMode?: boolean
-  codexModel?: string
-  codexEffort?: string
-  codexSpeed?: string
   initialPrompt?: string
   signal?: AbortSignal
 }
@@ -406,26 +402,6 @@ export interface ChatSession {
   /** Agent backend the session is locked to; unset on drafts (pre-selectable). */
   backend?: string
   fastMode?: boolean
-  codexModel?: string
-  codexEffort?: string
-  codexSpeed?: string
-  /** Server-derived compatibility state for a third-party Codex selection. */
-  codexProviderSelection?: {
-    state: 'supported' | 'unsupported'
-    code?: string
-    model: string
-    supportedEfforts: string[]
-    speedSupported: false
-  }
-  /** Redacted lifecycle state for the session's local Provider route. */
-  providerRoute?: {
-    mode: 'codex-chat-route'
-    state: 'ready' | 'failed'
-    providerId: string
-    generation?: string
-    code?: string
-    updatedAt: string
-  }
   createdAt: string
   updatedAt: string
   summary?: string
@@ -647,11 +623,6 @@ export interface ChatState {
   setSessionApprovalMode: (workspaceId: string, sessionId: string, mode: ApprovalMode) => Promise<void>
   setSessionFastMode: (workspaceId: string, sessionId: string, fastMode: boolean) => Promise<void>
   setSessionProvider: (workspaceId: string, sessionId: string, providerId: string | null) => Promise<void>
-  setSessionCodexSettings: (
-    workspaceId: string,
-    sessionId: string,
-    settings: { codexModel: string | null; codexEffort: string | null; codexSpeed: string | null },
-  ) => Promise<void>
   setSessionBackend: (workspaceId: string, sessionId: string, backend: string) => Promise<void>
   deleteSession: (workspaceId: string, sessionId: string) => Promise<{ ok: boolean; error?: string }>
 }
@@ -830,28 +801,6 @@ function deriveSessionUsage(messages: ChatMessage[]): SessionUsage | undefined {
     cumulativeThinkingTokens: 0,
     quality: 'exact',
   })
-}
-
-function sanitizeContextUsageSnapshot(value: unknown): ContextUsage | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  const raw = value as Record<string, unknown>
-  if (typeof raw.totalTokens !== 'number' || typeof raw.maxTokens !== 'number' ||
-      typeof raw.percentage !== 'number' || !Array.isArray(raw.categories)) return undefined
-  return {
-    totalTokens: raw.totalTokens,
-    maxTokens: raw.maxTokens,
-    percentage: raw.percentage,
-    categories: raw.categories.flatMap((entry) => {
-      if (!entry || typeof entry !== 'object') return []
-      const category = entry as Record<string, unknown>
-      if (typeof category.name !== 'string' || typeof category.tokens !== 'number') return []
-      return [{ name: category.name, tokens: category.tokens,
-        ...(['used', 'free', 'buffer', 'deferred'].includes(String(category.kind)) ? { kind: category.kind as ContextUsageCategory['kind'] } : {}),
-        ...(category.isDeferred === true ? { isDeferred: true } : {}) }]
-    }),
-    ...(typeof raw.model === 'string' ? { model: raw.model } : {}),
-    ...(typeof raw.rawMaxTokens === 'number' ? { rawMaxTokens: raw.rawMaxTokens } : {}),
-  }
 }
 
 function toLegacyTurnUsage(usage: TurnTokenUsage): TurnUsage | undefined {
@@ -3331,9 +3280,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       if (options.providerId) body.providerId = options.providerId
       if (options.backend) body.backend = options.backend
       if (options.fastMode !== undefined) body.fastMode = options.fastMode
-      if (options.codexModel) body.codexModel = options.codexModel
-      if (options.codexEffort) body.codexEffort = options.codexEffort
-      if (options.codexSpeed) body.codexSpeed = options.codexSpeed
       const res = await fetch(`/api/workspaces/${workspaceId}/sessions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -3745,12 +3691,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
         subagents?: unknown
         workflows?: unknown
         total?: number
-        contextUsage?: unknown
       }
       if (historyLoadRequests.get(sessionId) !== requestToken) return
 
       const mappedMessages = sanitizeMessages(data.messages)
-      const historicalContextUsage = sanitizeContextUsageSnapshot(data.contextUsage)
       const serverTasks = data.tasks ?? []
       const serverSubagents = sanitizeSubagents(data.subagents)
       const serverWorkflows = Array.isArray(data.workflows) ? (data.workflows as WorkflowState[]) : []
@@ -3796,9 +3740,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
         return {
           messages: { ...state.messages, [sessionId]: combined },
           sessionUsage: nextSessionUsage,
-          ...(historicalContextUsage && !state.contextUsage[sessionId] ? {
-            contextUsage: { ...state.contextUsage, [sessionId]: historicalContextUsage },
-          } : {}),
           isLoadingMessages: { ...state.isLoadingMessages, [sessionId]: false },
           historyLoadState: { ...state.historyLoadState, [sessionId]: 'loaded' },
           tasks: { ...state.tasks, [sessionId]: Array.from(taskMap.values()) },
@@ -4532,60 +4473,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
           sessions: { ...state.sessions, [workspaceId]: nextSessions },
         }
       })
-    }
-  },
-
-  setSessionCodexSettings: async (workspaceId, sessionId, settings) => {
-    const mutationKey = `${workspaceId}:${sessionId}`
-    const mutationId = (codexSettingsMutationIds.get(mutationKey) ?? 0) + 1
-    codexSettingsMutationIds.set(mutationKey, mutationId)
-    const previous = get().sessions[workspaceId]?.find((session) => session.id === sessionId)
-    set((state) => ({
-      sessions: {
-        ...state.sessions,
-        [workspaceId]: (state.sessions[workspaceId] ?? []).map((session) => session.id === sessionId
-          ? {
-              ...session,
-              codexModel: settings.codexModel ?? undefined,
-              codexEffort: settings.codexEffort ?? undefined,
-              codexSpeed: settings.codexSpeed ?? undefined,
-            }
-          : session),
-      },
-    }))
-    try {
-      const hadActiveSubscription = sessionSubscriptions.has(sessionId)
-      const res = await fetch(`/api/workspaces/${workspaceId}/sessions/${sessionId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings),
-      })
-      if (!res.ok) throw new Error(i18next.t('common:failedToUpdateSession', 'Failed to update session'))
-      if (codexSettingsMutationIds.get(mutationKey) !== mutationId) return
-      codexSettingsMutationIds.delete(mutationKey)
-      if (hadActiveSubscription) {
-        set((state) => ({
-          isRestartingRuntime: { ...state.isRestartingRuntime, [sessionId]: true },
-        }))
-        subscribeToSession(set, get, workspaceId, sessionId)
-      }
-    } catch (error) {
-      if (codexSettingsMutationIds.get(mutationKey) !== mutationId) throw error
-      codexSettingsMutationIds.delete(mutationKey)
-      set((state) => ({
-        sessions: {
-          ...state.sessions,
-          [workspaceId]: (state.sessions[workspaceId] ?? []).map((session) => session.id === sessionId
-            ? {
-                ...session,
-                codexModel: previous?.codexModel,
-                codexEffort: previous?.codexEffort,
-                codexSpeed: previous?.codexSpeed,
-              }
-            : session),
-        },
-      }))
-      throw error
     }
   },
 }))

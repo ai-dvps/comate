@@ -3,11 +3,8 @@ import '../test-utils/test-env.js';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import type { Thread } from '../generated/codex-protocol/v2/Thread.js';
-import type { ThreadUsage } from '../generated/codex-protocol/v2/ThreadUsage.js';
 import type { OpencodeRestMessage } from './opencode-transcript.js';
 import {
-  extractCodexSessionAnalytics,
   extractOpenCodeSessionAnalytics,
 } from './analytics-backend-readers.js';
 
@@ -83,83 +80,5 @@ describe('analytics backend readers', () => {
     assert.equal(row.dailyStats[0]?.tokens, 180);
     assert.equal(row.dailyStats[0]?.messages, 1);
     assert.equal(row.dailyStats[0]?.durationMs, 3_000);
-  });
-
-  it('extracts Codex thread usage and authoritative turn activity without inventing daily tokens', () => {
-    const thread = {
-      id: 'codex-thread-1',
-      createdAt: Date.parse('2026-08-24T08:00:00.000Z') / 1_000,
-      updatedAt: Date.parse('2026-08-25T09:30:00.000Z') / 1_000,
-      turns: [
-        {
-          id: 'turn-1',
-          startedAt: Date.parse('2026-08-24T08:00:00.000Z') / 1_000,
-          completedAt: Date.parse('2026-08-24T08:00:03.000Z') / 1_000,
-          durationMs: 3_000,
-          status: 'completed',
-          error: null,
-          itemsView: { type: 'full' },
-          items: [
-            { type: 'agentMessage', id: 'agent-1', text: 'done', phase: null, memoryCitation: null, delivery: null },
-            {
-              type: 'commandExecution', id: 'cmd-1', pluginId: null, scriptPath: null,
-              command: 'pwd', cwd: '/tmp', processId: null, source: 'user_shell',
-              status: 'completed', commandActions: [], aggregatedOutput: '/tmp', exitCode: 0, durationMs: 10,
-            },
-          ],
-        },
-        {
-          id: 'turn-2',
-          startedAt: Date.parse('2026-08-25T09:30:00.000Z') / 1_000,
-          completedAt: Date.parse('2026-08-25T09:30:02.000Z') / 1_000,
-          durationMs: 2_000,
-          status: 'completed',
-          error: null,
-          itemsView: { type: 'full' },
-          items: [{ type: 'contextCompaction', id: 'compact-1' }],
-        },
-      ],
-    } as unknown as Thread;
-    const usage = {
-      threadId: thread.id,
-      estimatedUsageCreditsMicros: 0n,
-      estimatedUsageUsdMicros: 25_000n,
-      groups: [{
-        model: 'gpt-5.6',
-        reasoningEffort: 'high',
-        speed: null,
-        estimatedUsageCreditsMicros: 0n,
-        netNewInputTokens: 120n,
-        cachedInputTokens: 30n,
-        inputTokens: 150n,
-        outputTokens: 50n,
-        totalTokens: 200n,
-      }],
-    } satisfies ThreadUsage;
-
-    const row = extractCodexSessionAnalytics({
-      sessionId: 'comate-codex-1',
-      workspaceId: 'ws-1',
-      fingerprint: 789,
-      extractedAt: 999,
-      thread,
-      usage,
-    });
-
-    assert.equal(row.totalTokens, 200);
-    assert.equal(row.inputTokens, 120);
-    assert.equal(row.outputTokens, 50);
-    assert.equal(row.cacheReadTokens, 30);
-    assert.equal(row.cacheCreationTokens, 0);
-    assert.equal(row.estimatedCostUsd, 0.025);
-    assert.equal(row.costCoveragePercent, 100);
-    assert.equal(row.durationMs, 5_000);
-    assert.equal(row.messageCount, 2);
-    assert.deepEqual(row.toolUsage, [{ tool: 'Bash', count: 1 }]);
-    assert.equal(row.hasCompaction, true);
-    assert.equal(row.dailyStats.length, 2);
-    assert.equal(row.dailyStats.reduce((sum, day) => sum + day.messages, 0), 2);
-    assert.equal(row.dailyStats.reduce((sum, day) => sum + day.tokens, 0), 0);
-    assert.equal(row.heatmap.reduce((sum, cell) => sum + cell.messages, 0), 2);
   });
 });

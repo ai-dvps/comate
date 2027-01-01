@@ -261,7 +261,7 @@ export function completedSummary(items: TimelineItem[], t: TFunction<'chat'>) {
 }
 
 // Use reported hunks in preference to the requested replacement (replace_all,
-// partial edits, and multi-file Codex patches can differ from the input).
+// partial edits, and multi-file patches can differ from the input).
 export function lineCounts({ part, result, kind }: TimelineItem) {
   if (kind !== 'edit' || part.type !== 'tool_use' || !result || result.isError) return null
   const metadata = result.toolUseResult as { structuredPatch?: unknown } | undefined

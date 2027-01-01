@@ -615,7 +615,6 @@ describe('bot canUseTool browser deny — legacy workspace-level path', { concur
           models: { claudeCode: 'test-model' },
           openCode: { protocol: 'anthropic' },
           claude: {},
-          codex: {},
         },
         baseUrl: 'http://test',
         authToken: 'test',

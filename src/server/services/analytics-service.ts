@@ -193,7 +193,7 @@ export class AnalyticsService {
       if (candidates.length === 0) continue;
 
       try {
-        // Unlike Claude's files, the current OpenCode/Codex persisted APIs do
+        // Unlike Claude's files, the OpenCode history API does
         // not expose a cheap, completion-sensitive fingerprint. A turn may be
         // read while active without changing Comate's lastTurnStartedAt again
         // when it completes. Refresh these rows on every Analytics request so

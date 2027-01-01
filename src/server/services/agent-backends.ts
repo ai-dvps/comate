@@ -19,61 +19,16 @@
 import { spawn } from 'node:child_process';
 import { resolveSdkBinary } from '../utils/resolve-sdk-binary.js';
 import { resolveOpencodeBinary } from '../utils/resolve-opencode-binary.js';
-import { resolveCodexBinary } from '../utils/resolve-codex-binary.js';
 import { getAppSetting, setAppSetting } from '../storage/app-settings-store.js';
 import { diagLog } from '../utils/diag-logger.js';
-import type { BackendDriver, BackendSessionRef } from './backend-driver.js';
-import { CodexAppServerManager } from './codex-app-server-manager.js';
 import { checkDeepSeekInstallation } from './deepseek-runtime.js';
 
-export type BackendId = 'claude' | 'opencode' | 'codex' | 'deepseek';
-export const BACKEND_IDS: readonly BackendId[] = ['claude', 'opencode', 'codex', 'deepseek'];
+export type BackendId = 'claude' | 'opencode' | 'deepseek';
+export const BACKEND_IDS: readonly BackendId[] = ['claude', 'opencode', 'deepseek'];
 const DEFAULT_BACKEND_IDS = BACKEND_IDS.filter(id => id !== 'deepseek');
 
-// ---------------------------------------------------------------------------
-// Backend service facets
-// ---------------------------------------------------------------------------
-
-export interface BackendHistoryFacet {
-  load(session: BackendSessionRef): Promise<unknown>;
-}
-
-export interface BackendSessionOperationsFacet {
-  rename?(session: BackendSessionRef, title: string): Promise<void>;
-  fork?(session: BackendSessionRef): Promise<BackendSessionRef>;
-  archive?(session: BackendSessionRef): Promise<void>;
-}
-
-export interface BackendAccountFacet {
-  read(): Promise<unknown>;
-}
-
-export interface BackendAnalyticsFacet {
-  readSession(session: BackendSessionRef): Promise<unknown>;
-}
-
-export interface BackendServices {
-  backendId: BackendId;
-  createDriver: (...args: unknown[]) => Pick<BackendDriver, 'backendId'> | BackendDriver;
-  history?: BackendHistoryFacet;
-  sessionOperations?: BackendSessionOperationsFacet;
-  account?: BackendAccountFacet;
-  analytics?: BackendAnalyticsFacet;
-}
-
-const backendServices = new Map<BackendId, BackendServices>();
-
-export function registerBackendServices(backend: BackendId, services: BackendServices): void {
-  if (services.backendId !== backend) {
-    throw new Error(`backend services identity mismatch for '${backend}'`);
-  }
-  backendServices.set(backend, services);
-}
-
-export function getBackendServices(backend: BackendId): BackendServices {
-  const services = backendServices.get(backend);
-  if (!services) throw new Error(`services for backend '${backend}' are not registered`);
-  return services;
+export function isBackendId(value: unknown): value is BackendId {
+  return BACKEND_IDS.some(id => id === value);
 }
 
 // ---------------------------------------------------------------------------
@@ -117,9 +72,7 @@ const FULL: CapabilityEntry = { state: 'full' };
 /**
  * Static per-backend declarations. claude is the canonical backend and needs
  * no entries (all full). opencode entries flip from unavailable to full as
- * their delivering units land (U4/U6/U7). Analytics is full for OpenCode;
- * Codex remains degraded because its public persisted API exposes exact
- * thread totals but not per-turn token buckets.
+ * their delivering units land (U4/U6/U7).
  */
 const CAPABILITY_TABLE: Record<BackendId, Partial<Record<CapabilityId, CapabilityEntry>>> = {
   claude: {
@@ -154,40 +107,6 @@ const CAPABILITY_TABLE: Record<BackendId, Partial<Record<CapabilityId, Capabilit
       evidence: 'verified',
     },
     hooks: { state: 'unavailable', reasonKey: 'backend.hooksNotWired', evidence: 'verified' },
-  },
-  codex: {
-    streaming: { state: 'full', evidence: 'verified' },
-    toolRendering: {
-      state: 'degraded',
-      reasonKey: 'backend.codexToolRenderingPartial',
-      evidence: 'verified',
-    },
-    approvals: {
-      state: 'degraded',
-      reasonKey: 'backend.codexInteractionPartial',
-      evidence: 'verified',
-    },
-    askUserQuestion: {
-      state: 'degraded',
-      reasonKey: 'backend.codexInteractionPartial',
-      evidence: 'verified',
-    },
-    imageInput: { state: 'full', evidence: 'verified' },
-    sessionManagement: {
-      state: 'degraded',
-      reasonKey: 'backend.codexSessionManagementPartial',
-      evidence: 'declared',
-    },
-    subagents: {
-      state: 'degraded',
-      reasonKey: 'backend.codexSubagentsPartial',
-      evidence: 'verified',
-    },
-    analytics: {
-      state: 'degraded',
-      reasonKey: 'backend.codexAnalyticsPartial',
-      evidence: 'verified',
-    },
   },
   deepseek: {
     streaming: { state: 'degraded', reasonKey: 'backend.deepseekCommittedMessages' },
@@ -340,34 +259,6 @@ function registerDefaultBackendRuntimes(): void {
   });
   registerBackendRuntime('claude', { resolveBinaryPath: () => resolveSdkBinary() });
   registerBackendRuntime('opencode', { resolveBinaryPath: () => resolveOpencodeBinary() });
-  registerBackendRuntime('codex', {
-    resolveBinaryPath: () => resolveCodexBinary(),
-    healthCheck: codexAppServerHealthCheck,
-  });
-}
-
-export function codexProductionGate(
-  nodeEnv = process.env.NODE_ENV,
-  experimentalFlag = process.env.COMATE_ENABLE_EXPERIMENTAL_CODEX,
-): true | string {
-  if (nodeEnv === 'production' && experimentalFlag !== '1') {
-    return 'Codex is held behind the production parity gate; set COMATE_ENABLE_EXPERIMENTAL_CODEX=1 only for controlled evaluation';
-  }
-  return true;
-}
-
-async function codexAppServerHealthCheck(): Promise<true | string> {
-  const gate = codexProductionGate();
-  if (gate !== true) return gate;
-  const manager = new CodexAppServerManager();
-  try {
-    await manager.ensureClient();
-    return true;
-  } catch (error) {
-    return `app-server initialize failed: ${error instanceof Error ? error.message : String(error)}`;
-  } finally {
-    await manager.stop();
-  }
 }
 
 registerDefaultBackendRuntimes();
@@ -377,7 +268,6 @@ export function resetBackendRegistryForTests(): void {
   runtimeResolvers.clear();
   availabilityCache.clear();
   availabilityRequests.clear();
-  backendServices.clear();
 }
 
 // ---------------------------------------------------------------------------

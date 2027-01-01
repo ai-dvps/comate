@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Feishu avatars** — Bot settings now load profile pictures from Feishu and show a default icon if the image is unavailable. Refresh the profile to retry.
 - **Feishu** — All enabled bots reconnect on startup. Messages, card actions and menu selections use the workspace assigned to the receiving bot.
 
+### Removed
+
+- **Codex** — Comate no longer bundles the Codex runtime or offers it as an Agent. Existing Codex sessions are hidden from the chat list. Their stored data is preserved.
+
 ## [0.4.13] - 2026-12-31
 
 ### Added

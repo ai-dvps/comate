@@ -32,7 +32,7 @@ describe('useProviderUsageStore', () => {
   })
 
   it('selects an Agent that is available for the Provider', () => {
-    expect(providerUsageAgent({ availability: { codex: { available: true } } })).toBe('codex')
+    expect(providerUsageAgent({ availability: { opencode: { available: true } } })).toBe('opencode')
     expect(providerUsageAgent({})).toBe('claude')
   })
 
@@ -51,12 +51,12 @@ describe('useProviderUsageStore', () => {
     const mocked = globalThis.fetch as unknown as ReturnType<typeof vi.fn>
     mocked.mockResolvedValue(jsonRes({ status: 'idle' }))
 
-    await useProviderUsageStore.getState().fetchUsage('p1', { agent: 'codex' })
+    await useProviderUsageStore.getState().fetchUsage('p1', { agent: 'opencode' })
 
     expect(mocked).toHaveBeenCalledWith('/api/providers/p1/usage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agent: 'codex' }),
+      body: JSON.stringify({ agent: 'opencode' }),
     })
   })
 
@@ -75,8 +75,8 @@ describe('useProviderUsageStore', () => {
     const mocked = globalThis.fetch as unknown as ReturnType<typeof vi.fn>
     mocked.mockImplementation(() => new Promise<Response>((resolve) => { resolveResponse = resolve }))
 
-    const first = useProviderUsageStore.getState().fetchUsage('p1', { agent: 'codex' })
-    const second = useProviderUsageStore.getState().fetchUsage('p1', { agent: 'codex' })
+    const first = useProviderUsageStore.getState().fetchUsage('p1', { agent: 'opencode' })
+    const second = useProviderUsageStore.getState().fetchUsage('p1', { agent: 'opencode' })
     expect(mocked).toHaveBeenCalledTimes(1)
 
     resolveResponse?.(jsonRes({ status: 'ready' }))

@@ -21,7 +21,6 @@ const EMPTY_CONFIGURATION: ProviderConfiguration = {
     openai: { enabled: false, baseUrl: '', format: 'openai-responses' },
   },
   models: {}, openCode: { protocol: 'anthropic' }, claude: {},
-  codex: {},
 }
 
 function emptyForm(): ProviderFormData {
@@ -51,12 +50,11 @@ function providerSummary(provider: Provider): string {
   return endpoints?.openai?.enabled ? endpoints.openai.baseUrl : endpoints?.anthropic?.baseUrl ?? provider.baseUrl
 }
 
-function healthAgent(kind: EndpointKind, form: ProviderFormData): BackendId {
+function healthAgent(kind: EndpointKind, form: ProviderFormData): BackendId | undefined {
   const config = form.configuration
-  if (config.models.deepseek && deepSeekProtocol(config) === kind &&
-      !(kind === 'anthropic' ? config.models.claudeCode : config.models.codex)) return 'deepseek'
-  if (kind === 'anthropic') return 'claude'
-  return form.configuration.openCode.protocol === 'openai' && !form.configuration.models.codex ? 'opencode' : 'codex'
+  if (kind === 'anthropic' && config.models.claudeCode) return 'claude'
+  if (config.models.deepseek && deepSeekProtocol(config) === kind) return 'deepseek'
+  if (config.models.openCode && config.openCode.protocol === kind) return 'opencode'
 }
 
 function deepSeekProtocol(config: ProviderConfiguration): EndpointKind {
@@ -66,7 +64,6 @@ function deepSeekProtocol(config: ProviderConfiguration): EndpointKind {
 function firstHealthAgent(form: ProviderFormData): BackendId {
   const config = form.configuration
   if (config.endpoints.anthropic?.enabled && config.models.claudeCode) return 'claude'
-  if (config.endpoints.openai?.enabled && config.models.codex) return 'codex'
   if (config.models.deepseek && config.endpoints[deepSeekProtocol(config)]?.enabled) return 'deepseek'
   return 'opencode'
 }
@@ -531,10 +528,11 @@ function ProviderEditor({ existing, draft, onChange, onDone, locked, setBusy }: 
   }
 
   const testEndpoint = async (kind: EndpointKind) => {
-    if (!existing) return
+    const agent = healthAgent(kind, form)
+    if (!existing || !agent) return
     const check = { state: 'checking' as const }
     setHealth((current) => ({ ...current, [kind]: check }))
-    const result = await store.runHealthCheck(existing.id, healthAgent(kind, form))
+    const result = await store.runHealthCheck(existing.id, agent)
     setHealth((current) => current[kind] !== check ? current : {
       ...current,
       [kind]: result.ok ? { state: 'reachable' } : { state: 'unreachable', error: result.error },
@@ -637,13 +635,13 @@ function ProviderEditor({ existing, draft, onChange, onDone, locked, setBusy }: 
         </fieldset>
 
         <div className="mb-4 grid min-w-0 gap-4 provider-grid">
-          <EndpointCard kind="anthropic" form={form} state={endpointStates.anthropic.state} error={endpointStates.anthropic.error} editable onChange={updateConfiguration} onTest={existing ? () => testEndpoint('anthropic') : undefined} />
-          <EndpointCard kind="openai" form={form} state={endpointStates.openai.state} error={endpointStates.openai.error} editable onChange={updateConfiguration} onTest={existing ? () => testEndpoint('openai') : undefined} />
+          <EndpointCard kind="anthropic" form={form} state={endpointStates.anthropic.state} error={endpointStates.anthropic.error} editable onChange={updateConfiguration} onTest={existing && healthAgent('anthropic', form) ? () => testEndpoint('anthropic') : undefined} />
+          <EndpointCard kind="openai" form={form} state={endpointStates.openai.state} error={endpointStates.openai.error} editable onChange={updateConfiguration} onTest={existing && healthAgent('openai', form) ? () => testEndpoint('openai') : undefined} />
         </div>
 
         <fieldset className="mb-4 grid gap-4 rounded-xl border border-border p-4 provider-grid">
           <legend className="px-1 text-xs font-semibold text-text-primary">{t('providers.agentModels')}</legend>
-          {(['claudeCode', 'codex', 'openCode', 'deepseek'] as const).map((agent) => <label key={agent} className="text-[11px] font-medium text-text-tertiary">{t(`providers.models.${agent}`)}<input value={form.configuration.models[agent] ?? ''} onChange={(event) => updateConfiguration({ ...form.configuration, models: { ...form.configuration.models, [agent]: event.target.value } })} className="mt-1 block w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-accent/40" /></label>)}
+          {(['claudeCode', 'openCode', 'deepseek'] as const).map((agent) => <label key={agent} className="text-[11px] font-medium text-text-tertiary">{t(`providers.models.${agent}`)}<input value={form.configuration.models[agent] ?? ''} onChange={(event) => updateConfiguration({ ...form.configuration, models: { ...form.configuration.models, [agent]: event.target.value } })} className="mt-1 block w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-accent/40" /></label>)}
           <label className="text-[11px] font-medium text-text-tertiary">{t('providers.openCodeProtocol')}
             <select value={form.configuration.openCode.protocol} onChange={(event) => {
               const protocol = event.target.value as 'anthropic' | 'openai'

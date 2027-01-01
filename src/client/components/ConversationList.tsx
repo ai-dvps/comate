@@ -37,7 +37,7 @@ export default function ConversationList({
 }: ConversationListProps) {
   const { t } = useTranslation('chat')
   const agent = useChatStore(state => state.sessions?.[workspaceId ?? '']?.find(s => s.id === sessionId)?.backend)
-  const labels = useMessageLabels(agent === 'codex' || agent === 'opencode' || agent === 'deepseek' ? agent : 'claude')
+  const labels = useMessageLabels(agent === 'opencode' || agent === 'deepseek' ? agent : 'claude')
   const isCompacting = useChatStore((state) => state.isCompacting[sessionId] || false)
   const follow = useConversationFollow()
   const scrollerRef = useRef<HTMLDivElement | null>(null)

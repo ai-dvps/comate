@@ -1,31 +1,4 @@
-import type { ProviderCodexEffort } from './provider.js';
-
 export type ApprovalMode = 'auto' | 'readonly' | 'manual';
-
-export type CodexProviderSelectionFailureCode =
-  | 'CODEX_MODEL_UNSUPPORTED'
-  | 'CODEX_EFFORT_UNSUPPORTED'
-  | 'THIRD_PARTY_CODEX_SPEED_UNSUPPORTED';
-
-export interface CodexProviderSelectionStatus {
-  state: 'supported' | 'unsupported';
-  code?: CodexProviderSelectionFailureCode;
-  model: string;
-  supportedEfforts: ProviderCodexEffort[];
-  speedSupported: false;
-}
-
-export interface CodexProviderRouteStatus {
-  mode: 'codex-chat-route';
-  state: 'ready' | 'failed';
-  providerId: string;
-  generation?: string;
-  code?: string;
-  activeRequests?: number;
-  historyBytes?: number;
-  bufferedResponseBytes?: number;
-  updatedAt: string;
-}
 
 export interface ChatSession {
   id: string;
@@ -46,13 +19,6 @@ export interface ChatSession {
   approvalMode?: ApprovalMode;
   providerId?: string;
   fastMode?: boolean;
-  codexModel?: string;
-  codexEffort?: string;
-  codexSpeed?: string;
-  /** Server-derived, credential-free compatibility diagnostics. Never persisted. */
-  codexProviderSelection?: CodexProviderSelectionStatus;
-  /** Owning session's redacted local compatibility-route lifecycle. Never persisted. */
-  providerRoute?: CodexProviderRouteStatus;
   /** Bot that created this session, if any. */
   botId?: string;
   createdAt: string;
@@ -80,9 +46,6 @@ export interface CreateSessionInput {
   providerId?: string | null;
   backend?: string;
   fastMode?: boolean;
-  codexModel?: string;
-  codexEffort?: string;
-  codexSpeed?: string;
   source?: 'gui' | 'wecom' | 'feishu' | 'scheduled';
   customTitle?: string;
   /** Bot that created this session, if any. */
@@ -96,9 +59,6 @@ export interface UpdateSessionInput {
   approvalMode?: ApprovalMode;
   providerId?: string | null;
   fastMode?: boolean;
-  codexModel?: string | null;
-  codexEffort?: string | null;
-  codexSpeed?: string | null;
   /** Pre-select the backend on a draft; rejected once the session is locked (R4). */
   backend?: string;
 }
