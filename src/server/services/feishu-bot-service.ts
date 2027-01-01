@@ -1,8 +1,9 @@
 import { Chat } from 'chat';
 import { createMemoryState } from '@chat-adapter/state-memory';
-import { createLarkAdapter, type LarkAdapter, type LarkAdapterConfig } from '@larksuite/vercel-chat-adapter';
+import type { CardActionEvent, CardActionResponse, LarkChannel } from '@larksuite/channel';
+import { createLarkAdapter, type LarkAdapter } from '@larksuite/vercel-chat-adapter';
 import * as lark from '@larksuiteoapi/node-sdk';
-import type { Thread, Message, DirectMessageHandler, MentionHandler, ActionEvent } from 'chat';
+import type { Thread, Message, DirectMessageHandler, MentionHandler } from 'chat';
 import type { SseEvent } from '../types/message.js';
 import type { Workspace } from '../models/workspace.js';
 import type { Bot, BotChannelKey } from '../models/bot.js';
@@ -24,8 +25,11 @@ import { feishuCardActionHandler, type CardActionPayload } from './feishu-card-a
 import { feishuUserResolver } from './feishu-user-resolver.js';
 import { wecomBotService } from './wecom-bot-service.js';
 import { diagLog } from '../utils/diag-logger.js';
+import { sanitizeChannelError } from '../utils/channel-error-sanitizer.js';
 import { sendPlainTextMessage } from './feishu-message-utils.js';
 import { randomUUID } from 'crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { provisionFeishuMenu } from './feishu-access.js';
 
 export type FeishuBotStatus =
   | 'not_configured'
@@ -49,27 +53,20 @@ export function buildFeishuClientOptions(
   appId: string,
   appSecret: string,
   serverUrl?: string,
-): ConstructorParameters<typeof lark.Client>[0] {
+) {
   return {
     appId,
     appSecret,
     appType: lark.AppType.SelfBuild,
-    ...(serverUrl ? { domain: serverUrl } : {}),
-  };
-}
-
-export function buildFeishuChannelOptions(
-  options: lark.LarkChannelOptions,
-  serverUrl?: string,
-): lark.LarkChannelOptions {
-  return {
-    ...options,
-    ...(serverUrl ? { domain: serverUrl } : {}),
-    includeRawEvent: true,
+    // Keep REST and WebSocket on the same origin even if LARK_DOMAIN is set.
+    domain: serverUrl || lark.Domain.Feishu,
   };
 }
 
 export class FeishuBotService {
+  // Event handlers can overlap across bots. Keep the originating connection
+  // across awaits, including queued messages, card responses and menu actions.
+  private readonly eventConnection = new AsyncLocalStorage<Connection>();
   private connections = new Map<string, Connection>();
   private activeBotId: string | null = null;
   private workspaceIdToBotId = new Map<string, string>();
@@ -77,15 +74,13 @@ export class FeishuBotService {
   private userQueues = new Map<string, Promise<unknown>>();
   private sessionListCardIds = new Map<string, string>();
   private cardUpdateSequences = new Map<string, number>();
-  private pendingCardActionResponses = new Map<string, unknown>();
   private activeStreamReplies = new Map<string, FeishuStreamReplyHandle>();
 
   async initialize(): Promise<void> {
     const feishuBots = botService.listBots().filter((b) => botService.getChannelSettings(b.id).feishu?.enabled);
 
     if (feishuBots.length > 0) {
-      const activeBot = feishuBots.find((b) => b.activeWorkspaceId && this.workspaceIdToBotId.get(b.activeWorkspaceId) === b.id) ?? feishuBots[0];
-      await this.connectBot(activeBot);
+      await Promise.all(feishuBots.map(bot => this.connectBot(bot)));
       return;
     }
 
@@ -105,30 +100,17 @@ export class FeishuBotService {
       return;
     }
 
-    const workspace = bot.activeWorkspaceId ? await workspaceStore.get(bot.activeWorkspaceId) : null;
     const workspaceId = bot.activeWorkspaceId ?? '';
 
-    const larkClient = new lark.Client(buildFeishuClientOptions(appId, appSecret, serverUrl));
-
-    const adapter = createLarkAdapter({
-      appId,
-      appSecret,
-      channelFactory: (((opts: lark.LarkChannelOptions) =>
-        lark.createLarkChannel(buildFeishuChannelOptions(opts, serverUrl))) as unknown as NonNullable<
-        LarkAdapterConfig['channelFactory']
-      >),
-    });
+    const options = buildFeishuClientOptions(appId, appSecret, serverUrl);
+    const larkClient = new lark.Client(options);
+    const adapter = createLarkAdapter(options);
     const chat = new Chat({
       adapters: { lark: adapter },
       state: createMemoryState(),
       userName: 'Comate',
       logger: 'silent',
     });
-
-    const handler = this.createDispatchHandler();
-    chat.onDirectMessage(handler);
-    chat.onNewMention(handler);
-    chat.onAction((event) => this.handleCardAction(event));
 
     const connection: Connection = {
       chat,
@@ -141,6 +123,13 @@ export class FeishuBotService {
       lastError: undefined,
     };
     this.connections.set(bot.id, connection);
+    const handler = this.createDispatchHandler();
+    const dispatch = async (thread: Thread, message: Message) => {
+      if (this.connections.get(bot.id) !== connection) return;
+      await this.eventConnection.run(connection, () => handler(thread, message));
+    };
+    chat.onDirectMessage(dispatch);
+    chat.onNewMention(dispatch);
     this.activeBotId = bot.id;
     if (workspaceId) {
       this.workspaceIdToBotId.set(workspaceId, bot.id);
@@ -149,29 +138,44 @@ export class FeishuBotService {
 
     try {
       await chat.initialize();
-      if (workspace) {
-        this.registerWSMenuHandler(adapter, workspace, larkClient);
-      }
-      this.registerWSCardActionResponseHandler(adapter);
+      const channel = adapter._getChannel();
+      if (!channel) throw new Error('Feishu adapter did not initialize its channel');
+      if (this.connections.get(bot.id) !== connection) return void chat.shutdown();
+      this.registerWSMenuHandler(channel, connection);
+      // The adapter installs a void card handler during initialization. Take
+      // over this single handler so Feishu receives the updated card in the ACK.
+      channel.on('cardAction', (event) => {
+        if (this.connections.get(bot.id) !== connection) return;
+        const threadId = adapter.encodeThreadId({ chatId: event.chatId, rootId: event.messageId });
+        return this.eventConnection.run(connection, () => this.handleCardAction(event, chat.thread(threadId)));
+      });
+      channel.on('reconnecting', () => { connection.status = 'connecting'; });
+      channel.on('reconnected', () => { connection.status = 'connected'; });
       connection.status = 'connected';
       connection.lastError = undefined;
       diagLog(`[FeishuBotService] connected bot ${bot.id} for workspace ${workspaceId}`);
     } catch (err) {
       connection.status = 'error';
-      connection.lastError = String(err);
-      console.error(`[FeishuBotService] failed to initialize bot ${bot.id}:`, err);
+      connection.lastError = sanitizeChannelError(String(err).split(appSecret).join('<secret>'));
+      console.error(`[FeishuBotService] failed to initialize bot ${bot.id}:`, connection.lastError);
     }
   }
 
   private getActiveConnection(): Connection | null {
+    const origin = this.eventConnection.getStore();
+    if (origin) return this.connections.get(origin.botId) === origin ? origin : null;
     return this.activeBotId ? this.connections.get(this.activeBotId) ?? null : null;
   }
 
   private getBotIdForWorkspace(workspaceId: string): string | undefined {
+    const origin = this.eventConnection.getStore();
+    if (origin) {
+      return origin.workspaceId === workspaceId && this.connections.get(origin.botId) === origin ? origin.botId : undefined;
+    }
     return (
       this.workspaceIdToBotId.get(workspaceId) ??
-      this.activeBotId ??
       botService.getBotForWorkspace(workspaceId)?.id ??
+      this.getActiveConnection()?.botId ??
       undefined
     );
   }
@@ -261,82 +265,22 @@ export class FeishuBotService {
    * subscription instead of the HTTP callback route.
    */
   private registerWSMenuHandler(
-    adapter: LarkAdapter,
-    workspace: Workspace,
-    larkClient: lark.Client,
+    channel: LarkChannel,
+    connection: Connection,
   ): void {
-    const channel = (adapter as unknown as { _getChannel?: () => lark.LarkChannel | null })._getChannel?.();
-    if (!channel) {
-      diagLog('[FeishuBotService] cannot register menu handler: underlying LarkChannel unavailable');
-      return;
-    }
-    const dispatcher = (channel as unknown as { dispatcher?: lark.EventDispatcher }).dispatcher;
-    if (!dispatcher) {
-      diagLog('[FeishuBotService] cannot register menu handler: LarkChannel dispatcher unavailable');
-      return;
-    }
-    diagLog('[FeishuBotService] registering application.bot.menu_v6 handler on WS dispatcher');
-    dispatcher.register({
-      'application.bot.menu_v6': async (data: Record<string, unknown>) => {
-        const { openId, eventKey } = this.extractMenuEvent(data);
-        diagLog(
-          `[FeishuBotService] ws menu_v6 received openId=${openId || '(missing)'} key=${(eventKey ?? '').slice(0, 40)}`,
-        );
-        try {
-          await this.handleMenuEvent(larkClient, workspace, openId, eventKey);
-        } catch (err) {
-          console.error('[FeishuBotService] ws menu handler error:', err);
-        }
-      },
-    });
-  }
-
-  /**
-   * Wrap the Lark SDK dispatcher's card.action.trigger handler so the WebSocket
-   * response includes the updated card. The chat adapter's handler returns
-   * nothing, which makes the Lark SDK reply with `{ code: 200 }` and no data;
-   * Feishu then re-renders the original card and re-enables the form. By
-   * returning the disabled card in the response we keep the UI in sync with the
-   * submitted state.
-   */
-  private registerWSCardActionResponseHandler(adapter: LarkAdapter): void {
-    const channel = (adapter as unknown as { _getChannel?: () => lark.LarkChannel | null })._getChannel?.();
-    if (!channel) {
-      diagLog('[FeishuBotService] cannot register card action response handler: underlying LarkChannel unavailable');
-      return;
-    }
-    const dispatcher = (channel as unknown as { dispatcher?: lark.EventDispatcher }).dispatcher;
-    if (!dispatcher) {
-      diagLog('[FeishuBotService] cannot register card action response handler: LarkChannel dispatcher unavailable');
-      return;
-    }
-    const handles = (dispatcher as unknown as { handles?: Map<string, (data: unknown) => Promise<unknown> | unknown> }).handles;
-    if (!handles) {
-      diagLog('[FeishuBotService] cannot register card action response handler: dispatcher handles unavailable');
-      return;
-    }
-    const originalHandler = handles.get('card.action.trigger');
-    if (!originalHandler) {
-      diagLog('[FeishuBotService] no existing card.action.trigger handler to wrap');
-      return;
-    }
-
-    diagLog('[FeishuBotService] wrapping card.action.trigger handler to return disabled card response');
-    handles.set('card.action.trigger', async (raw: unknown) => {
+    channel.onRawEvent('application.bot.menu_v6', async (data) => {
+      if (!data || typeof data !== 'object') return;
+      const { openId, eventKey } = this.extractMenuEvent(data as Record<string, unknown>);
       try {
-        await originalHandler(raw);
+        const workspace = connection.workspaceId && await workspaceStore.get(connection.workspaceId);
+        if (!openId || this.connections.get(connection.botId) !== connection ||
+            (workspace && workspace.id !== connection.workspaceId)) return;
+        if (!workspace) return this.sendMenuText(connection.larkClient, openId, '请先在 Comate 中绑定工作空间。');
+        await this.eventConnection.run(connection, () =>
+          this.handleMenuEvent(connection.larkClient, workspace, openId, eventKey));
       } catch (err) {
-        console.error('[FeishuBotService] card action handler error:', err);
-        return {};
+        console.error('[FeishuBotService] ws menu handler error:', err);
       }
-
-      const messageId = this.extractCardActionMessageId(raw);
-      if (!messageId) {
-        return {};
-      }
-      const response = this.pendingCardActionResponses.get(messageId);
-      this.pendingCardActionResponses.delete(messageId);
-      return response ?? {};
     });
   }
 
@@ -346,17 +290,6 @@ export class FeishuBotService {
     const openId = operator?.operator_id?.open_id ?? '';
     const eventKey = typeof data.event_key === 'string' ? data.event_key : undefined;
     return { openId, eventKey };
-  }
-
-  private extractCardActionMessageId(raw: unknown): string | undefined {
-    if (!raw || typeof raw !== 'object') return undefined;
-    const record = raw as Record<string, unknown>;
-    const context = record.context as Record<string, unknown> | undefined;
-    const fromContext = context?.open_message_id;
-    if (typeof fromContext === 'string') return fromContext;
-    const fromRoot = record.open_message_id;
-    if (typeof fromRoot === 'string') return fromRoot;
-    return undefined;
   }
 
   disconnectBot(botId: string, expectedConnectionId?: string): void {
@@ -381,17 +314,9 @@ export class FeishuBotService {
       });
   }
 
-  /** Disconnect the currently active bot (backward-compatible pre-migration). */
+  /** Close every long connection during sidecar shutdown. */
   disconnect(): void {
-    if (this.activeBotId) {
-      this.disconnectBot(this.activeBotId);
-      return;
-    }
-    // Fallback: disconnect any remaining connection keyed by workspaceId.
-    const fallback = Array.from(this.connections.values())[0];
-    if (fallback) {
-      this.disconnectBot(fallback.botId);
-    }
+    for (const id of this.connections.keys()) this.disconnectBot(id);
   }
 
   connectChannel(botId: string, channelKey: BotChannelKey): Promise<void> {
@@ -467,7 +392,7 @@ export class FeishuBotService {
       if (botId && actorUserId) {
         throw new Error(`Workspace ${workspaceId} not found`);
       }
-      this.disconnect();
+      if (this.activeBotId) this.disconnectBot(this.activeBotId);
       return;
     }
 
@@ -475,7 +400,7 @@ export class FeishuBotService {
     // bot switch the target cannot report this channel as enabled until after
     // the bot-to-workspace binding has been persisted.
     if (!botId && !this.isFeishuEnabled(workspace)) {
-      this.disconnect();
+      if (this.activeBotId) this.disconnectBot(this.activeBotId);
       return;
     }
 
@@ -488,7 +413,7 @@ export class FeishuBotService {
       bot = boundBots[0] ?? this.botFromWorkspace(workspace);
     }
     if (!bot) {
-      this.disconnect();
+      if (this.activeBotId) this.disconnectBot(this.activeBotId);
       return;
     }
 
@@ -547,8 +472,12 @@ export class FeishuBotService {
     if (previousWorkspaceId) {
       this.workspaceIdToBotId.delete(previousWorkspaceId);
     }
-    this.workspaceIdToBotId.set(workspaceId, botId);
-    this.botIdToWorkspaceId.set(botId, workspaceId);
+    if (workspaceId) {
+      this.workspaceIdToBotId.set(workspaceId, botId);
+      this.botIdToWorkspaceId.set(botId, workspaceId);
+    } else {
+      this.botIdToWorkspaceId.delete(botId);
+    }
   }
 
   /** Best-effort send a plain-text DM via a bot connection. */
@@ -606,6 +535,16 @@ export class FeishuBotService {
       return;
     }
 
+    if (key === 'workspace') {
+      const botId = this.getBotIdForWorkspace(workspace.id);
+      if (!botId || botService.getMember(botId, 'feishu', openId)?.roleKey !== 'owner') {
+        return this.sendMenuText(larkClient, openId, '你没有权限切换工作空间。');
+      }
+      return this.sendMenuCard(larkClient, openId, buildWorkspaceListCard(botId, await workspaceStore.list(), workspace.id));
+    }
+    if (key === 'status') {
+      return this.sendMenuText(larkClient, openId, await this.statusText(workspace, openId));
+    }
     if (key !== 'resume' && key !== 'new' && key !== 'clear' && key !== 'stop') {
       diagLog(`[FeishuBotService] menu event: unknown normalizedKey="${key}" (rawKey="${rawKey}")`);
       await this.sendMenuText(larkClient, openId, '⚠️ 未知的菜单操作。');
@@ -656,6 +595,7 @@ export class FeishuBotService {
       const connection = this.getActiveConnection();
       const workspaceId = connection?.workspaceId;
       if (workspaceId) {
+        const firstMessage = !botService.getMember(connection.botId, 'feishu', feishuUserId);
         this.ensureFeishuUser(workspaceId, feishuUserId);
         // Update the user's last-seen timestamp in the unified store; this keeps
         // Feishu user discovery tests and workspace APIs that read firstSeenAt /
@@ -665,9 +605,16 @@ export class FeishuBotService {
 
         // Auto-add first-time messengers as normal bot members.
         this.ensureBotUser(connection.botId, 'feishu', feishuUserId);
-        // First sender of an owner-less channel becomes its owner (idempotent).
+        // Only legacy/manual channels can promote the first sender. Missing
+        // scanner identity must never give a stranger owner privileges.
         try {
-          botService.autoAssignOwnerIfAbsent(connection.botId, 'feishu', feishuUserId);
+          const config = botService.getChannelSettings(connection.botId).feishu;
+          if (!config?.scanned) botService.autoAssignOwnerIfAbsent(connection.botId, 'feishu', feishuUserId);
+          if (firstMessage && config?.autoMenu) {
+            void provisionFeishuMenu(connection.botId, feishuUserId).catch(() => {
+              diagLog('[FeishuBotService] personal menu unavailable');
+            });
+          }
         } catch (err) {
           console.error(`[FeishuBotService] failed to auto-assign owner ${feishuUserId} for bot ${connection.botId}:`, err);
         }
@@ -699,49 +646,51 @@ export class FeishuBotService {
   }
 
   private async runForUser(feishuUserId: string, task: () => Promise<unknown>): Promise<void> {
-    const previous = this.userQueues.get(feishuUserId) ?? Promise.resolve();
+    const key = JSON.stringify([this.getActiveConnection()?.botId, feishuUserId]);
+    const previous = this.userQueues.get(key) ?? Promise.resolve();
     const next = previous.then(task).catch((err) => {
       console.error(`[FeishuBotService] user queue error for ${feishuUserId}:`, err);
     });
-    this.userQueues.set(feishuUserId, next);
+    this.userQueues.set(key, next);
     await next;
+    if (this.userQueues.get(key) === next) this.userQueues.delete(key);
   }
 
-  private async handleCardAction(event: ActionEvent): Promise<void> {
-    diagLog(
-      `[FeishuBotService] card action actionId=${event.actionId} user=${event.user.userId} value=${event.value?.slice(0, 200) ?? ''}`,
-    );
-
-    const payload = this.parseCardActionValue(event.value);
+  private async handleCardAction(event: CardActionEvent, thread?: Thread): Promise<CardActionResponse | void> {
+    const { action, messageId, operator: { openId } } = event;
+    const reply = (text: string) => this.safePostActionResponse(openId, text, thread);
+    const payload = this.parseCardActionValue(action.value);
     if (!this.isCardActionPayload(payload)) {
-      diagLog('[FeishuBotService] card action value missing or unparseable');
-      await this.safePostActionResponse(event, '无法解析卡片操作。');
+      await reply('无法解析卡片操作。');
       return;
     }
 
-    if (payload.action === 'select_workspace' && event.actionId === 'submit_workspace') {
-      const selectedWorkspaceId = this.resolveWorkspaceId(event);
-      if (!selectedWorkspaceId) {
-        diagLog('[FeishuBotService] select_workspace missing workspaceId in form_value');
-        await this.safePostActionResponse(event, '无法解析工作空间选择。');
+    const origin = this.eventConnection.getStore();
+    if (origin && ((payload.botId && payload.botId !== origin.botId) ||
+        (payload.action !== 'select_workspace' && payload.workspaceId !== origin.workspaceId))) {
+      await reply('此卡片已失效，请重新打开。');
+      return;
+    }
+    if (payload.action === 'select_workspace' && action.name === 'submit_workspace') {
+      const workspaceId = action.formValue?.workspaceId;
+      if (typeof workspaceId !== 'string' || !workspaceId) {
+        await reply('无法解析工作空间选择。');
         return;
       }
-      payload.workspaceId = selectedWorkspaceId;
+      payload.workspaceId = workspaceId;
     }
 
-    let resolvedSessionId: string | undefined;
     if (payload.action === 'select_session') {
-      resolvedSessionId = this.resolveSessionId(payload, event);
-      if (!resolvedSessionId) {
-        diagLog('[FeishuBotService] select_session missing sessionId in form_value');
-        await this.safePostActionResponse(event, '无法解析会话选择。');
+      const sessionId = payload.sessionId || action.formValue?.sessionId;
+      if (typeof sessionId !== 'string' || !sessionId) {
+        await reply('无法解析会话选择。');
         return;
       }
-      payload.sessionId = resolvedSessionId;
+      payload.sessionId = sessionId;
     }
 
     try {
-      const result = await feishuCardActionHandler.handle(event.user.userId, payload, {
+      const result = await feishuCardActionHandler.handle(openId, payload, {
         setActiveWorkspace: (workspaceId: string, botId: string, actorUserId: string) =>
           this.setActiveWorkspace(workspaceId, botId, actorUserId),
         beforeDecisionResolve: (sessionId, decision) => {
@@ -752,56 +701,23 @@ export class FeishuBotService {
           );
         },
       });
-      const content = result.toast.content;
-      const terminalCard = result.terminalCard;
-      if (terminalCard && result.toast.type === 'success') {
-        this.pendingCardActionResponses.set(event.messageId, {
+      if (result.terminalCard && result.toast.type === 'success') {
+        return {
           toast: result.toast,
-          card: { type: 'raw', data: terminalCard },
-        });
-      } else if (content) {
-        await this.safePostActionResponse(event, content);
+          card: { type: 'raw', data: result.terminalCard },
+        };
       }
+      if (result.toast.content) await reply(result.toast.content);
       if (payload.action === 'select_session' && result.toast.type === 'success') {
-        const response = await this.buildSelectSessionActionResponse(
-          event.messageId,
-          payload.workspaceId,
-          event.user.userId,
-        );
-        this.pendingCardActionResponses.set(event.messageId, response);
-        await this.patchSessionListCardInactive(event.messageId, payload.workspaceId, event.user.userId);
+        const response = await this.buildSelectSessionActionResponse(messageId, payload.workspaceId, openId);
+        await this.patchSessionListCardInactive(messageId, payload.workspaceId, openId);
+        return response;
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       diagLog(`[FeishuBotService] card action handler error: ${message}`);
-      await this.safePostActionResponse(event, '处理操作失败，请稍后重试。');
+      await reply('处理操作失败，请稍后重试。');
     }
-  }
-
-  private resolveSessionId(
-    payload: CardActionPayload,
-    event: ActionEvent,
-  ): string | undefined {
-    if (payload.sessionId) return payload.sessionId;
-    const formValue = this.extractFormValue(event);
-    const sessionId = formValue?.sessionId;
-    return typeof sessionId === 'string' ? sessionId : undefined;
-  }
-
-  private resolveWorkspaceId(event: ActionEvent): string | undefined {
-    const formValue = this.extractFormValue(event);
-    const workspaceId = formValue?.workspaceId;
-    return typeof workspaceId === 'string' ? workspaceId : undefined;
-  }
-
-  private extractFormValue(event: ActionEvent): Record<string, unknown> | undefined {
-    const raw = event.raw;
-    if (!raw || typeof raw !== 'object') return undefined;
-    const nested = (raw as Record<string, unknown>).raw;
-    if (!nested || typeof nested !== 'object') return undefined;
-    const action = (nested as Record<string, unknown>).action;
-    if (!action || typeof action !== 'object') return undefined;
-    return (action as Record<string, unknown>).form_value as Record<string, unknown> | undefined;
   }
 
   private async patchSessionListCardInactive(
@@ -870,7 +786,7 @@ export class FeishuBotService {
     messageId: string,
     workspaceId: string,
     openId: string,
-  ): Promise<unknown> {
+  ): Promise<CardActionResponse> {
     const workspace = await workspaceStore.get(workspaceId);
     if (!workspace) {
       diagLog(`[FeishuBotService] cannot build action response: workspace ${workspaceId} not found`);
@@ -922,10 +838,10 @@ export class FeishuBotService {
     );
   }
 
-  private async safePostActionResponse(event: ActionEvent, text: string): Promise<void> {
-    if (event.thread) {
+  private async safePostActionResponse(openId: string, text: string, thread?: Thread): Promise<void> {
+    if (thread) {
       try {
-        await event.thread.post(text);
+        await thread.post(text);
         return;
       } catch (err) {
         diagLog('[FeishuBotService] failed to post action response to thread:', err);
@@ -933,7 +849,6 @@ export class FeishuBotService {
     }
 
     const larkClient = this.getActiveConnection()?.larkClient;
-    const openId = event.user.userId;
     if (!larkClient || !openId) {
       diagLog('[FeishuBotService] no thread or larkClient available to send action response');
       return;
@@ -956,7 +871,7 @@ export class FeishuBotService {
       return;
     }
 
-    if (botService.getMemberRole(connection.botId, 'feishu', feishuUserId) !== 'owner') {
+    if (botService.getMember(connection.botId, 'feishu', feishuUserId)?.roleKey !== 'owner') {
       await this.safePostText(thread, '你没有权限切换工作空间。');
       return;
     }
@@ -991,7 +906,10 @@ export class FeishuBotService {
   private async handleStatusCommand(thread: Thread, feishuUserId: string): Promise<void> {
     const workspace = await this.requireActiveWorkspace(thread);
     if (!workspace) return;
+    await this.safePostText(thread, await this.statusText(workspace, feishuUserId));
+  }
 
+  private async statusText(workspace: Workspace, feishuUserId: string): Promise<string> {
     const sessionId = this.getActiveSessionForUser(workspace.id, feishuUserId);
     let sessionName = '暂无活跃会话';
     if (sessionId) {
@@ -1006,10 +924,7 @@ export class FeishuBotService {
       }
     }
 
-    await this.safePostText(
-      thread,
-      `当前工作空间：${workspace.name}\n当前会话：${sessionName}`,
-    );
+    return `当前工作空间：${workspace.name}\n当前会话：${sessionName}`;
   }
 
   private async handleMenuStopCommand(

@@ -9,10 +9,10 @@ export interface BotFormData {
   wecomDisabledServices?: WecomCliService[];
   wecomBotId: string;
   wecomBotSecret: string;
-  wecomBotName: string;
   wecomCorpId: string;
   wecomCorpSecret: string;
   feishuEnabled: boolean;
+  feishuAutoMenu?: boolean;
   feishuAppId: string;
   feishuAppSecret: string;
   feishuEncryptKey: string;
@@ -28,7 +28,6 @@ export function emptyForm(): BotFormData {
     wecomEnabled: false,
     wecomBotId: '',
     wecomBotSecret: '',
-    wecomBotName: '',
     wecomCorpId: '',
     wecomCorpSecret: '',
     feishuEnabled: false,
@@ -51,10 +50,10 @@ export function botToForm(bot: Bot): BotFormData {
     wecomDisabledServices: wecom?.disabledServices ?? [],
     wecomBotId: typeof wecom?.botId === 'string' ? wecom.botId : '',
     wecomBotSecret: typeof wecom?.botSecret === 'string' ? wecom.botSecret : '',
-    wecomBotName: typeof wecom?.botName === 'string' ? wecom.botName : '',
     wecomCorpId: typeof wecom?.corpId === 'string' ? wecom.corpId : '',
     wecomCorpSecret: typeof wecom?.corpSecret === 'string' ? wecom.corpSecret : '',
     feishuEnabled: !!feishu?.enabled,
+    feishuAutoMenu: !!feishu?.autoMenu,
     feishuAppId: typeof feishu?.appId === 'string' ? feishu.appId : '',
     feishuAppSecret: typeof feishu?.appSecret === 'string' ? feishu.appSecret : '',
     feishuEncryptKey: typeof feishu?.encryptKey === 'string' ? feishu.encryptKey : '',
@@ -85,7 +84,6 @@ export function buildCreateBotInput(form: BotFormData): CreateBotInput {
       enabled: true,
       disabledServices: form.wecomDisabledServices,
       botId: form.wecomBotId.trim(),
-      botName: form.wecomBotName.trim() || undefined,
       corpId: form.wecomCorpId.trim() || undefined,
     };
     channelSettings.wecom.botSecret = buildSecretValue(
@@ -101,6 +99,7 @@ export function buildCreateBotInput(form: BotFormData): CreateBotInput {
   if (form.feishuEnabled) {
     channelSettings.feishu = {
       enabled: true,
+      autoMenu: form.feishuAutoMenu,
       appId: form.feishuAppId.trim(),
       serverUrl: form.feishuServerUrl.trim() || undefined,
       botName: form.feishuBotName.trim() || undefined,
@@ -120,7 +119,8 @@ export function buildCreateBotInput(form: BotFormData): CreateBotInput {
   }
 
   return {
-    name: form.name.trim(),
+    // The create API requires a name before the saved credentials can be used.
+    name: form.wecomEnabled ? 'WeCom · ' + form.wecomBotId.trim().slice(-6) : form.name.trim(),
     activeWorkspaceId: form.activeWorkspaceId || undefined,
     channelSettings,
   };
@@ -137,7 +137,6 @@ export function buildUpdateBotInput(
       enabled: true,
       disabledServices: form.wecomDisabledServices,
       botId: form.wecomBotId.trim(),
-      botName: form.wecomBotName.trim() || undefined,
       corpId: form.wecomCorpId.trim() || undefined,
     };
     channelSettings.wecom.botSecret = buildSecretValue(
@@ -153,7 +152,6 @@ export function buildUpdateBotInput(
       enabled: false,
       disabledServices: form.wecomDisabledServices,
       botId: original.channelSettings.wecom.botId,
-      botName: original.channelSettings.wecom.botName,
       corpId: original.channelSettings.wecom.corpId,
       botSecret: buildSecretValue(form.wecomBotSecret, original.channelSettings.wecom.botSecret),
       corpSecret: buildSecretValue(form.wecomCorpSecret, original.channelSettings.wecom.corpSecret),
@@ -163,6 +161,7 @@ export function buildUpdateBotInput(
   if (form.feishuEnabled) {
     channelSettings.feishu = {
       enabled: true,
+      autoMenu: form.feishuAutoMenu,
       appId: form.feishuAppId.trim(),
       serverUrl: form.feishuServerUrl.trim() || undefined,
       botName: form.feishuBotName.trim() || undefined,
@@ -192,7 +191,8 @@ export function buildUpdateBotInput(
   }
 
   return {
-    name: form.name.trim(),
+    // A settings save must not race a background rename with a stale draft.
+    ...(!form.wecomEnabled && !(form.feishuEnabled && original?.channelSettings.feishu?.scanned) && { name: form.name.trim() }),
     activeWorkspaceId: form.activeWorkspaceId || null,
     channelSettings,
   };
@@ -203,7 +203,7 @@ export function validateBotForm(
   isEditing: boolean,
   t: TFunction,
 ): string | null {
-  if (!form.name.trim()) {
+  if (!form.wecomEnabled && !form.name.trim()) {
     return t('bots.nameRequired');
   }
 

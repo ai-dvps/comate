@@ -4,8 +4,9 @@ import { botService } from '../services/bot-service.js';
 import { chatService } from '../services/chat-service.js';
 import { wecomBotService } from '../services/wecom-bot-service.js';
 import { wecomScans } from '../services/wecom-scan.js';
-import { wecomOfficialCli } from '../services/wecom-official-cli.js';
+import { wecomNameFromIdentity, wecomOfficialCli } from '../services/wecom-official-cli.js';
 import { feishuBotService } from '../services/feishu-bot-service.js';
+import { feishuManagement, prepareFeishuScan } from './feishu-management.js';
 import { BotMigrationService } from '../services/bot-migration-service.js';
 import { createDefaultBotRolePolicy } from '../services/bot-access-policy.js';
 import { store as workspaceStore } from '../storage/sqlite-store.js';
@@ -23,6 +24,7 @@ import {
 } from '../services/bot-service.js';
 
 const router = Router();
+router.use(feishuManagement);
 const reconnectRateLimits = new Map<string, number>();
 const RECONNECT_RATE_LIMIT_MS = 30_000;
 
@@ -128,6 +130,18 @@ function resolveSentinelCredentials(
       }
     }
     result[channel] = merged as BotChannelSettings[typeof channel];
+    if (channel === 'feishu' && existing.feishu?.scanned &&
+        (incoming as Record<string, unknown>).appSecret === true &&
+        (merged.appId !== existing.feishu.appId || (merged.serverUrl || undefined) !== existing.feishu.serverUrl)) {
+      throw new BotValidationError('Changing the Feishu app or server requires a new app secret');
+    }
+    if (channel === 'feishu' && existing.feishu && existing.feishu.appId === merged.appId) {
+      if (existing.feishu.scanned) {
+        merged.scanned = true;
+        merged.botName = existing.feishu.botName;
+      }
+      merged.autoMenu ??= existing.feishu.autoMenu;
+    }
   }
   return result;
 }
@@ -189,9 +203,28 @@ router.post('/:id/wecom/authorization', async (req, res) => {
     }
     return;
   }
+  const syncNameFor = req.body?.syncNameFor;
+  if (syncNameFor !== undefined && syncNameFor !== config.botId) {
+    res.status(409).json({ error: 'WeCom settings changed' });
+    return;
+  }
   try {
     const identity = await wecomOfficialCli.authorization(config.botId, config.botSecret);
-    res.json({ verified: true, identity });
+    const current = botService.getChannelSettings(req.params.id).wecom;
+    if (!current?.enabled || current.botId !== config.botId || current.botSecret !== config.botSecret) {
+      res.status(409).json({ error: 'WeCom settings changed' });
+      return;
+    }
+    const botName = syncNameFor === config.botId ? wecomNameFromIdentity(identity, config.botId) : undefined;
+    if (botName && botService.getBot(req.params.id)?.name !== botName) {
+      // Only update the display name. No credential rewrite, reconnect or runtime rebuild.
+      botService.updateBot(req.params.id, { name: botName });
+    }
+    res.json({
+      verified: true,
+      ...(botName && { botName }),
+      ...(req.body?.nameOnly !== true && { identity }),
+    });
   } catch {
     res.status(502).json({ error: 'Could not verify WeCom credentials' });
   }
@@ -216,6 +249,7 @@ function applyWecomScan(scanId: unknown, target: string | null, channels: BotCha
 router.post('/', async (req, res) => {
   try {
     const body = req.body as CreateBotInput & {
+      feishuScanId?: string;
       wecomScanId?: string;
       channelSettings?: BotChannelSettings;
       rolePolicy?: import('../models/bot.js').BotRolePolicy;
@@ -226,8 +260,9 @@ router.post('/', async (req, res) => {
       return;
     }
 
-    const { channelSettings: inputChannels, wecomScanId, rolePolicy, rolePersonas, ...botInput } = body;
-    const channelSettings = applyWecomScan(wecomScanId, null, inputChannels);
+    const { channelSettings: inputChannels, wecomScanId, feishuScanId, rolePolicy, rolePersonas, ...botInput } = body;
+    const scan = prepareFeishuScan(feishuScanId, null, applyWecomScan(wecomScanId, null, inputChannels));
+    const channelSettings = scan.channels;
 
     if (channelSettings) {
       const errors = botService.validateCredentials(channelSettings);
@@ -237,26 +272,28 @@ router.post('/', async (req, res) => {
       }
     }
 
-    const bot = botService.createBot(botInput);
+    const { bot, owner } = workspaceStore.runInTransaction(() => {
+      const bot = botService.createBot(botInput);
 
-    if (channelSettings) {
-      for (const channelKey of Object.keys(channelSettings) as import('../models/bot.js').BotChannelKey[]) {
-        const settings = channelSettings[channelKey];
-        if (settings) {
-          botService.updateChannelSettings(bot.id, channelKey, settings);
+      if (channelSettings) {
+        for (const channelKey of Object.keys(channelSettings) as import('../models/bot.js').BotChannelKey[]) {
+          const settings = channelSettings[channelKey];
+          if (settings) {
+            botService.updateChannelSettings(bot.id, channelKey, settings);
+          }
         }
       }
-    }
 
-    if (rolePolicy) {
-      botService.updateRolePolicy(bot.id, rolePolicy);
-    }
+      if (rolePolicy) {
+        botService.updateRolePolicy(bot.id, rolePolicy);
+      }
 
-    if (rolePersonas) {
-      botService.updateRolePersonas(bot.id, rolePersonas);
-    }
-
-    await connectEnabledChannels(bot);
+      if (rolePersonas) {
+        botService.updateRolePersonas(bot.id, rolePersonas);
+      }
+      return { bot, owner: scan.bind?.(bot.id) };
+    });
+    await Promise.all([scan.complete?.(bot.id, owner), connectEnabledChannels(bot)]);
     res.status(201).json({ bot: redactBot(bot) });
   } catch (error) {
     const mapped = mapBotError(error);
@@ -285,46 +322,49 @@ router.get('/:id', (req, res) => {
 router.put('/:id', async (req, res) => {
   try {
     const body = req.body as UpdateBotInput & {
+      feishuScanId?: string;
       wecomScanId?: string;
       channelSettings?: BotChannelSettings;
       rolePolicy?: import('../models/bot.js').BotRolePolicy;
       rolePersonas?: Partial<Record<import('../models/bot.js').BotRoleKey, import('../models/bot.js').BotPersona>> | null;
     };
-    const { channelSettings: inputChannels, wecomScanId, rolePolicy, rolePersonas, ...botInput } = body;
-    const channelSettings = applyWecomScan(wecomScanId, req.params.id, inputChannels);
+    const { channelSettings: inputChannels, wecomScanId, feishuScanId, rolePolicy, rolePersonas, ...botInput } = body;
+    const scan = prepareFeishuScan(feishuScanId, req.params.id, applyWecomScan(wecomScanId, req.params.id, inputChannels));
+    const channelSettings = scan.channels;
 
     let preUpdateSettingsSnapshot: BotChannelSettings | undefined;
-    let preUpdateActiveWorkspaceIdSnapshot: string | null | undefined;
-    if (channelSettings) {
-      const existingSettings = botService.getChannelSettings(req.params.id);
-      preUpdateSettingsSnapshot = existingSettings;
-      preUpdateActiveWorkspaceIdSnapshot = botService.getBot(req.params.id)?.activeWorkspaceId;
-      const resolved = resolveSentinelCredentials(channelSettings, existingSettings);
-      for (const channelKey of Object.keys(resolved) as BotChannelKey[]) {
-        const settings = resolved[channelKey];
-        if (settings) {
-          botService.updateChannelSettings(req.params.id, channelKey, settings);
+    const preUpdateActiveWorkspaceIdSnapshot = botService.getBot(req.params.id)?.activeWorkspaceId;
+    const { bot, owner } = workspaceStore.runInTransaction(() => {
+      if (channelSettings) {
+        const existingSettings = botService.getChannelSettings(req.params.id);
+        preUpdateSettingsSnapshot = existingSettings;
+        const resolved = resolveSentinelCredentials(channelSettings, existingSettings);
+        for (const channelKey of Object.keys(resolved) as BotChannelKey[]) {
+          const settings = resolved[channelKey];
+          if (settings) {
+            botService.updateChannelSettings(req.params.id, channelKey, settings);
+          }
         }
       }
-    }
 
-    const bot = botService.updateBot(req.params.id, botInput, systemActor());
+      const bot = botService.updateBot(req.params.id, botInput, systemActor());
 
-    if (rolePolicy) {
-      botService.updateRolePolicy(req.params.id, rolePolicy);
-    }
+      if (rolePolicy) {
+        botService.updateRolePolicy(req.params.id, rolePolicy);
+      }
 
-    if (rolePersonas !== undefined) {
-      botService.updateRolePersonas(req.params.id, rolePersonas);
-    }
-
+      if (rolePersonas !== undefined) {
+        botService.updateRolePersonas(req.params.id, rolePersonas);
+      }
+      return { bot, owner: scan.bind?.(bot.id) };
+    });
     invalidateBotRuntimesIfNeeded(bot.id, { persona: botInput.persona, rolePersonas, rolePolicy });
-    await reconcileChannelConnections(
-      bot,
-      preUpdateSettingsSnapshot,
-      preUpdateActiveWorkspaceIdSnapshot,
-    );
-    res.json({ bot: redactBot(bot) });
+    await Promise.all([
+      scan.complete?.(bot.id, owner),
+      reconcileChannelConnections(bot, preUpdateSettingsSnapshot, preUpdateActiveWorkspaceIdSnapshot, !!feishuScanId),
+    ]);
+    // A WeCom name refresh may have completed while the channel reconnected.
+    res.json({ bot: redactBot(botService.getBot(bot.id) ?? bot) });
   } catch (error) {
     const mapped = mapBotError(error);
     console.error('Failed to update bot:', error);
@@ -746,6 +786,7 @@ async function reconcileChannelConnections(
   bot: import('../models/bot.js').Bot,
   preUpdateSettings?: BotChannelSettings,
   preUpdateActiveWorkspaceId?: string | null,
+  feishuAuthorized = false,
 ): Promise<void> {
   const channelSettings = botService.getChannelSettings(bot.id);
 
@@ -759,7 +800,8 @@ async function reconcileChannelConnections(
       const connectionConfigChanged =
         preUpdateSettings !== undefined &&
         effectiveConnectionConfigChanged(preUpdateSettings, channelSettings, channelKey);
-      if (!wasEnabled || status === 'not_configured' || connectionConfigChanged) {
+      if (!wasEnabled || status === 'not_configured' || connectionConfigChanged ||
+          (channelKey === 'feishu' && feishuAuthorized && status !== 'connected')) {
         try {
           service.disconnectChannel(bot.id, channelKey);
         } catch (err) {
@@ -768,6 +810,8 @@ async function reconcileChannelConnections(
         await service.connectChannel(bot.id, channelKey).catch((err) => {
           console.error(`[BotsRoute] ${channelKey} connect failed for bot ${bot.id}:`, err);
         });
+      } else if (channelKey === 'feishu' && preUpdateActiveWorkspaceId && !bot.activeWorkspaceId) {
+        await feishuBotService.updateConnectionForBot(bot.id, '');
       } else if (bot.activeWorkspaceId && preUpdateActiveWorkspaceId !== bot.activeWorkspaceId) {
         await service.updateConnectionForBot(bot.id, bot.activeWorkspaceId);
       } else if (preUpdateSettings === undefined && bot.activeWorkspaceId) {

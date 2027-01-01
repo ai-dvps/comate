@@ -217,6 +217,7 @@ router.get('/sessions/:sessionId/wecom-user', async (req, res) => {
     }
     res.json({
       userId: user.plaintextUserId ?? user.channelUserId,
+      ...(auth?.kind !== 'session' && { botId: user.botId, botName: botService.getBot(user.botId)?.name }),
     });
   } catch (error) {
     console.error('Failed to get WeCom user:', error);

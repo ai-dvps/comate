@@ -3,6 +3,12 @@ import { Loader2, RefreshCw, QrCode } from 'lucide-react';
 import type { Bot } from '../stores/bot-store';
 import { type BotFormData, botToForm } from './bot-form-utils';
 import WecomAccess from './WecomAccess';
+import WecomProfileGuide from './WecomProfileGuide';
+import WecomBotName from './WecomBotName';
+import FeishuAccessPanel from './FeishuAccessPanel';
+import type { FeishuIdentity } from '../hooks/use-feishu-identity';
+import type { WecomIdentity } from '../hooks/use-wecom-identity';
+import { WECOM_CLI_SERVICES } from '@comate/api-contracts';
 import SecretInput from './SecretInput';
 import {
   CHANNEL_STATUS_DOT,
@@ -13,7 +19,11 @@ interface BotChannelsSectionProps {
   form: BotFormData;
   onUpdate: (patch: Partial<BotFormData>) => void;
   originalBot?: Bot | null;
+  nameSync?: WecomIdentity;
   onScan?: () => void;
+  onScanFeishu?: () => void;
+  feishuIdentity?: FeishuIdentity;
+  justScannedFeishu?: boolean;
   scanDisabled?: boolean;
   justScanned?: boolean;
   channelStatus?: { wecom: ChannelStatus; feishu: ChannelStatus; errors?: { wecom?: string; feishu?: string } };
@@ -56,7 +66,6 @@ function isChannelDirty(
       form.wecomEnabled !== snapshot.wecomEnabled ||
       form.wecomBotId !== snapshot.wecomBotId ||
       form.wecomBotSecret !== snapshot.wecomBotSecret ||
-      form.wecomBotName !== snapshot.wecomBotName ||
       form.wecomCorpId !== snapshot.wecomCorpId ||
       form.wecomCorpSecret !== snapshot.wecomCorpSecret
     );
@@ -132,7 +141,7 @@ function ChannelCard({
   const canReconnect =
     enabled &&
     !dirty &&
-    status === 'disconnected' &&
+    (status === 'disconnected' || (channel === 'feishu' && status === 'error')) &&
     !pending &&
     !!onReconnect;
 
@@ -199,7 +208,11 @@ export default function BotChannelsSection({
   form,
   onUpdate,
   originalBot,
+  nameSync,
   onScan,
+  onScanFeishu,
+  feishuIdentity,
+  justScannedFeishu,
   scanDisabled,
   justScanned,
   channelStatus,
@@ -213,6 +226,14 @@ export default function BotChannelsSection({
   const getOriginal = (fieldKey: string, channelValue: string | true | undefined) =>
     revealedCredentials?.[fieldKey] ?? channelValue;
   const secretKey = (id: string) => (secretsResetKey ? `${secretsResetKey}-${id}` : undefined);
+  const savedWecom = originalBot?.channelSettings.wecom;
+  const savedFeishu = originalBot?.channelSettings.feishu;
+  const feishuDirty = isChannelDirty(form, originalBot, 'feishu');
+  const official = !savedFeishu?.serverUrl ||
+    ['https://open.feishu.cn', 'https://open.larksuite.com'].includes(savedFeishu.serverUrl);
+  const sameBot = savedWecom?.botId === form.wecomBotId.trim();
+  const appsDisabled = form.wecomDisabledServices?.length === WECOM_CLI_SERVICES.length;
+  const savedAppsDisabled = savedWecom?.disabledServices?.length === WECOM_CLI_SERVICES.length;
 
   return (
     <div className="space-y-6">
@@ -239,42 +260,39 @@ export default function BotChannelsSection({
             </span>
           </div>
         )}
+        {form.wecomEnabled && <WecomBotName name={form.name} sync={sameBot ? nameSync : undefined} />}
+        {form.wecomEnabled && (
+          <WecomProfileGuide
+            key={`${originalBot?.id}:${savedWecom?.botId}`}
+            wecomId={sameBot ? savedWecom?.botId : undefined}
+            suggestedName={sameBot ? form.name : ''}
+            justScanned={justScanned}
+            appAccess={!appsDisabled ? 'enabled' : savedAppsDisabled ? 'disabled' : 'pending'}
+            onDisableApps={() => onUpdate({ wecomDisabledServices: [...WECOM_CLI_SERVICES] })}
+          />
+        )}
         {form.wecomEnabled && (
           <WecomAccess
             key={secretsResetKey}
+            nameSync={nameSync}
             justScanned={justScanned}
-            botId={originalBot?.channelSettings.wecom?.enabled && !isChannelDirty(form, originalBot, 'wecom') ? originalBot.id : undefined}
+            botId={savedWecom?.enabled && !isChannelDirty(form, originalBot, 'wecom') ? originalBot?.id : undefined}
             disabled={form.wecomDisabledServices ?? []}
-            savedDisabled={originalBot?.channelSettings.wecom?.disabledServices}
+            savedDisabled={savedWecom?.disabledServices}
             onChange={wecomDisabledServices => onUpdate({ wecomDisabledServices })}
           />
         )}
         {form.wecomEnabled && (
           <div className="space-y-3 pl-1 border-l-2 border-border/50">
-            <div className="bot-channel-fields grid gap-3">
-              <div>
-                <label className="block text-[11px] font-medium text-text-tertiary mb-1">
-                  {t('bots.wecomBotId')} *
-                </label>
-                <input
-                  value={form.wecomBotId}
-                  onChange={(e) => onUpdate({ wecomBotId: e.target.value })}
-                  placeholder={t('bots.wecomBotIdPlaceholder')}
-                  className="w-full px-3 py-2 text-sm bg-bg border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-text-tertiary mb-1">
-                  {t('bots.wecomBotName')}
-                </label>
-                <input
-                  value={form.wecomBotName}
-                  onChange={(e) => onUpdate({ wecomBotName: e.target.value })}
-                  placeholder={t('bots.wecomBotNamePlaceholder')}
-                  className="w-full px-3 py-2 text-sm bg-bg border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
-                />
-              </div>
-            </div>
+            <label className="block text-[11px] font-medium text-text-tertiary">
+              {t('bots.wecomBotId')} *
+              <input
+                value={form.wecomBotId}
+                onChange={(e) => onUpdate({ wecomBotId: e.target.value })}
+                placeholder={t('bots.wecomBotIdPlaceholder')}
+                className="mt-1 w-full px-3 py-2 text-sm bg-bg border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
+              />
+            </label>
             <SecretInput
               key={secretKey('wecomBotSecret')}
               id="wecomBotSecret"
@@ -319,12 +337,31 @@ export default function BotChannelsSection({
         status={channelStatus?.feishu ?? 'not_configured'}
         pending={pendingActions?.feishu}
         errorMessage={channelStatus?.errors?.feishu}
-        dirty={isChannelDirty(form, originalBot, 'feishu')}
+        dirty={feishuDirty}
         toggleLabel={t('bots.feishuEnable')}
         onToggle={(value) => onUpdate({ feishuEnabled: value })}
         onReconnect={onReconnect}
       >
+        {onScanFeishu && !savedFeishu?.appId && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={onScanFeishu} disabled={scanDisabled} className="desk-btn disabled:opacity-50">
+              <QrCode className="size-3.5" />{t('bots.fs.connect')}
+            </button>
+            <span className="text-[11px] text-text-tertiary">
+              {scanDisabled ? t('bots.scan.saveFirst') : !form.feishuEnabled && t('bots.fs.manual')}
+            </span>
+          </div>
+        )}
+        {form.feishuEnabled && feishuIdentity && !feishuDirty && (
+          <FeishuAccessPanel key={secretsResetKey}
+            identity={feishuIdentity} scanned={!!savedFeishu?.scanned}
+            justScanned={!!justScannedFeishu} autoMenu={!!form.feishuAutoMenu}
+            onAutoMenu={feishuAutoMenu => onUpdate({ feishuAutoMenu })}
+            onAuthorize={official ? onScanFeishu : undefined} disabled={scanDisabled} />
+        )}
         {form.feishuEnabled && (
+          <details open={!savedFeishu?.scanned}>
+            <summary className="mb-3 cursor-pointer text-xs font-medium text-text-secondary">{t('bots.fs.credentials')}</summary>
           <div className="space-y-3 pl-1 border-l-2 border-border/50">
             <div className="bot-channel-fields grid gap-3">
               <div>
@@ -344,6 +381,7 @@ export default function BotChannelsSection({
                 </label>
                 <input
                   value={form.feishuBotName}
+                  readOnly={!!savedFeishu?.scanned && !feishuDirty}
                   onChange={(e) => onUpdate({ feishuBotName: e.target.value })}
                   placeholder={t('bots.feishuBotNamePlaceholder')}
                   className="w-full px-3 py-2 text-sm bg-bg border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
@@ -404,6 +442,7 @@ export default function BotChannelsSection({
               />
             </div>
           </div>
+          </details>
         )}
       </ChannelCard>
     </div>

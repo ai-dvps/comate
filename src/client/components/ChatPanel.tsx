@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { LoaderCircle } from 'lucide-react'
 import { useChatStore, type PromptTurnDraft } from '../stores/chat-store'
 import { useWorkspaceStore } from '../stores/workspace-store'
+import { useBotStore } from '../stores/bot-store'
 import { useMessageSearch } from '../hooks/useMessageSearch'
 import MessageList from './MessageList'
 import PromptInput from './PromptInput'
@@ -43,9 +44,13 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
   const activeSession = sessions.find((s) => s.id === activeSessionId)
   const activeSessionIsBot = activeSession ? isBotSession(activeSession.source) : false
   const activeSessionIsFeishu = activeSession?.source === 'feishu'
+  const [botUser, setBotUser] = useState<{
+    userId: string; lastSeenAt: string | null; botId?: string; botName?: string
+  } | null>(null)
+  const syncedName = useBotStore(s => botUser?.botId && s.bots.find(bot => bot.id === botUser.botId)?.name)
   const botName = activeSessionIsFeishu
     ? (workspace?.settings?.feishuBotName as string) || ''
-    : (workspace?.settings?.wecomBotName as string) || ''
+    : syncedName || botUser?.botName || (workspace?.settings?.wecomBotName as string) || ''
   const botIcon = activeSessionIsFeishu ? '/feishu-icon.svg' : '/wecom-icon.svg'
 
   const [isInterrupting, setIsInterrupting] = useState(false)
@@ -59,7 +64,6 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
     lastNewCount: number
     lastError: boolean
   }>({ lastRefreshedAt: null, lastNewCount: 0, lastError: false })
-  const [botUser, setBotUser] = useState<{ userId: string; lastSeenAt: string | null } | null>(null)
   const [isSearchBarOpen, setIsSearchBarOpen] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
@@ -171,20 +175,22 @@ export default function ChatPanel({ workspaceId }: ChatPanelProps) {
 
   useEffect(() => {
     if (!activeSessionId || !activeSessionIsBot) return
+    const controller = new AbortController()
     const fetchBotUser = async () => {
       try {
         const endpoint = activeSessionIsFeishu ? 'feishu-user' : 'wecom-user'
-        const res = await fetch(`/api/workspaces/${workspaceId}/sessions/${activeSessionId}/${endpoint}`)
+        const res = await fetch(`/api/workspaces/${workspaceId}/sessions/${activeSessionId}/${endpoint}`, { signal: controller.signal })
         if (!res.ok) return
-        const data = (await res.json()) as { userId?: string; lastSeenAt?: string | null }
-        if (data.userId) {
-          setBotUser({ userId: data.userId, lastSeenAt: data.lastSeenAt ?? null })
+        const data = (await res.json()) as { userId?: string; lastSeenAt?: string | null; botId?: string; botName?: string }
+        if (!controller.signal.aborted && data.userId) {
+          setBotUser({ userId: data.userId, lastSeenAt: data.lastSeenAt ?? null, botId: data.botId, botName: data.botName })
         }
       } catch {
         // silently ignore
       }
     }
     fetchBotUser()
+    return () => controller.abort()
   }, [workspaceId, activeSessionId, activeSessionIsBot, activeSessionIsFeishu])
 
   const currentApproval = approvalQueue[0] || null

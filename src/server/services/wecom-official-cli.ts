@@ -33,6 +33,19 @@ const readVerb = /\.(get|list|search|find|query)$/;
 const methodPattern = /^[a-z]+(?:\.[a-z]+){1,4}$/;
 const kind = (method: string) => readVerb.test(method) ? 'query' : 'execute';
 
+// whoami returns prose with two "名字" fields. Only trust the first, labelled
+// bot block, and only when its ID matches the saved channel exactly.
+export function wecomNameFromIdentity(identity: string | null, botId: string): string | undefined {
+  if (!identity || !botId) return;
+  const lines = identity.trim().replace(/^<extra_identity_context>\s*/, '').split(/\r?\n/);
+  if (!/^机器人身份\s*[:：]$/.test(lines[0]?.trim())) return;
+  const name = /^(?:名字|名称)\s*[:：]\s*(.+)$/.exec(lines[1]?.trim())?.[1].trim();
+  const id = /^ID\s*[:：]\s*(.+)$/i.exec(lines[2]?.trim())?.[1].trim();
+  if (id !== botId || !name || name.length > 128 || name.includes('[REDACTED]') ||
+      /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name)) return;
+  return name;
+}
+
 // Only fixed, read-only queries are available from settings. Avoid matching
 // business data by searching for a random term or a one-minute window.
 function readCheck(service: WecomReadCheck): [string, Params] {
@@ -136,6 +149,7 @@ async function stageFiles(input: Params, dir: string, ctx: WecomCliContext) {
 export class WecomOfficialCli {
   private catalog?: Promise<Service[]>;
   private tokens = new Map<string, { fingerprint: string; token: Promise<string> }>();
+  private identityRequests = new Map<string, Promise<string | null>>();
 
   private load() {
     this.catalog ??= isolated(async dir => {
@@ -176,6 +190,17 @@ export class WecomOfficialCli {
   }
 
   async authorization(botId: string, secret: string) {
+    // Share only in-flight calls. Reopening settings must see a recent rename.
+    const key = JSON.stringify([botId, sha256Hex(secret)]);
+    const pending = this.identityRequests.get(key);
+    if (pending) return pending;
+    const request = this.queryIdentity(botId, secret);
+    this.identityRequests.set(key, request);
+    try { return await request; }
+    finally { this.identityRequests.delete(key); }
+  }
+
+  private async queryIdentity(botId: string, secret: string) {
     const token = await authenticate(botId, secret);
     this.tokens.set(botId, { fingerprint: sha256Hex(secret), token: Promise.resolve(token) });
     try {

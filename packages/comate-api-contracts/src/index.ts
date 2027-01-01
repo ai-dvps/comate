@@ -1,5 +1,6 @@
 import { z } from 'zod';
 export * from './mcp.js';
+export * from './feishu.js';
 
 /** WeCom services exposed through Comate's session-bound MCP, excluding message delivery. */
 export const WECOM_CLI_SERVICES = [

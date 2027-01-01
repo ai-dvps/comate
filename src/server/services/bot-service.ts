@@ -710,6 +710,9 @@ export class BotService {
     }
 
     if (feishu?.enabled === true) {
+      if (feishu.autoMenu !== undefined && typeof feishu.autoMenu !== 'boolean') {
+        errors.push('Invalid Feishu menu setting');
+      }
       if (!feishu.appId || typeof feishu.appId !== 'string' || feishu.appId.trim() === '') {
         errors.push('Feishu appId is required when Feishu is enabled');
       }

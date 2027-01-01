@@ -6,7 +6,21 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { it } from 'node:test';
 import { sha256Hex } from '../utils/sha256.js';
-import { WecomOfficialCli, type WecomCliContext } from './wecom-official-cli.js';
+import { wecomNameFromIdentity, WecomOfficialCli, type WecomCliContext } from './wecom-official-cli.js';
+
+it('extracts only the bot name tied to the expected ID, never the operator or fallback prose', () => {
+  const bot = '机器人身份：\n名字： 客服 A · 值班 🤖 \nID：aib123';
+  const operator = '授权用户身份：\n名字：管理员\nID：user123';
+  const context = '<extra_identity_context>\n' + bot + '\n' + operator + '\n</extra_identity_context>';
+  assert.equal(wecomNameFromIdentity(context, 'aib123'), '客服 A · 值班 🤖');
+  assert.equal(wecomNameFromIdentity(bot.replaceAll('：', ': ').replaceAll('\n', '\r\n'), 'aib123'), '客服 A · 值班 🤖');
+  assert.equal(wecomNameFromIdentity(context, 'user123'), undefined);
+  assert.equal(wecomNameFromIdentity(operator, 'user123'), undefined);
+  for (const malformed of [null, '', '名字：管理员', '机器人身份：\n' + operator, bot.replace('aib123', 'aib1234'),
+    ...['', '\u202e', 'X'.repeat(129), '[REDACTED]', 'A\n名字：B'].map(name => bot.replace('客服 A · 值班 🤖', name))]) {
+    assert.equal(wecomNameFromIdentity(malformed, 'aib123'), undefined);
+  }
+});
 
 it('isolates the official CLI, stages only authorized files and rotates tokens per bot', {
   skip: process.platform === 'win32' && 'POSIX executable fixture',
@@ -82,7 +96,10 @@ if (args[0] === 'schema') {
   assert.equal(authCount, 4);
   await assert.rejects(cli.invoke(ctx, 'mail.send', { attachments: [{ file_path: '../secret' }] }), /forbidden file/);
   await assert.rejects(cli.invoke(ctx, 'mail.send', { output: '/tmp/file' }), /路径/);
-  const summary = await cli.authorization('a', secrets.a);
+  const [summary, concurrent] = await Promise.all([cli.authorization('a', secrets.a), cli.authorization('a', secrets.a)]);
   assert.equal(summary, 'Bot example [REDACTED] [REDACTED]');
+  assert.equal(concurrent, summary);
   assert.equal(authCount, 5);
+  await cli.authorization('a', secrets.a);
+  assert.equal(authCount, 6);
 });

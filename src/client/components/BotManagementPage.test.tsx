@@ -219,12 +219,12 @@ describe('BotManagementPage', () => {
     vi.unstubAllGlobals();
   });
 
-  it('creates a bot without assigning an owner when saving a new bot', async () => {
+  it('creates a manual WeCom bot without requiring a local name or assigning an owner', async () => {
     vi.stubGlobal('crypto', { randomUUID: () => 'temp-uuid' });
 
     const newBot = makeBot({
       id: 'new-bot',
-      name: 'New Bot',
+      name: 'WeCom · bot-id',
       channelSettings: {
         wecom: { enabled: true, botId: 'wecom-bot-id', botSecret: 'wecom-secret' },
       },
@@ -244,9 +244,6 @@ describe('BotManagementPage', () => {
     fireEvent.click(screen.getByText('Create Bot'));
     await waitFor(() => expect(screen.getByText('New bot')).toBeInTheDocument());
 
-    // Set the bot name first so validation passes while the General section is visible.
-    fireEvent.change(screen.getByPlaceholderText('My Bot'), { target: { value: 'New Bot' } });
-
     fireEvent.click(screen.getByRole('button', { name: /Channels/i }));
     await waitFor(() => expect(screen.getByText('WeCom')).toBeInTheDocument());
 
@@ -263,7 +260,7 @@ describe('BotManagementPage', () => {
     await waitFor(() => {
       expect(createBot).toHaveBeenCalledWith(
         expect.objectContaining({
-          name: 'New Bot',
+          name: 'WeCom · bot-id',
           channelSettings: {
             wecom: expect.objectContaining({ enabled: true, botId: 'wecom-bot-id' }),
           },

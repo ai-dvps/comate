@@ -17,11 +17,13 @@ import BotChannelsSection from './BotChannelsSection';
 import BotUserList from './BotUserList';
 import BotRolePermissions, { type BotRolePermissionsHandle } from './BotRolePermissions';
 import BotPersonaEditor, { type BotPersonaEditorHandle } from './BotPersonaEditor';
-import WecomScanDialog, { type WecomBinding } from './WecomScanDialog';
+import BotScanDialog, { type ScanBinding } from './BotScanDialog';
+import { useFeishuIdentity } from '../hooks/use-feishu-identity';
 import BotDangerSection from './BotDangerSection';
 import UnsavedChangesDialog from './UnsavedChangesDialog';
 import { emptyForm, botToForm, validateBotForm, buildCreateBotInput, buildUpdateBotInput, type BotFormData } from './bot-form-utils';
 import { filterBotsByName } from '../lib/bot-filter';
+import { useWecomIdentity } from '../hooks/use-wecom-identity';
 
 function deriveChannelPendingAction(
   pre: BotFormData | undefined,
@@ -102,8 +104,9 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
     const [showUnsavedDialog, setShowUnsavedDialog] = useState(false);
     const [pendingSwitchSource, setPendingSwitchSource] = useState<'manual' | 'filter' | null>(null);
     const [pageError, setPageError] = useState<string | null>(null);
-    const [scanMode, setScanMode] = useState<'create' | 'channel' | null>(null);
+    const [scanMode, setScanMode] = useState<{ channel: 'wecom' | 'feishu'; create: boolean } | null>(null);
     const scannedBotId = useRef<string | null>(null);
+    const scannedChannel = useRef<'wecom' | 'feishu'>();
     // Bumped on save/discard so secret inputs remount and drop their local
     // visibility/edited state instead of leaking it across form resets.
     const [formEpoch, setFormEpoch] = useState(0);
@@ -128,6 +131,9 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
     const selectedBot = useMemo(() => {
       return displayBots.find((b) => b.id === selectedBotId) || null;
     }, [displayBots, selectedBotId]);
+    const nameSync = useWecomIdentity(selectedBot);
+    const feishuIdentity = useFeishuIdentity(selectedBot, formEpoch);
+    const refreshName = nameSync?.refresh;
 
     // Fetch data on mount.
     useEffect(() => {
@@ -148,8 +154,20 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
       setDrafts((prev) => {
         const next = { ...prev };
         storeBots.forEach((bot) => {
-          // Do not overwrite the draft of the currently selected bot.
-          if (bot.id === selectedBotId && next[bot.id]) return;
+          // Merge only server-managed names, preserving unsaved fields.
+          const draft = next[bot.id];
+          if (bot.id === selectedBotId && draft) {
+            const feishu = bot.channelSettings.feishu;
+            const syncFeishu = feishu?.scanned && feishu.enabled && draft.feishuEnabled && feishu.appId === draft.feishuAppId;
+            if (syncFeishu || (bot.channelSettings.wecom?.enabled && draft.wecomEnabled)) {
+              next[bot.id] = {
+                ...draft,
+                ...(syncFeishu && { feishuBotName: feishu.botName ?? '' }),
+                name: bot.name,
+              };
+            }
+            return;
+          }
           next[bot.id] = botToForm(bot);
         });
         return next;
@@ -319,6 +337,11 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
         if (bot) {
           scannedBotId.current = null;
           const postForm = botToForm(bot);
+          if (postForm.wecomEnabled && preSaveSnapshot?.wecomBotId === postForm.wecomBotId &&
+              draft.wecomBotSecret !== preSaveSnapshot.wecomBotSecret) {
+            // A rotated secret keeps the same Bot ID, so the selection effect won't run.
+            void refreshName?.();
+          }
           setPendingChannelActions((prev) => ({
             wecom:
               deriveChannelPendingAction(preSaveSnapshot, postForm, 'wecom') ?? prev.wecom,
@@ -344,7 +367,7 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
           throw new Error(err);
         }
       }
-    }, [selectedBotId, selectedBot, drafts, tempBot, createBot, updateBot, storeError, t, fetchStatus, snapshots, reconcilePendingActions]);
+    }, [selectedBotId, selectedBot, drafts, tempBot, createBot, updateBot, storeError, t, fetchStatus, snapshots, reconcilePendingActions, refreshName]);
 
     const handleCancelBasic = useCallback(() => {
       if (!selectedBotId) return;
@@ -555,18 +578,24 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
     const draft = selectedBotId ? drafts[selectedBotId] : null;
     const isNew = !!tempBot && selectedBotId === tempBot.id;
 
-    const scanTarget = scanMode === 'channel' && !isNew ? selectedBot : undefined;
-    const scanDraft = scanMode === 'channel' && draft ? draft : emptyForm();
+    const scanTarget = !scanMode?.create && !isNew ? selectedBot : undefined;
+    const scanDraft = !scanMode?.create && draft ? draft : emptyForm();
 
-    async function bindWecom({ scanId, botId, name, activeWorkspaceId, disabled }: WecomBinding) {
-      const configured = { ...scanDraft, name, activeWorkspaceId, wecomEnabled: true,
-        wecomBotId: botId, wecomBotSecret: '', wecomBotName: scanDraft.wecomBotName || name, wecomDisabledServices: disabled };
+    async function bindScan({ scanId, botId, activeWorkspaceId, disabled, name }: ScanBinding) {
+      if (!scanMode) return;
+      const feishu = scanMode.channel === 'feishu';
+      const configured = feishu
+        ? { ...scanDraft, activeWorkspaceId, name, feishuEnabled: false }
+        : { ...scanDraft, activeWorkspaceId, wecomEnabled: true,
+          wecomBotId: botId, wecomBotSecret: '', wecomDisabledServices: disabled };
       const saved = scanTarget
-        ? await updateBot(scanTarget.id, { wecomScanId: scanId, channelSettings: { wecom: { disabledServices: disabled } } })
-        : await createBot({ ...buildCreateBotInput(configured), wecomScanId: scanId });
-      if (!saved) throw new Error(useBotStore.getState().error || t('bots.scan.failed'));
+        ? await updateBot(scanTarget.id, feishu ? { feishuScanId: scanId } :
+          { wecomScanId: scanId, channelSettings: { wecom: { disabledServices: disabled } } })
+        : await createBot({ ...buildCreateBotInput(configured), ...(feishu ? { feishuScanId: scanId } : { wecomScanId: scanId }) });
+      if (!saved) throw new Error(useBotStore.getState().error || t(feishu ? 'bots.fs.failed' : 'bots.scan.failed'));
 
       scannedBotId.current = saved.id;
+      scannedChannel.current = scanMode.channel;
       setSearchQuery('');
       setTempBot(null);
       setSelectedBotId(saved.id);
@@ -577,6 +606,7 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
       setPageError(null);
       setScanMode(null);
       void fetchStatus(saved.id);
+      if (feishu) void fetchMembers(saved.id);
     }
 
     const footer = (
@@ -646,6 +676,8 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
           {activeSection === 'general' && (
             <BotGeneralSection
               form={draft}
+              feishuManaged={!!selectedBot.channelSettings.feishu?.scanned && draft.feishuEnabled}
+              nameSync={draft.wecomBotId.trim() === selectedBot.channelSettings.wecom?.botId ? nameSync : undefined}
               onUpdate={handleUpdate}
               workspaces={workspaces}
             />
@@ -654,6 +686,9 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
           {activeSection === 'channels' && (
             <BotChannelsSection
               form={draft}
+              feishuIdentity={feishuIdentity}
+              justScannedFeishu={scannedChannel.current === 'feishu' && scannedBotId.current === selectedBotId}
+              nameSync={nameSync}
               onUpdate={handleUpdate}
               originalBot={isNew ? null : selectedBot}
               channelStatus={channelStatusByBotId[selectedBot.id]}
@@ -663,10 +698,15 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
               onScan={() => {
                 const invalid = isNew && validateBotForm({ ...draft, name: draft.name || 'WeCom', wecomEnabled: false }, false, t);
                 if (invalid) setPageError(invalid);
-                else setScanMode('channel');
+                else setScanMode({ channel: 'wecom', create: false });
               }}
-              scanDisabled={!isNew && isDirty()}
-              justScanned={selectedBotId === scannedBotId.current}
+              onScanFeishu={() => {
+                const invalid = isNew && validateBotForm({ ...draft, name: draft.name || 'Comate', feishuEnabled: false }, false, t);
+                if (invalid) setPageError(invalid);
+                else setScanMode({ channel: 'feishu', create: false });
+              }}
+              scanDisabled={(!isNew && isDirty()) || isSaving}
+              justScanned={scannedChannel.current === 'wecom' && selectedBotId === scannedBotId.current}
               secretsResetKey={`${selectedBot.id}:${formEpoch}`}
             />
           )}
@@ -730,7 +770,8 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
           selectedBotId={selectedBotId}
           onSelectBot={handleSelectBot}
           onCreateBot={handleCreateBot}
-          onScanWecom={() => setScanMode('create')}
+          onScanWecom={() => setScanMode({ channel: 'wecom', create: true })}
+          onScanFeishu={() => setScanMode({ channel: 'feishu', create: true })}
           scanDisabled={isDirty() || isSaving}
           sections={sections}
           activeSection={activeSection}
@@ -755,14 +796,15 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
         </BotTabShell>
 
         {scanMode && (
-          <WecomScanDialog
+          <BotScanDialog
+            channel={scanMode.channel}
+            initialName={scanDraft.feishuBotName || scanDraft.name}
             target={scanTarget ?? undefined}
             bots={storeBots}
             workspaces={workspaces}
-            initialName={scanDraft.name}
             initialWorkspace={scanDraft.activeWorkspaceId || activeWorkspaceId || ''}
             initialDisabled={scanDraft.wecomDisabledServices}
-            onBind={bindWecom}
+            onBind={bindScan}
             onClose={() => setScanMode(null)}
           />
         )}

@@ -67,7 +67,7 @@ export class FeishuCardActionHandler {
     if (!payload.botId) {
       return this.toast('缺少机器人信息。', 'error');
     }
-    if (botService.getMemberRole(payload.botId, 'feishu', openId) !== 'owner') {
+    if (botService.getMember(payload.botId, 'feishu', openId)?.roleKey !== 'owner') {
       return this.toast('你没有权限切换工作空间。', 'error');
     }
     if (!payload.workspaceId) {

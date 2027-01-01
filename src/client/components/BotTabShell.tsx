@@ -14,6 +14,7 @@ interface BotTabShellProps {
   onSelectBot: (id: string) => void;
   onCreateBot: () => void;
   onScanWecom?: () => void;
+  onScanFeishu?: () => void;
   scanDisabled?: boolean;
   sections: BotSection[];
   activeSection: string;
@@ -32,6 +33,7 @@ export default function BotTabShell({
   onSelectBot,
   onCreateBot,
   onScanWecom,
+  onScanFeishu,
   scanDisabled,
   sections,
   activeSection,
@@ -153,6 +155,14 @@ export default function BotTabShell({
               className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent/10 px-2 py-2 text-[11px] font-medium text-accent hover:bg-accent/15 disabled:opacity-50">
               <QrCode className="size-3.5 shrink-0" />
               {t('bots.scan.create')}
+            </button>
+          )}
+          {onScanFeishu && (
+            <button type="button" onClick={onScanFeishu} disabled={scanDisabled}
+              title={scanDisabled ? t('bots.scan.saveFirst') : undefined}
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent/10 px-2 py-2 text-[11px] font-medium text-accent hover:bg-accent/15 disabled:opacity-50">
+              <QrCode className="size-3.5 shrink-0" />
+              {t('bots.fs.create')}
             </button>
           )}
         </div>

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import ChatPanel from './ChatPanel'
+import { useBotStore } from '../stores/bot-store'
 import i18n from '../i18n'
 
 function renderWithI18n(ui: React.ReactElement) {
@@ -55,7 +56,7 @@ vi.mock('../hooks/useMessageSearch', () => ({
 }))
 
 vi.mock('./PromptInput', () => ({
-  default: () => <div data-testid="prompt-input" />,
+  default: ({ botName }: { botName?: string }) => <div data-testid="prompt-input">{botName}</div>,
 }))
 
 vi.mock('./ApprovalSurface', () => ({
@@ -146,6 +147,30 @@ describe('ChatPanel', () => {
 
     expect(screen.getByTestId('approval-surface')).toBeInTheDocument()
     expect(screen.queryByTestId('prompt-input')).not.toBeInTheDocument()
+  })
+
+  it('uses the session bot name on startup and follows name refreshes for the same bot', async () => {
+    mockChatStore.activeSessionIds = { ws1: 's1' }
+    mockChatStore.domCache = { ws1: ['s1'] }
+    mockChatStore.sessions = { ws1: [{ id: 's1', source: 'wecom', workspaceId: 'ws1' }] }
+    const fetchUser = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+      botId: 'bot1', botName: 'Saved name', userId: 'member',
+    }))
+    const before = useBotStore.getState().bots
+    try {
+      renderWithI18n(<ChatPanel workspaceId="ws1" />)
+      await screen.findByText('Saved name')
+      const bot = {
+        name: 'New name', id: 'bot1', activeWorkspaceId: null, channelSettings: {},
+        rolePolicy: { normalToolPolicy: {}, skillAllowlist: [], bashWhitelist: [] }, createdAt: '', updatedAt: '',
+      }
+      act(() => useBotStore.setState({ bots: [{ ...bot, id: 'other', name: 'Other' }, bot] }))
+      expect(screen.getByTestId('prompt-input')).toHaveTextContent('New name')
+      expect(fetchUser).toHaveBeenCalledTimes(1)
+    } finally {
+      fetchUser.mockRestore()
+      act(() => useBotStore.setState({ bots: before }))
+    }
   })
 
   it('renders a non-interactive pending banner for bot-session approvals', () => {

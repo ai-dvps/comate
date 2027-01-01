@@ -1,13 +1,15 @@
 import '../test-utils/test-env.js';
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert';
+import { Client, Domain, WSClient, type EventDispatcher } from '@larksuiteoapi/node-sdk';
+import { LarkChannel, type CardActionEvent, type CardActionResponse } from '@larksuite/channel';
 import {
-  buildFeishuChannelOptions,
   buildFeishuClientOptions,
   FeishuBotService,
 } from './feishu-bot-service.js';
 import { store as workspaceStore } from '../storage/sqlite-store.js';
 import { botService } from './bot-service.js';
+import { feishuAccess } from './feishu-access.js';
 import { chatService } from './chat-service.js';
 import { feishuCardActionHandler } from './feishu-card-action-handler.js';
 import { feishuUserResolver } from './feishu-user-resolver.js';
@@ -54,23 +56,12 @@ describe('Feishu SDK options', () => {
   it('passes one custom origin to REST and WebSocket construction', () => {
     const serverUrl = 'https://feishu.internal.example:8443';
     const clientOptions = buildFeishuClientOptions('app-id', 'app-secret', serverUrl);
-    const channelOptions = buildFeishuChannelOptions(
-      { appId: 'app-id', appSecret: 'app-secret' },
-      serverUrl,
-    );
-
     assert.strictEqual(clientOptions.domain, serverUrl);
-    assert.strictEqual(channelOptions.domain, serverUrl);
-    assert.strictEqual(channelOptions.includeRawEvent, true);
   });
 
-  it('omits the domain when the official Feishu default should be used', () => {
+  it('explicitly selects Feishu by default for REST and the adapter', () => {
     const clientOptions = buildFeishuClientOptions('app-id', 'app-secret');
-    const channelOptions = buildFeishuChannelOptions({ appId: 'app-id', appSecret: 'app-secret' });
-
-    assert.strictEqual('domain' in clientOptions, false);
-    assert.strictEqual('domain' in channelOptions, false);
-    assert.strictEqual(channelOptions.includeRawEvent, true);
+    assert.strictEqual(clientOptions.domain, Domain.Feishu);
   });
 });
 
@@ -628,38 +619,20 @@ describe('FeishuBotService', () => {
   });
 
   describe('card action handling via long connection', () => {
-    function makeActionEvent(value: string, threadOverride?: MockThread | null, userId: string = feishuUserId): unknown {
-      const eventThread = threadOverride === undefined ? thread : threadOverride;
-      return {
-        actionId: 'button',
-        messageId: 'msg-card-1',
-        threadId: 'lark:oc_thread:root',
-        user: { userId, userName: 'User', fullName: 'User', isBot: false, isMe: false },
-        value,
-        thread: eventThread,
-        raw: { operator: { open_id: userId } },
-        adapter: { name: 'lark' },
-        openModal: async () => undefined,
-      };
-    }
-
-    function makeFormEvent(
+    function submitAction(
       value: string,
-      formValue: Record<string, unknown>,
-      userId: string = feishuUserId,
-      actionId: string = 'button',
-    ): unknown {
-      const event = makeActionEvent(value, undefined, userId);
-      (event as Record<string, unknown>).actionId = actionId;
-      (event as Record<string, unknown>).raw = {
-        raw: {
-          action: {
-            value: JSON.parse(value),
-            form_value: formValue,
-          },
-        },
+      openId: string,
+      options: { formValue?: Record<string, unknown>; name?: string; noThread?: boolean } = {},
+    ) {
+      const handler = service as unknown as {
+        handleCardAction(event: CardActionEvent, thread?: MockThread): Promise<CardActionResponse | void>;
       };
-      return event;
+      return handler.handleCardAction({
+        messageId: 'msg-card-1',
+        chatId: 'oc_thread',
+        operator: { openId },
+        action: { tag: 'button', name: options.name, value, formValue: options.formValue },
+      }, options.noThread ? undefined : thread);
     }
 
     it('handles select_session and posts the toast to the thread', async () => {
@@ -669,9 +642,7 @@ describe('FeishuBotService', () => {
       sessionOwners.set('session-42', [userId]);
 
       const payload = JSON.stringify({ action: 'select_session', workspaceId: workspace.id, sessionId: 'session-42' });
-      await (service as unknown as { handleCardAction: (event: unknown) => Promise<void> }).handleCardAction(
-        makeActionEvent(payload, undefined, openId),
-      );
+      await submitAction(payload, openId);
 
       assert.strictEqual(activeSessions.get(userId), 'session-42');
       const textPosts = getTextPosts();
@@ -699,9 +670,7 @@ describe('FeishuBotService', () => {
       ).sessionListCardIds.set('msg-card-1', 'card-1');
 
       const payload = JSON.stringify({ action: 'select_session', workspaceId: workspace.id });
-      const event = makeFormEvent(payload, { sessionId: 'session-42' }, openId);
-
-      await (service as unknown as { handleCardAction: (event: unknown) => Promise<void> }).handleCardAction(event);
+      const response = await submitAction(payload, openId, { formValue: { sessionId: 'session-42' } });
 
       assert.strictEqual(activeSessions.get(userId), 'session-42');
       const textPosts = getTextPosts();
@@ -739,9 +708,7 @@ describe('FeishuBotService', () => {
       assert.ok(buttonPartial, 'updated form should include the submit button');
       assert.strictEqual(buttonPartial.disabled, true);
 
-      const pendingResponses = (service as unknown as { pendingCardActionResponses: Map<string, unknown> }).pendingCardActionResponses;
-      const response = pendingResponses.get('msg-card-1');
-      assert.ok(response, 'should store a card action response for the message');
+      assert.ok(response, 'should directly return the card action response');
       assert.strictEqual((response as { toast?: { type: string } }).toast?.type, 'success');
       assert.strictEqual((response as { card?: { type: string } }).card?.type, 'raw');
       const responseCard = (response as { card?: { data?: { body?: { elements?: unknown[] } } } }).card?.data;
@@ -754,9 +721,7 @@ describe('FeishuBotService', () => {
 
     it('rejects v2 form submit when sessionId is missing from form_value', async () => {
       const payload = JSON.stringify({ action: 'select_session', workspaceId: workspace.id });
-      const event = makeFormEvent(payload, {}, 'ou_form');
-
-      await (service as unknown as { handleCardAction: (event: unknown) => Promise<void> }).handleCardAction(event);
+      await submitAction(payload, 'ou_form', { formValue: {} });
 
       const textPosts = getTextPosts();
       assert.ok(textPosts.some((text) => String(text).includes('无法解析会话选择')));
@@ -766,9 +731,7 @@ describe('FeishuBotService', () => {
 
     it('handles create_session and posts the toast to the thread', async () => {
       const payload = JSON.stringify({ action: 'create_session', workspaceId: workspace.id });
-      await (service as unknown as { handleCardAction: (event: unknown) => Promise<void> }).handleCardAction(
-        makeActionEvent(payload, undefined, 'ou_create'),
-      );
+      await submitAction(payload, 'ou_create');
 
       assert.strictEqual(createdSessions.length, 1);
       assert.strictEqual(createdSessions[0].name, 'ou_create');
@@ -783,9 +746,7 @@ describe('FeishuBotService', () => {
       sessionOwners.set('session-42', [userId]);
 
       const payload = JSON.stringify({ action: 'select_session', workspaceId: workspace.id, sessionId: 'session-42' });
-      await (service as unknown as { handleCardAction: (event: unknown) => Promise<void> }).handleCardAction(
-        makeActionEvent(payload, null, openId),
-      );
+      await submitAction(payload, openId, { noThread: true });
 
       const textCalls = larkCalls.filter(
         (c) =>
@@ -807,9 +768,7 @@ describe('FeishuBotService', () => {
     });
 
     it('replies with an error when the action value is unparseable', async () => {
-      await (service as unknown as { handleCardAction: (event: unknown) => Promise<void> }).handleCardAction(
-        makeActionEvent('not-json', undefined, 'ou_parse'),
-      );
+      await submitAction('not-json', 'ou_parse');
 
       const textPosts = getTextPosts();
       assert.ok(textPosts.some((text) => String(text).includes('无法解析卡片操作')));
@@ -821,9 +780,7 @@ describe('FeishuBotService', () => {
       };
 
       const payload = JSON.stringify({ action: 'create_session', workspaceId: workspace.id });
-      await (service as unknown as { handleCardAction: (event: unknown) => Promise<void> }).handleCardAction(
-        makeActionEvent(payload, undefined, 'ou_error'),
-      );
+      await submitAction(payload, 'ou_error');
 
       const textPosts = getTextPosts();
       assert.ok(textPosts.some((text) => String(text).includes('处理操作失败')));
@@ -844,9 +801,7 @@ describe('FeishuBotService', () => {
       };
 
       const payload = JSON.stringify({ action: 'select_workspace', workspaceId: workspace.id, botId });
-      await (service as unknown as { handleCardAction: (event: unknown) => Promise<void> }).handleCardAction(
-        makeFormEvent(payload, { workspaceId: targetWorkspace.id }, feishuUserId, 'submit_workspace'),
-      );
+      await submitAction(payload, feishuUserId, { formValue: { workspaceId: targetWorkspace.id }, name: 'submit_workspace' });
 
       const internals = service as unknown as {
         connections: Map<string, { workspaceId: string; botId: string }>;
@@ -875,9 +830,7 @@ describe('FeishuBotService', () => {
         workspaceId === targetWorkspace.id ? targetWorkspace : workspace;
 
       const payload = JSON.stringify({ action: 'select_workspace', workspaceId: targetWorkspace.id, botId });
-      await (service as unknown as { handleCardAction: (event: unknown) => Promise<void> }).handleCardAction(
-        makeActionEvent(payload, undefined, feishuUserId),
-      );
+      await submitAction(payload, feishuUserId);
 
       assert.strictEqual(botService.getBot(botId)?.activeWorkspaceId, targetWorkspace.id);
       assert.ok(getTextPosts().some((text) => String(text).includes('工作空间已切换')));
@@ -886,79 +839,112 @@ describe('FeishuBotService', () => {
     it('rejects workspace form submit when workspaceId is missing from form_value', async () => {
       const payload = JSON.stringify({ action: 'select_workspace', workspaceId: workspace.id, botId });
 
-      await (service as unknown as { handleCardAction: (event: unknown) => Promise<void> }).handleCardAction(
-        makeFormEvent(payload, {}, feishuUserId, 'submit_workspace'),
-      );
+      await submitAction(payload, feishuUserId, { formValue: {}, name: 'submit_workspace' });
 
       const textPosts = getTextPosts();
       assert.ok(textPosts.some((text) => String(text).includes('无法解析工作空间选择')));
       assert.strictEqual(botService.getBot(botId)?.activeWorkspaceId, workspace.id);
     });
 
-    it('wraps dispatcher card.action.trigger to return the disabled card response', async () => {
-      const openId = 'ou_dispatcher';
-      botService.addMember(botId, { channelKey: 'feishu', channelUserId: openId, roleKey: 'normal' });
-      const userId = getFeishuBotUserId(openId);
-      sessionOwners.set('session-42', [userId]);
-      chatService.getSession = async () =>
-        ({
-          id: 'session-42',
-          workspaceId: workspace.id,
-          name: 'Selected Session',
-          source: 'feishu',
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        } as import('../models/session.js').ChatSession);
-      (service as unknown as { sessionListCardIds: Map<string, string> }).sessionListCardIds.set(
-        'msg-dispatcher-1',
-        'card-dispatcher-1',
-      );
+    it('restores multiple bots and keeps each SDK dispatcher on its own workspace', async t => {
+      const other = botService.createBot({
+        name: 'Second', activeWorkspaceId: 'ws-second',
+        channelSettings: { feishu: { enabled: true, appId: 'app-second', appSecret: 'secret' } },
+      });
+      const connected = new FeishuBotService();
+      t.after(() => connected.disconnect());
+      workspaceStore.get = async id => ({ ...workspace, id, name: id });
+      t.mock.method(Client.prototype, 'request', async () => ({ bot: { open_id: 'ou_bot', app_name: 'Comate' } }));
+      const dispatchers: EventDispatcher[] = [];
+      t.mock.method(WSClient.prototype, 'start', function (this: { onReady(): void }, options: { eventDispatcher: EventDispatcher }) {
+        dispatchers.push(options.eventDispatcher);
+        this.onReady();
+      });
+      const send = t.mock.method(LarkChannel.prototype, 'send', async () => ({ messageId: 'om_reply' }));
+      await connected.initialize();
+      assert.strictEqual(dispatchers.length, 2);
+      assert.strictEqual(connected.getBotStatus(botId), 'connected');
+      assert.strictEqual(connected.getBotStatus(other.id), 'connected');
+      await Promise.all(dispatchers.map((dispatcher, i) => dispatcher.invoke({
+        schema: '2.0', header: { event_type: 'im.message.receive_v1' },
+        event: {
+          sender: { sender_id: { open_id: 'ou_same' }, sender_type: 'user' },
+          message: {
+            message_id: 'om_status_' + i, chat_id: 'oc_thread_' + i, chat_type: 'p2p', create_time: String(Date.now()),
+            message_type: 'text', content: JSON.stringify({ text: '/status' }),
+          },
+        },
+      }, { needCheck: false })));
+      await t.waitFor(() => assert.strictEqual(send.mock.callCount(), 2), { timeout: 2000 });
+      const replies = send.mock.calls.map(call => call.arguments[1].markdown);
+      assert.ok(replies.some(text => text.includes('当前工作空间：' + workspace.id)));
+      assert.ok(replies.some(text => text.includes('当前工作空间：ws-second')));
+      await connected.updateConnectionForBot(other.id, '');
+      assert.strictEqual(connected.getStatus('ws-second'), 'not_configured');
+      assert.strictEqual(connected.getStatus(workspace.id), 'connected');
+      connected.disconnect();
+      assert.strictEqual(connected.getBotStatus(other.id), 'not_configured');
+      assert.strictEqual(connected.getBotStatus(botId), 'not_configured');
+    });
 
-      const payload = JSON.stringify({ action: 'select_session', workspaceId: workspace.id });
-      const rawEvent = {
-        context: { open_message_id: 'msg-dispatcher-1', open_chat_id: 'chat-dispatcher-1' },
-        operator: { open_id: openId },
-        action: { name: 'submit_session', value: JSON.parse(payload), tag: 'button', form_value: { sessionId: 'session-42' } },
-      };
+    it('routes messages, menus and card responses through the SDK across reconnects', async (t) => {
+      // Exercise the real adapter, normalizer and dispatcher without Feishu credentials.
+      const connected = new FeishuBotService();
+      t.after(() => connected.disconnectBot(botId));
+      t.mock.method(Client.prototype, 'request', async () => ({ bot: { open_id: 'ou_bot', app_name: 'Comate' } }));
+      let dispatcher!: EventDispatcher;
+      const start = t.mock.method(WSClient.prototype, 'start', function (this: { onReady(): void }, options: { eventDispatcher: EventDispatcher }) {
+        dispatcher = options.eventDispatcher;
+        this.onReady();
+      });
+      const send = t.mock.method(LarkChannel.prototype, 'send', async () => ({ messageId: 'om_reply' }));
+      const menu = t.mock.method(connected, 'handleMenuEvent', async () => {});
+      const toast = { type: 'success', content: '已确认' };
+      const terminalCard = { schema: '2.0', body: { elements: [] } };
+      const action = t.mock.method(feishuCardActionHandler, 'handle', async () => ({ toast, terminalCard }));
 
-      let handleCardActionCalled = false;
-      const dispatcher = {
-        handles: new Map([
-          [
-            'card.action.trigger',
-            async () => {
-              handleCardActionCalled = true;
-              await (service as unknown as { handleCardAction: (event: unknown) => Promise<void> }).handleCardAction({
-                actionId: 'submit_session',
-                messageId: 'msg-dispatcher-1',
-                threadId: 'lark:chat-dispatcher-1:root',
-                user: { userId: 'ou_dispatcher', userName: 'User', fullName: 'User', isBot: false, isMe: false },
-                value: payload,
-                raw: { raw: { action: { value: JSON.parse(payload), form_value: { sessionId: 'session-42' } } } },
-                adapter: { name: 'lark' },
-              });
-            },
-          ],
-        ]),
-      };
-      const mockAdapter = {
-        _getChannel: () => ({ dispatcher }),
-      };
+      await connected.connectChannel(botId, 'feishu');
+      assert.strictEqual(connected.getBotStatus(botId), 'connected');
+      const socket = start.mock.calls[0].this as { onReconnecting(): void; onReconnected(): void };
+      socket.onReconnecting();
+      assert.strictEqual(connected.getBotStatus(botId), 'connecting');
+      socket.onReconnected();
+      assert.strictEqual(connected.getBotStatus(botId), 'connected');
 
-      (service as unknown as { registerWSCardActionResponseHandler: (adapter: unknown) => void }).registerWSCardActionResponseHandler(
-        mockAdapter,
-      );
+      const dispatch = (eventType: string, event: unknown) => dispatcher.invoke({
+        schema: '2.0', header: { event_type: eventType }, event,
+      }, { needCheck: false });
+      await dispatch('im.message.receive_v1', {
+        sender: { sender_id: { open_id: feishuUserId }, sender_type: 'user' },
+        message: {
+          message_id: 'om_status', chat_id: 'oc_thread', chat_type: 'p2p', create_time: String(Date.now()),
+          message_type: 'text', content: JSON.stringify({ text: '/status' }),
+        },
+      });
+      await t.waitFor(() => assert.strictEqual(send.mock.callCount(), 1), { timeout: 2000 });
+      const [chatId, body, options] = send.mock.calls[0].arguments;
+      assert.strictEqual(chatId, 'oc_thread');
+      assert.match(body.markdown, /当前工作空间：Test Workspace/);
+      assert.strictEqual(options.replyTo, 'om_status');
 
-      const wrappedHandler = dispatcher.handles.get('card.action.trigger');
-      assert.ok(wrappedHandler, 'dispatcher should have a wrapped card.action.trigger handler');
-      const response = await wrappedHandler(rawEvent);
+      await dispatch('application.bot.menu_v6', {
+        operator: { operator_id: { open_id: feishuUserId } }, event_key: '/resume',
+      });
+      assert.strictEqual(menu.mock.callCount(), 1);
+      assert.deepStrictEqual(menu.mock.calls[0].arguments.slice(1), [workspace, feishuUserId, '/resume']);
 
-      assert.strictEqual(handleCardActionCalled, true);
-      assert.ok(response, 'wrapped handler should return a response');
-      assert.strictEqual((response as { toast?: { type: string } }).toast?.type, 'success');
-      assert.strictEqual((response as { card?: { type: string } }).card?.type, 'raw');
-      const responseCard = (response as { card?: { data?: { body?: { elements?: unknown[] } } } }).card?.data;
-      assert.ok(responseCard, 'response should include the disabled card');
+      const response = await dispatch('card.action.trigger', {
+        context: { open_message_id: 'om_select', open_chat_id: 'oc_thread' },
+        operator: { open_id: feishuUserId },
+        action: {
+          name: 'submit_session', tag: 'button', form_value: { sessionId: 'session-42' },
+          value: { action: 'select_session', workspaceId: workspace.id },
+        },
+      });
+      assert.strictEqual(action.mock.callCount(), 1);
+      assert.strictEqual(action.mock.calls[0].arguments[0], feishuUserId);
+      assert.strictEqual(action.mock.calls[0].arguments[1].sessionId, 'session-42');
+      assert.deepStrictEqual(response, { toast, card: { type: 'raw', data: terminalCard } });
     });
   });
 
@@ -1143,6 +1129,21 @@ describe('FeishuBotService', () => {
       assert.strictEqual(botService.getMemberRole(botId, 'feishu', newUserId), 'admin');
     });
 
+    it('keeps first senders unprivileged after a scan without an identity and publishes their menu only once', async t => {
+      const owner = botService.getMember(botId, 'feishu', feishuUserId)!;
+      workspaceStore.updateBotUser(owner.id, { roleId: workspaceStore.getBotRoleByKey(botId, 'normal')!.id });
+      botService.updateChannelSettings(botId, 'feishu', {
+        ...botService.getChannelSettings(botId).feishu, scanned: true, autoMenu: true,
+      });
+      const menu = t.mock.method(feishuAccess, 'menu', async () => ({ items: [] }));
+      const handler = (service as unknown as { createDispatchHandler: () => (thread: MockThread, message: unknown) => Promise<void> }).createDispatchHandler();
+      await handler(makeThread(true), makeMessage('hello', 'ou_other'));
+      await handler(makeThread(true), makeMessage('again', 'ou_other'));
+      assert.strictEqual(botService.getMemberRole(botId, 'feishu', 'ou_other'), 'normal');
+      assert.strictEqual(menu.mock.callCount(), 1);
+      assert.deepStrictEqual(menu.mock.calls[0].arguments.slice(1), ['ou_other', 'publish', ['new', 'resume', 'stop', 'status']]);
+    });
+
     it('auto-promotes the first direct messenger to owner on an owner-less channel', async () => {
       // Make the channel owner-less (e.g. a migrated bot) by demoting the seeded owner directly.
       const seededOwner = botService.getMember(botId, 'feishu', feishuUserId)!;
@@ -1261,6 +1262,19 @@ describe('FeishuBotService', () => {
           (c.args as { data: { msg_type: string } }).data.msg_type === 'text',
       );
     }
+
+    it('checks the current owner before sending a workspace menu and allows status for members', async () => {
+      const client = makeMenuLarkClient();
+      botService.addMember(botId, { channelKey: 'feishu', channelUserId: 'ou_other' });
+      await service.handleMenuEvent(client, workspace, 'ou_other', 'workspace');
+      assert.strictEqual(interactiveCardCalls().length, 0);
+      assert.match(JSON.stringify(textCalls()), /没有权限/);
+      await service.handleMenuEvent(client, workspace, feishuUserId, 'workspace');
+      assert.strictEqual(interactiveCardCalls().length, 1);
+      await service.handleMenuEvent(client, workspace, 'ou_other', 'status');
+      assert.strictEqual(textCalls().length, 2);
+      assert.doesNotMatch(JSON.stringify(textCalls()[1]), /未知的菜单操作/);
+    });
 
     it('"resume" sends the session-list card to the operator open_id', async () => {
       userSessions.push({
@@ -1588,24 +1602,18 @@ describe('FeishuBotService', () => {
       });
     });
 
-    it('registers a WS dispatcher handler that routes application.bot.menu_v6 to handleMenuEvent', async () => {
-      const registeredHandlers: Record<string, (data: Record<string, unknown>) => Promise<void> | void> = {};
-      const mockDispatcher = {
-        register: (handlers: Record<string, (data: Record<string, unknown>) => Promise<void> | void>) => {
-          Object.assign(registeredHandlers, handlers);
+    it('routes the WS menu /resume to the session-list card', async () => {
+      const registeredHandlers: Record<string, (data: unknown) => Promise<void>> = {};
+      const channel = {
+        onRawEvent: (name: string, handler: (data: unknown) => Promise<void>) => {
+          registeredHandlers[name] = handler;
         },
       };
-      const mockAdapter = {
-        _getChannel: () => ({ dispatcher: mockDispatcher }),
+      const internals = service as unknown as {
+        connections: Map<string, unknown>;
+        registerWSMenuHandler(channel: unknown, connection: unknown): void;
       };
-
-      (service as unknown as { registerWSMenuHandler: (adapter: unknown, ws: typeof workspace, client: MockLarkClient) => void }).registerWSMenuHandler(
-        mockAdapter,
-        workspace,
-        makeMenuLarkClient() as unknown as MockLarkClient,
-      );
-
-      assert.ok('application.bot.menu_v6' in registeredHandlers, 'should register menu_v6 handler');
+      internals.registerWSMenuHandler(channel, internals.connections.get(botId));
 
       userSessions.push({
         workspaceId: workspace.id,

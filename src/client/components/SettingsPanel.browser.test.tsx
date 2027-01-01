@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
@@ -37,11 +37,13 @@ beforeEach(async () => {
     channelStatusByBotId: { new: { wecom: 'connected', feishu: 'not_configured' }, support: { wecom: 'connected', feishu: 'disconnected' } },
     fetchBots: vi.fn(), fetchMembers: vi.fn(), fetchStatus: vi.fn(),
   })
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ verified: true }))
 })
 
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   useBotStore.setState(useBotStore.getInitialState(), true)
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true)
 })
@@ -72,24 +74,146 @@ function expectFullBackdrop() {
   expect(document.elementFromPoint(window.innerWidth - 2, window.innerHeight - 2)).toBe(backdrop)
 }
 
+it('links Feishu by ticket and manages permissions and per-user menus without exposing the secret', async () => {
+  const created: Bot = {
+    ...bot, id: 'fs', name: 'Comate', activeWorkspaceId: 'demo',
+    channelSettings: { feishu: { enabled: true, scanned: true, appId: 'cli_demo', appSecret: true, autoMenu: true } },
+  }
+  const people = ['owner', 'normal'].map((roleKey, i) => ({
+    id: String(i), botId: 'fs', channelKey: 'feishu' as const, channelId: 'f', roleId: 'r',
+    roleKey: roleKey as 'normal' | 'owner', channelUserId: 'ou_' + i, plaintextUserId: 'User ' + i,
+    resolutionStatus: 'resolved' as const, createdAt: '', updatedAt: '',
+  }))
+  useBotStore.setState({ bots: [], membersByBotId: { fs: people } })
+  let registrations = 0
+  let saves = 0
+  const requests: Record<string, unknown> = {}
+  vi.mocked(fetch).mockImplementation(async (path, options) => {
+    const body = JSON.parse(String(options?.body || '{}'))
+    const key = options?.method + ' ' + path
+    requests[key] = body
+    switch (key) {
+      case 'POST /api/bots/feishu/scan':
+        registrations++
+        return Response.json({ id: 'ticket', expiresAt: Date.now() + 300000, qrUrl: 'https://open.feishu.cn/fixture' })
+      case 'DELETE /api/bots/feishu/scan': return new Response(null, { status: 204 })
+      case 'POST /api/bots/feishu/scan/status': return Response.json({ state: 'ready', appId: 'cli_demo' })
+      case 'POST /api/bots':
+        if (++saves === 1) return Response.json({ error: 'Local write failed' }, { status: 409 })
+        return Response.json({ bot: created })
+      case 'POST /api/bots/fs/feishu/access': return Response.json({
+        botName: 'My Feishu bot', openId: 'ou_agent', scopes: [
+          { type: 'tenant', granted: true, name: 'im:message:send_as_bot' },
+          { type: 'tenant', granted: false, name: 'cardkit:card:write' },
+        ],
+      })
+      case 'POST /api/bots/fs/feishu/apply': return Response.json({ submitted: true })
+      case 'POST /api/bots/fs/feishu/menu': return Response.json({ items: [] })
+      default: throw new Error(key)
+    }
+  })
+  const { container } = renderSettings()
+  click('Bots')
+  click('Scan to create a Feishu bot')
+  fireEvent.change(screen.getByRole('combobox', { name: 'Active workspace' }), { target: { value: 'demo' } })
+  fireEvent.click(screen.getByText('Read member names'))
+  click('Get QR code')
+  await screen.findByTitle('Feishu bot QR code')
+  expectFullBackdrop()
+  expect(requests['POST /api/bots/feishu/scan']).toMatchObject({ name: 'Comate', optional: ['contacts'], autoMenu: true })
+  await screen.findByRole('button', { name: 'Retry saving' }, { timeout: 6000 })
+  click('Retry saving')
+  await screen.findByRole('button', { name: 'My Feishu bot' })
+  expect(registrations).toBe(1)
+  expect(requests['POST /api/bots']).toMatchObject({ feishuScanId: 'ticket', activeWorkspaceId: 'demo' })
+  expect(JSON.stringify(requests)).not.toContain('appSecret')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(screen.getByText(/Required 1\/3/)).toBeVisible()
+  expect(screen.getByText(/· User 0/)).toBeVisible()
+  click('Request approval')
+  expect(requests['POST /api/bots/fs/feishu/apply']).toBeUndefined()
+  click('Submit request')
+  await screen.findByText(/Submitted. Refresh/)
+  expect(await screen.findByText(/Current Feishu menu/)).toBeVisible()
+  expect(screen.getByLabelText('Workspaces', { selector: 'input' })).toBeChecked()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Feishu member' }), { target: { value: '1' } })
+  await screen.findByText('ou_1')
+  expect(screen.queryByLabelText('Workspaces', { selector: 'input' })).toBeNull()
+  fireEvent.click(screen.getByLabelText('Stop'))
+  click('Publish menu')
+  click('Confirm')
+  await screen.findByText('Personal menu published.')
+  expect(requests['POST /api/bots/fs/feishu/menu']).toEqual({
+    operation: 'publish', openId: 'ou_1', appId: 'cli_demo', keys: ['new', 'resume', 'status'],
+  })
+  const scroller = screen.getByText('Personalized menus').closest<HTMLElement>('.overflow-y-auto')!
+  for (const language of ['zh-CN', 'en']) {
+    await act(async () => { await i18n.changeLanguage(language) })
+    if (language === 'zh-CN') {
+      expect(screen.getByText('千人千面菜单')).toBeVisible()
+      expect(screen.getByText('发布和重置成员的个人菜单')).toBeVisible()
+    }
+    for (const width of [1024, 680, 360]) {
+      container.style.width = width + 'px'
+      expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth)
+    }
+  }
+  click('Add access via QR')
+  click('Get QR code')
+  await screen.findByTitle('Feishu bot QR code')
+  expect(requests['POST /api/bots/feishu/scan']).toMatchObject({ target: 'fs', appId: 'cli_demo' })
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  expect(requests['DELETE /api/bots/feishu/scan']).toEqual({ id: 'ticket' })
+}, 15000)
+
+it('keeps manual names editable and allows explicit owner binding without metadata access', async () => {
+  const manual = { ...bot, channelSettings: {
+    feishu: { enabled: true, appId: 'cli_manual', appSecret: true as const, botName: 'My alias' },
+  } }
+  const addMember = vi.fn().mockResolvedValue(null)
+  useBotStore.setState({ bots: [manual], addMember })
+  vi.mocked(fetch).mockImplementation(async () => Response.json({
+    botName: 'Remote profile', openId: 'ou_bot', scopes: null,
+  }))
+  renderSettings()
+  click('Bots')
+  click('Channels')
+  await waitFor(() => expect(screen.getByText('Remote profile')).toBeVisible())
+  expect(screen.getByRole('button', { name: 'Support' })).toBeVisible()
+  fireEvent.click(screen.getByText('Feishu permissions'))
+  expect(screen.getByText(/Permission status unavailable/)).toBeVisible()
+  const owner = screen.getByLabelText('Owner’s Feishu Open ID')
+  fireEvent.change(owner, { target: { value: 'arbitrary' } })
+  expect(screen.getByRole('button', { name: 'Assign owner' })).toBeDisabled()
+  fireEvent.change(owner, { target: { value: 'ou_confirmed' } })
+  await act(async () => { click('Assign owner') })
+  expect(addMember).toHaveBeenCalledWith(manual.id, { channel: 'feishu', channelUserId: 'ou_confirmed', role: 'owner' })
+  const alias = screen.getByDisplayValue('My alias')
+  expect(alias).not.toHaveAttribute('readonly')
+  fireEvent.change(alias, { target: { value: 'My edit' } })
+  expect(screen.getByDisplayValue('My edit')).toBeVisible()
+})
+
 it('scans, saves the bot with an opaque ticket and lets the operator check and restrict WeCom access', async () => {
   const created: Bot = {
-    ...bot, id: 'new', name: 'WeCom bot', activeWorkspaceId: 'demo',
+    ...bot, id: 'new', name: 'WeCom · mo-bot', activeWorkspaceId: 'demo',
     channelSettings: { wecom: { enabled: true, botId: 'demo-bot', botSecret: true, disabledServices: ['chat'] } },
   }
   const requests: Record<string, unknown> = {}
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (path, options) => {
+  vi.mocked(fetch).mockImplementation(async (path, options) => {
     const key = options?.method + ' ' + path
     requests[key] = JSON.parse(String(options?.body || '{}'))
     switch (key) {
+      case 'POST /api/bots/support/wecom/authorization': return Response.json({ verified: true, botName: 'Support' })
       case 'POST /api/bots/wecom/scan':
         return Response.json({ id: 'ticket', expiresAt: Date.now() + 300000, qrUrl: 'https://example.org/test-qr' })
       case 'POST /api/bots/wecom/scan/status': return Response.json({ state: 'ready', botId: 'demo-bot' })
       case 'POST /api/bots': return Response.json({ bot: created })
       case 'POST /api/bots/new/wecom/authorization':
         if ((requests[key] as { service?: string }).service === 'doc') return Response.json({ verified: true, service: 'doc' })
-        return Response.json({ verified: true, identity: '企微身份说明（示例）' })
-      case 'PUT /api/bots/new': return Response.json({ bot: { ...created, channelSettings: {
+        if ((requests[key] as { nameOnly?: boolean }).nameOnly) return Response.json({ verified: true, botName: '企微助手' })
+        return Response.json({ verified: true, botName: '企微新名称', identity: '企微身份说明（示例）' })
+      case 'PUT /api/bots/new': return Response.json({ bot: { ...created, name: '企微新名称', channelSettings: {
         wecom: { ...created.channelSettings.wecom, disabledServices: ['chat', 'mail'] },
       } } })
       case 'DELETE /api/bots/wecom/scan': return new Response(null, { status: 204 })
@@ -99,6 +223,7 @@ it('scans, saves the bot with an opaque ticket and lets the operator check and r
   const { container } = renderSettings()
   click('Bots')
   click('Scan to create a WeCom bot')
+  expect(screen.queryByLabelText('Bot name in Comate')).toBeNull()
   fireEvent.change(screen.getByRole('combobox', { name: 'Active workspace' }), { target: { value: 'demo' } })
   fireEvent.click(screen.getByText('Services allowed in Comate'))
   fireEvent.click(screen.getByRole('checkbox', { name: 'Chat history' }))
@@ -107,21 +232,32 @@ it('scans, saves the bot with an opaque ticket and lets the operator check and r
   expectFullBackdrop()
   await screen.findByDisplayValue('demo-bot', {}, { timeout: 6000 })
   expect(requests['POST /api/bots']).toMatchObject({
-    name: 'WeCom bot', wecomScanId: 'ticket', activeWorkspaceId: 'demo',
+    name: 'WeCom · mo-bot', wecomScanId: 'ticket', activeWorkspaceId: 'demo',
     channelSettings: { wecom: { disabledServices: ['chat'] } },
   })
   expect(JSON.stringify(requests['POST /api/bots'])).not.toContain('botSecret')
   expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('button', { name: 'WeCom profile and usage mode' })).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByText('demo-bot')).toBeVisible()
+  await screen.findByRole('button', { name: '企微助手' })
+  expect(requests['POST /api/bots/new/wecom/authorization']).toEqual({ nameOnly: true, syncNameFor: 'demo-bot' })
+  expect(screen.getByLabelText('Name')).toHaveValue('企微助手')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(screen.getByText(/Multi-user mode shares/)).toBeVisible()
   expect(screen.getByLabelText('Bot Secret')).toHaveValue('')
   expect(screen.getByRole('checkbox', { name: 'Chat history' })).not.toBeChecked()
   click('Check WeCom access')
   await screen.findByText('企微身份说明（示例）')
+  expect(screen.getByLabelText('Name')).toHaveValue('企微新名称')
+  expect(screen.getByRole('button', { name: '企微新名称' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   expect(screen.queryByRole('option', { name: 'List group chats' })).toBeNull()
   fireEvent.change(screen.getByRole('combobox', { name: 'Choose a read operation' }), { target: { value: 'doc' } })
   click('Test query')
   await screen.findByText(/Query succeeded/)
   expect(requests['POST /api/bots/new/wecom/authorization']).toEqual({ service: 'doc' })
   const mail = screen.getByRole('checkbox', { name: 'Mail' })
+  fireEvent.change(screen.getByLabelText('Introduction'), { target: { value: 'Temporary public text' } })
   fireEvent.click(mail)
   expect(screen.queryByRole('option', { name: 'Search mail subjects' })).toBeNull()
   const fields = mail.closest<HTMLElement>('.overflow-y-auto')!
@@ -130,14 +266,112 @@ it('scans, saves the bot with an opaque ticket and lets the operator check and r
     expect(fields.scrollWidth).toBeLessThanOrEqual(fields.clientWidth)
   }
   click('Save')
+  expect(requests['PUT /api/bots/new']).not.toHaveProperty('name')
+  expect(requests['PUT /api/bots/new']).not.toHaveProperty('channelSettings.wecom.botName')
+  expect(JSON.stringify(requests['PUT /api/bots/new'])).not.toContain('Temporary public text')
   expect(requests['PUT /api/bots/new']).toMatchObject({ channelSettings: { wecom: { disabledServices: ['chat', 'mail'], botSecret: true } } })
   expect(requests['GET /api/bots/new/channels/wecom/credentials']).toBeUndefined()
 }, 12000)
 
+it('refreshes only the selected bot on entry and keeps the last name and unrelated edits on failure', async () => {
+  const refreshes: string[] = []
+  const names = ['Support team', 'Customer support', undefined, 'Support desk']
+  vi.mocked(fetch).mockImplementation(async (path, init) => {
+    refreshes.push(String(path))
+    expect(JSON.parse(String(init?.body))).toEqual({ nameOnly: true, syncNameFor: bot.channelSettings.wecom!.botId })
+    const botName = names.shift()
+    return botName ? Response.json({ verified: true, botName }) : new Response(null, { status: 502 })
+  })
+  useBotStore.setState({ bots: [bot, { ...bot, name: 'Local', id: 'local', channelSettings: {} }] })
+  renderSettings()
+  click('Bots')
+  await screen.findByRole('button', { name: 'Support team' })
+  expect(screen.queryByPlaceholderText('My Bot')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  click('Local')
+  expect(screen.getByPlaceholderText('My Bot')).toHaveValue('Local')
+  click('Support team')
+  await screen.findByRole('button', { name: 'Customer support' })
+  click('Channels')
+  expect(screen.queryByText('Bot alias (Comate only)')).toBeNull()
+  fireEvent.change(screen.getByDisplayValue('example-corp-12345'), { target: { value: 'keep my draft' } })
+  click('Refresh name from WeCom')
+  await screen.findByText(/Showing the saved name/)
+  expect(screen.getByRole('button', { name: 'Customer support' })).toBeVisible()
+  click('Refresh name from WeCom')
+  await screen.findByRole('button', { name: 'Support desk' })
+  expect(screen.getByDisplayValue('keep my draft')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  click('Cancel')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Support desk' })).toBeVisible()
+  expect(refreshes).toEqual(Array(4).fill('/api/bots/support/wecom/authorization'))
+})
+
+it('ignores a late WeCom response after switching bots', async () => {
+  let resolve!: (response: Response) => void
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise(r => { resolve = r }))
+    .mockImplementationOnce(async () => Response.json({ verified: true, botName: 'New review' }))
+  renderSettings()
+  click('Bots')
+  click('Review')
+  await screen.findByRole('button', { name: 'New review' })
+  await act(async () => resolve(Response.json({ verified: true, botName: 'Obsolete' })))
+  click('Channels')
+  await screen.findByText('New review', { selector: 'span.text-text-primary' })
+  expect(useBotStore.getState().bots.map(b => b.name)).toEqual(['Support', 'New review'])
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+})
+
+it('reopens WeCom setup, copies only the edited drafts and stages local restrictions without changing a bot', async () => {
+  const launch = vi.fn().mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue(undefined)
+  vi.stubGlobal('comate', { openWecom: launch })
+  const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+  const updateBot = vi.fn()
+  useBotStore.setState({ updateBot })
+  renderSettings()
+  click('Bots')
+  click('Channels')
+  const showGuide = 'WeCom profile and usage mode'
+  expect(screen.getByRole('button', { name: showGuide })).toHaveAttribute('aria-expanded', 'false')
+  click('Open WeCom')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not launch WeCom')
+  expect(screen.getByRole('button', { name: showGuide })).toHaveAttribute('aria-expanded', 'true')
+  click('Open WeCom')
+  await screen.findByText(/In WeCom, open Workbench/)
+  expect(launch.mock.calls).toEqual([[], []])
+  expect(screen.queryByRole('alert')).toBeNull()
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Help desk' } })
+  fireEvent.change(screen.getByLabelText('Introduction'), { target: { value: 'Ask me a question' } })
+  click('Copy Name')
+  await screen.findByRole('button', { name: 'Copied Name' })
+  click('Copy Introduction')
+  await screen.findByRole('button', { name: 'Copied Introduction' })
+  expect(write.mock.calls).toEqual([['Help desk'], ['Ask me a question']])
+  write.mockRejectedValueOnce(new Error('clipboard unavailable'))
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New value' } })
+  click('Copy Name')
+  expect(await screen.findByRole('alert')).toHaveTextContent('copy it manually')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  click('Keep only messages and files in Comate')
+  expect(screen.getByText(/Select Save at the bottom/)).toBeVisible()
+  expect(screen.getByText('0 / 13 enabled in Comate')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  expect(updateBot).not.toHaveBeenCalled()
+  click('Cancel')
+  expect(screen.getByText('13 / 13 enabled in Comate')).toBeVisible()
+  click('Review')
+  click('Channels')
+  click(showGuide)
+  await screen.findByText(/Showing the saved name/)
+  expect(screen.getByLabelText('Introduction')).not.toHaveValue('Ask me a question')
+})
+
 it('invalidates the previous QR code on refresh and cancels the new one on Escape', async () => {
   const cancelled: string[] = []
   let issued = 0
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (path, options) => {
+  vi.mocked(fetch).mockImplementation(async (path, options) => {
+    if (path === '/api/bots/support/wecom/authorization') return Response.json({ verified: true, botName: 'Support' })
     if (path !== '/api/bots/wecom/scan') throw new Error('Unexpected request')
     if (options?.method === 'DELETE') {
       cancelled.push(JSON.parse(String(options.body)).id)
@@ -174,9 +408,10 @@ it('keeps workspace actions reachable in narrow settings and covers the whole wi
   expect(onClose).not.toHaveBeenCalled()
 })
 
-it('covers the viewport when switching bots or deleting one, and closes only the top dialog', () => {
+it('covers the viewport when switching bots or deleting one, and closes only the top dialog', async () => {
   const { onClose } = renderSettings()
   click('Bots')
+  await screen.findByText(/Showing the saved name/)
   click('Channels')
   fireEvent.change(screen.getByDisplayValue('example-corp-12345'), { target: { value: 'changed' } })
   click('Review')
@@ -193,9 +428,11 @@ it('covers the viewport when switching bots or deleting one, and closes only the
   expect(onClose).not.toHaveBeenCalled()
 })
 
-it('fits channel credentials to the available panel width independently of the window', () => {
+it('fits channel credentials to the available panel width independently of the window', async () => {
+  vi.mocked(fetch).mockImplementation(async () => Response.json({ verified: true, botName: 'Support'.repeat(12) }))
   const { container } = renderSettings()
   click('Bots')
+  await screen.findByRole('button', { name: 'Support'.repeat(12) })
   click('Channels')
   const secretInputs = container.querySelectorAll('input[type="password"]')
   expect(secretInputs).toHaveLength(5)

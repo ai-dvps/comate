@@ -1,26 +1,17 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react'
+import { ChevronDown, RefreshCw, ShieldCheck } from 'lucide-react'
 import { WECOM_CLI_SERVICES, WECOM_READ_CHECKS, type WecomCliService, type WecomReadCheck } from '@comate/api-contracts'
-import { openWecom } from '../lib/desktop-api'
+import { checkWecomAccess, type WecomIdentity } from '../hooks/use-wecom-identity'
 
 interface Props {
   botId?: string
+  nameSync?: WecomIdentity
   setup?: boolean
   justScanned?: boolean
   disabled: WecomCliService[]
   savedDisabled?: WecomCliService[]
   onChange: (services: WecomCliService[]) => void
-}
-
-async function checkAccess(botId: string, service?: WecomReadCheck) {
-  const response = await fetch('/api/bots/' + encodeURIComponent(botId) + '/wecom/authorization', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ service }),
-  })
-  if (!response.ok) throw new Error()
-  const result = await response.json()
-  if (!result.verified || result.service !== service) throw new Error()
-  return result.identity as string | undefined
 }
 
 function ReadCheck({ botId, services }: { botId: string; services: WecomReadCheck[] }) {
@@ -34,7 +25,7 @@ function ReadCheck({ botId, services }: { botId: string; services: WecomReadChec
     setSelected(key)
     setState('checking')
     try {
-      await checkAccess(botId, key)
+      await checkWecomAccess(botId, { service: key })
       setState('passed')
     } catch {
       setState('failed')
@@ -62,18 +53,17 @@ function ReadCheck({ botId, services }: { botId: string; services: WecomReadChec
   )
 }
 
-export default function WecomAccess({ botId, disabled, savedDisabled, onChange, setup, justScanned }: Props) {
+export default function WecomAccess({ botId, nameSync, disabled, savedDisabled, onChange, setup, justScanned }: Props) {
   const { t } = useTranslation('settings', { keyPrefix: 'bots.access' })
-  const [check, setCheck] = useState<'idle' | 'checking' | 'verified' | 'failed' | 'linked'>(justScanned ? 'linked' : 'idle')
+  const [check, setCheck] = useState<'idle' | 'checking' | 'verified' | 'failed'>('idle')
   const [identity, setIdentity] = useState('')
-  const [launchError, setLaunchError] = useState(false)
 
   async function verify() {
-    if (!botId) return
+    if (!botId || !nameSync) return
     setCheck('checking')
     setIdentity('')
     try {
-      setIdentity(await checkAccess(botId) || '')
+      setIdentity(await nameSync.refresh(true) || '')
       setCheck('verified')
     } catch {
       setCheck('failed')
@@ -94,19 +84,10 @@ export default function WecomAccess({ botId, disabled, savedDisabled, onChange, 
         {!setup && (
           <>
             <p className="leading-relaxed">{t('guide')}</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="desk-btn" onClick={() => {
-                setLaunchError(false)
-                void openWecom().catch(() => setLaunchError(true))
-              }}>
-                <ExternalLink className="size-3" />{t('open')}
-              </button>
-              <button type="button" className="desk-btn disabled:opacity-50" disabled={!botId || check === 'checking'}
-                onClick={() => void verify()}>
-                <RefreshCw className={check === 'checking' ? 'size-3 animate-spin' : 'size-3'} />{t('check')}
-              </button>
-            </div>
-            {launchError && <p role="alert" className="text-warning">{t('openFailed')}</p>}
+            <button type="button" className="desk-btn disabled:opacity-50" disabled={!botId || !nameSync || check === 'checking'}
+              onClick={() => void verify()}>
+              <RefreshCw className={check === 'checking' ? 'size-3 animate-spin' : 'size-3'} />{t('check')}
+            </button>
             {!botId && <p className="text-text-tertiary">{t('saveFirst')}</p>}
             {botId && check !== 'idle' && (
               <div role="status" className="space-y-1 rounded-lg bg-surface p-3 leading-relaxed">

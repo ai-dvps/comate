@@ -16,6 +16,9 @@ export interface WeComChannelConfig {
 }
 
 export interface FeishuChannelConfig {
+  /** QR onboarding binds a verified scanner or waits for an explicit owner. */
+  scanned?: boolean;
+  autoMenu?: boolean;
   appId?: string;
   appSecret?: string;
   encryptKey?: string;

@@ -77,6 +77,7 @@ import {
 import { isTrustedUiUrl as matchesTrustedUiUrl } from './trusted-ui-url';
 import { addSidecarAuthorization } from './api-request-auth';
 import { getLinuxLaunchAtLogin, setLinuxLaunchAtLogin } from './launch-at-login';
+import { openWecom } from './open-wecom';
 
 // ---------------------------------------------------------------------------
 // Early, pre-ready setup (order matters: these must run before 'ready')
@@ -668,7 +669,7 @@ function registerIpcHandlers(): void {
   });
 
   // Fixed application launcher; do not accept arbitrary external protocols.
-  ipcMain.handle('comate:open-wecom', () => shell.openExternal('wxwork://'));
+  ipcMain.handle('comate:open-wecom', () => openWecom(url => shell.openExternal(url)));
 
   // lib.rs open_url: http(s) only, system browser.
   ipcMain.handle('comate:open-url', async (_event, url: unknown) => {

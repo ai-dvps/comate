@@ -17,6 +17,8 @@ export interface WeComChannelConfig {
 }
 
 export interface FeishuChannelConfig {
+  scanned?: boolean;
+  autoMenu?: boolean;
   enabled?: boolean;
   appId?: string;
   appSecret?: string | true;
@@ -114,6 +116,7 @@ export interface BotUser {
 }
 
 export interface CreateBotInput {
+  feishuScanId?: string;
   wecomScanId?: string;
   name: string;
   activeWorkspaceId?: string;
@@ -124,6 +127,7 @@ export interface CreateBotInput {
 }
 
 export interface UpdateBotInput {
+  feishuScanId?: string;
   wecomScanId?: string;
   name?: string;
   activeWorkspaceId?: string | null;

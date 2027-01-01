@@ -143,22 +143,38 @@ describe('chat route new chat creation', { concurrency: false }, () => {
   });
 });
 
-describe('chat route Feishu user info', { concurrency: false }, () => {
+describe('chat route bot user info', { concurrency: false }, () => {
   beforeEach(() => {
     workspaceStore.resetData();
   });
 
-  async function importGetFeishuUserHandler() {
+  async function importGetUserHandler(channel: 'wecom' | 'feishu') {
     const mod = await import('./chat.js');
     const router = mod.default;
     const layers = (router as unknown as { stack: Array<{ route?: { methods: Record<string, boolean>; path: string; stack: Array<{ handle: (req: unknown, res: unknown) => Promise<void> }> } }> }).stack;
     for (const layer of layers) {
-      if (layer.route?.path === '/sessions/:sessionId/feishu-user' && layer.route.methods.get) {
+      if (layer.route?.path === '/sessions/:sessionId/' + channel + '-user' && layer.route.methods.get) {
         return layer.route.stack[layer.route.stack.length - 1].handle;
       }
     }
-    throw new Error('GET /sessions/:sessionId/feishu-user handler not found');
+    throw new Error('GET session user handler not found');
   }
+
+  it('returns the saved WeCom bot name separately from the user for a bound session', async () => {
+    const workspaceId = 'ws-1';
+    const bot = botService.createBot({
+      name: 'Support', activeWorkspaceId: workspaceId,
+      channelSettings: { wecom: { enabled: true, botId: 'demo', botSecret: 'secret' } },
+    });
+    const user = botService.addMember(bot.id, { channelKey: 'wecom', channelUserId: 'member' });
+    const session = await chatService.createSession({ workspaceId, name: 'session', source: 'wecom', botId: bot.id });
+    workspaceStore.addUserSession(workspaceId, session.id, user.id);
+    botService.updateBot(bot.id, { name: '企微助手' });
+    const handler = await importGetUserHandler('wecom');
+    const res = createMockRes();
+    await handler({ params: { id: workspaceId, sessionId: session.id } }, res);
+    assert.deepStrictEqual(res.jsonBody, { userId: 'member', botName: '企微助手', botId: bot.id });
+  });
 
   function createFeishuBot(workspaceId: string) {
     return botService.createBot({
@@ -183,7 +199,7 @@ describe('chat route Feishu user info', { concurrency: false }, () => {
     workspaceStore.addUserSession(workspaceId, session.id, user.id);
     workspaceStore.setActiveUserSession(user.id, session.id);
 
-    const handler = await importGetFeishuUserHandler();
+    const handler = await importGetUserHandler('feishu');
     const res = createMockRes();
     await handler({ params: { id: workspaceId, sessionId: session.id } }, res);
 
@@ -197,7 +213,7 @@ describe('chat route Feishu user info', { concurrency: false }, () => {
     const workspaceId = 'ws-1';
     const session = await chatService.createSession({ workspaceId, name: 'gui session', source: 'gui' });
 
-    const handler = await importGetFeishuUserHandler();
+    const handler = await importGetUserHandler('feishu');
     const res = createMockRes();
     await handler({ params: { id: workspaceId, sessionId: session.id } }, res);
 
@@ -216,7 +232,7 @@ describe('chat route Feishu user info', { concurrency: false }, () => {
     workspaceStore.addUserSession(workspaceId, session.id, user.id);
     workspaceStore.setActiveUserSession(user.id, session.id);
 
-    const handler = await importGetFeishuUserHandler();
+    const handler = await importGetUserHandler('feishu');
     const res = createMockRes();
     await handler({ params: { id: workspaceId, sessionId: session.id } }, res);
 

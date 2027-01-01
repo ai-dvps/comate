@@ -53,6 +53,24 @@ describe('buildUpdateBotInput', () => {
     });
   });
 
+  it('accepts manual WeCom credentials without a local name and never resubmits a legacy alias', () => {
+    const form = emptyForm();
+    form.wecomEnabled = true;
+    form.wecomBotId = 'wecom-bot-id';
+    form.wecomBotSecret = 'secret';
+    const t = ((key: string) => key) as TFunction;
+    expect(validateBotForm(form, false, t)).toBeNull();
+    expect(buildCreateBotInput(form).name).toBe('WeCom · bot-id');
+    const previous = { ...baseBot, channelSettings: {
+      wecom: { ...baseBot.channelSettings.wecom, botName: 'Legacy alias' },
+    } };
+    const update = buildUpdateBotInput(botToForm(previous), previous);
+    expect(update).not.toHaveProperty('name');
+    expect(update.channelSettings?.wecom).not.toHaveProperty('botName');
+    form.wecomEnabled = false;
+    expect(validateBotForm(form, false, t)).toBe('bots.nameRequired');
+  });
+
   it('round-trips and trims the Feishu server URL', () => {
     const bot = {
       ...baseBot,

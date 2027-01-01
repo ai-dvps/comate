@@ -187,6 +187,47 @@ describe('bots routes', { concurrency: false }, () => {
     assert.deepEqual(check.mock.calls[0].arguments, ['scanned-bot', 'private-secret']);
   });
 
+  it('syncs only a verified WeCom bot name and keeps the operator identity out of background responses', async t => {
+    const routes = await importRouteHandlers();
+    const bot = createWeComBot();
+    const params = { id: bot.id };
+    const original = botService.getChannelSettings(bot.id);
+    const body = { syncNameFor: original.wecom!.botId, nameOnly: true };
+    const check = routes['/:id/wecom/authorization'].post;
+    let identity = '机器人身份：\n名字：企微客服\nID：wecom-bot-id\n授权用户身份：\n名字：私人姓名\nID：private-id';
+    t.mock.method(wecomOfficialCli, 'authorization', async () => identity);
+    const updates = t.mock.method(botService, 'updateBot');
+    const res = createMockRes();
+    await check({ params, body }, res);
+    assert.deepEqual(res.jsonBody, { verified: true, botName: '企微客服' });
+    assert.equal(botService.getBot(bot.id)?.name, '企微客服');
+    assert.deepEqual(botService.getChannelSettings(bot.id), original);
+    const manual = createMockRes();
+    await check({ params, body: { ...body, nameOnly: false } }, manual);
+    assert.deepEqual(manual.jsonBody, { verified: true, botName: '企微客服', identity });
+    identity = identity.replace('wecom-bot-id', 'different-id').replace('企微客服', '其他机器人');
+    const mismatched = createMockRes();
+    await check({ params, body }, mismatched);
+    assert.deepEqual(mismatched.jsonBody, { verified: true });
+    assert.equal(updates.mock.callCount(), 1);
+    assert.equal(botService.getBot(bot.id)?.name, '企微客服');
+  });
+
+  it('discards an identity response if the credentials changed during the CLI call', async t => {
+    const routes = await importRouteHandlers();
+    const bot = createWeComBot();
+    const config = botService.getChannelSettings(bot.id).wecom!;
+    t.mock.method(wecomOfficialCli, 'authorization', async () => {
+      botService.updateChannelSettings(bot.id, 'wecom', { ...config, botSecret: 'new-secret' });
+      return '机器人身份：\n名字：Old bot\nID：wecom-bot-id';
+    });
+    const res = createMockRes();
+    await routes['/:id/wecom/authorization'].post({ params: { id: bot.id }, body: { syncNameFor: config.botId } }, res);
+    assert.equal(res.statusCode, 409);
+    assert.doesNotMatch(JSON.stringify(res.jsonBody), /Old bot/);
+    assert.equal(botService.getBot(bot.id)?.name, bot.name);
+  });
+
   it('only runs enabled fixed read checks, without returning business data or error details', async t => {
     const routes = await importRouteHandlers();
     const bot = createWeComBot();
