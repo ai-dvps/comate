@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { Loader2, RefreshCw, QrCode } from 'lucide-react';
 import type { Bot } from '../stores/bot-store';
 import { type BotFormData, botToForm } from './bot-form-utils';
+import WecomAccess from './WecomAccess';
 import SecretInput from './SecretInput';
 import {
   CHANNEL_STATUS_DOT,
@@ -12,6 +13,9 @@ interface BotChannelsSectionProps {
   form: BotFormData;
   onUpdate: (patch: Partial<BotFormData>) => void;
   originalBot?: Bot | null;
+  onScan?: () => void;
+  scanDisabled?: boolean;
+  justScanned?: boolean;
   channelStatus?: { wecom: ChannelStatus; feishu: ChannelStatus; errors?: { wecom?: string; feishu?: string } };
   pendingActions?: Record<'wecom' | 'feishu', 'connect' | 'disconnect' | null>;
   onReconnect?: (channelKey: 'wecom' | 'feishu') => void;
@@ -138,9 +142,9 @@ function ChannelCard({
 
   return (
     <div className="border border-border rounded-lg p-4 space-y-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h4 className="text-xs font-medium text-text-secondary">{title}</h4>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             className={`flex items-center gap-1.5 text-xs ${enabled ? 'text-text-secondary' : 'text-text-tertiary opacity-60'}`}
             role="status"
@@ -178,7 +182,7 @@ function ChannelCard({
       {errorMessage && (
         <p
           id={`${channel}-error`}
-          className="text-[11px] text-warning"
+          className="break-words text-[11px] text-warning"
         >
           {errorMessage}
         </p>
@@ -195,6 +199,9 @@ export default function BotChannelsSection({
   form,
   onUpdate,
   originalBot,
+  onScan,
+  scanDisabled,
+  justScanned,
   channelStatus,
   pendingActions,
   onReconnect,
@@ -208,7 +215,7 @@ export default function BotChannelsSection({
   const secretKey = (id: string) => (secretsResetKey ? `${secretsResetKey}-${id}` : undefined);
 
   return (
-    <div className="max-w-xl space-y-6">
+    <div className="space-y-6">
       <ChannelCard
         channel="wecom"
         title={t('bots.channelWecom')}
@@ -221,9 +228,30 @@ export default function BotChannelsSection({
         onToggle={(value) => onUpdate({ wecomEnabled: value })}
         onReconnect={onReconnect}
       >
+        {onScan && !originalBot?.channelSettings.wecom?.botId && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={onScan} disabled={scanDisabled} className="desk-btn disabled:opacity-50">
+              <QrCode className="size-3.5" />
+              {t('bots.scan.connect')}
+            </button>
+            <span className="text-[11px] text-text-tertiary">
+              {scanDisabled ? t('bots.scan.saveFirst') : !form.wecomEnabled && t('bots.scan.manual')}
+            </span>
+          </div>
+        )}
+        {form.wecomEnabled && (
+          <WecomAccess
+            key={secretsResetKey}
+            justScanned={justScanned}
+            botId={originalBot?.channelSettings.wecom?.enabled && !isChannelDirty(form, originalBot, 'wecom') ? originalBot.id : undefined}
+            disabled={form.wecomDisabledServices ?? []}
+            savedDisabled={originalBot?.channelSettings.wecom?.disabledServices}
+            onChange={wecomDisabledServices => onUpdate({ wecomDisabledServices })}
+          />
+        )}
         {form.wecomEnabled && (
           <div className="space-y-3 pl-1 border-l-2 border-border/50">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bot-channel-fields grid gap-3">
               <div>
                 <label className="block text-[11px] font-medium text-text-tertiary mb-1">
                   {t('bots.wecomBotId')} *
@@ -257,7 +285,7 @@ export default function BotChannelsSection({
               onChange={(value) => onUpdate({ wecomBotSecret: value })}
               onReveal={onRevealCredential ? () => onRevealCredential('wecomBotSecret') : undefined}
             />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bot-channel-fields grid gap-3">
               <div>
                 <label className="block text-[11px] font-medium text-text-tertiary mb-1">
                   {t('bots.wecomCorpId')}
@@ -298,7 +326,7 @@ export default function BotChannelsSection({
       >
         {form.feishuEnabled && (
           <div className="space-y-3 pl-1 border-l-2 border-border/50">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bot-channel-fields grid gap-3">
               <div>
                 <label className="block text-[11px] font-medium text-text-tertiary mb-1">
                   {t('bots.feishuAppId')} *
@@ -353,7 +381,7 @@ export default function BotChannelsSection({
               onChange={(value) => onUpdate({ feishuAppSecret: value })}
               onReveal={onRevealCredential ? () => onRevealCredential('feishuAppSecret') : undefined}
             />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bot-channel-fields grid gap-3">
               <SecretInput
                 key={secretKey('feishuEncryptKey')}
                 id="feishuEncryptKey"

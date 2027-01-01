@@ -1,3 +1,4 @@
+import { WECOM_CLI_SERVICES } from '@comate/api-contracts';
 import type {
   Bot,
   BotChannelKey,
@@ -693,6 +694,11 @@ export class BotService {
     const errors: string[] = [];
     const wecom = channelSettings.wecom;
     const feishu = channelSettings.feishu;
+
+    if (wecom?.disabledServices !== undefined && (!Array.isArray(wecom.disabledServices) ||
+        wecom.disabledServices.some(service => !WECOM_CLI_SERVICES.includes(service)))) {
+      errors.push('Invalid WeCom service selection');
+    }
 
     if (wecom?.enabled === true) {
       if (!wecom.botId || typeof wecom.botId !== 'string' || wecom.botId.trim() === '') {

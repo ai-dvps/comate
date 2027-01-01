@@ -74,6 +74,7 @@ export interface ComateBridge {
   /** Open a folder in the OS file manager, showing its contents. */
   openFolder?: (path: string) => Promise<void>;
   openUrl?: (url: string) => Promise<void>;
+  openWecom?: () => Promise<void>;
   prepareUpdaterRelaunch?: () => Promise<void>;
   getVersion?: () => Promise<string>;
   getLaunchAtLogin?: () => Promise<boolean>;
@@ -305,6 +306,12 @@ export async function openExternal(url: string): Promise<void> {
   const bridge = getBridge();
   if (!bridge?.openUrl) throw unsupported('openUrl');
   await bridge.openUrl(url);
+}
+
+export async function openWecom(): Promise<void> {
+  const bridge = getBridge();
+  if (!bridge?.openWecom) throw unsupported('openWecom');
+  await bridge.openWecom();
 }
 
 /** Native folder picker. Resolves null without the bridge (dialog cancelled/absent). */

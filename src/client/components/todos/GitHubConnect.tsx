@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Github, Loader2, X, ExternalLink, Copy, Check, Unplug } from 'lucide-react';
 import { useGithubStore, type DeviceFlowStart } from '../../stores/github-store';
 import { useWorkspaceStore } from '../../stores/workspace-store';
+import ModalOverlay from '../ModalOverlay';
 import { cn } from '../ui/utils';
 
 interface GitHubConnectProps {
@@ -117,7 +118,7 @@ export default function GitHubConnect({ onClose }: GitHubConnectProps) {
   const assocWs = workspaces.find((w) => w.id === assocWorkspaceId) ?? null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
+    <ModalOverlay role="dialog" aria-modal="true" aria-label={t('ghTitle')} className="z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
       <div
         className="w-full max-w-lg max-h-[85vh] overflow-y-auto bg-bg border border-border rounded-lg shadow-xl"
         onClick={(e) => e.stopPropagation()}
@@ -275,7 +276,7 @@ export default function GitHubConnect({ onClose }: GitHubConnectProps) {
           )}
         </div>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }
 

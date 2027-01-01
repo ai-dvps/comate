@@ -332,7 +332,7 @@ export default function SettingsPanel({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (activeTab === 'providers' && !showUnsavedDialog && document.querySelector('[data-modal-overlay]')) return
+        if (!showUnsavedDialog && document.querySelector('[data-modal-overlay]')) return
         if (showUnsavedDialog) {
           setShowUnsavedDialog(false)
           setPendingClose(false)
@@ -344,7 +344,7 @@ export default function SettingsPanel({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [activeTab, handleClose, onCloseCancelled, showUnsavedDialog])
+  }, [handleClose, onCloseCancelled, showUnsavedDialog])
 
   const handleSaveAll = async () => {
     setIsSaving(true)
@@ -1167,7 +1167,7 @@ function PathConfigSection() {
                   if (e.key === 'Enter') handleAdd()
                 }}
                 placeholder={t('general.pathConfigPathPlaceholder')}
-                className="flex-1 px-3 py-2 text-sm bg-surface border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
+                className="min-w-0 flex-1 px-3 py-2 text-sm bg-surface border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
               />
               <button
                 onClick={handleAdd}
@@ -1235,9 +1235,9 @@ function WorkspaceTabShell({
   }
 
   return (
-    <div className="flex h-full">
+    <div className="settings-columns flex h-full">
       {/* Left column: workspace list */}
-      <div className="w-64 border-r border-border/50 flex-shrink-0 overflow-y-auto">
+      <div className="settings-column-list border-border/50 shrink-0 overflow-y-auto">
         <div className="p-3">
           <p className="text-[10px] font-medium text-text-tertiary uppercase tracking-wider mb-2 px-2">
             {t('workspaceSwitcher.workspaces')}
@@ -1248,7 +1248,7 @@ function WorkspaceTabShell({
                 key={ws.id}
                 onClick={() => onSelectWorkspace(ws.id)}
                 aria-pressed={selectedWorkspace.id === ws.id}
-                className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
+                className={`w-full truncate text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
                   selectedWorkspace.id === ws.id
                     ? 'bg-accent/10 text-accent'
                     : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
@@ -1286,8 +1286,8 @@ function WorkspaceEditor({
   const sections: WorkspaceSection[] = ['general', 'bot', 'security', 'danger']
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="flex border-b border-border/50 flex-shrink-0 px-6">
+    <div className="min-h-0 min-w-0 flex-1 flex flex-col overflow-hidden">
+      <div className="flex flex-wrap border-b border-border/50 shrink-0 px-3">
         {sections.map((section) => (
           <button
             key={section}

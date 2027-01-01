@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Bot, Search, X } from 'lucide-react';
+import { Plus, Bot, Search, X, QrCode } from 'lucide-react';
 import type { Bot as BotType } from '../stores/bot-store';
 
 export interface BotSection {
@@ -13,6 +13,8 @@ interface BotTabShellProps {
   selectedBotId: string | null;
   onSelectBot: (id: string) => void;
   onCreateBot: () => void;
+  onScanWecom?: () => void;
+  scanDisabled?: boolean;
   sections: BotSection[];
   activeSection: string;
   onSelectSection: (id: string) => void;
@@ -29,6 +31,8 @@ export default function BotTabShell({
   selectedBotId,
   onSelectBot,
   onCreateBot,
+  onScanWecom,
+  scanDisabled,
   sections,
   activeSection,
   onSelectSection,
@@ -72,9 +76,9 @@ export default function BotTabShell({
   };
 
   return (
-    <div className="flex h-full">
+    <div className="settings-columns flex h-full">
       {/* Left column: bot list */}
-      <div className="w-64 border-r border-border/50 flex-shrink-0 overflow-y-auto">
+      <div className="settings-column-list border-border/50 shrink-0 overflow-y-auto">
         <div className="p-3">
           <p className="text-[10px] font-medium text-text-tertiary uppercase tracking-wider mb-2 px-2">
             {t('bots.title')}
@@ -143,22 +147,30 @@ export default function BotTabShell({
             <Plus className="w-3.5 h-3.5" />
             {t('bots.create')}
           </button>
+          {onScanWecom && (
+            <button type="button" onClick={onScanWecom} disabled={scanDisabled}
+              title={scanDisabled ? t('bots.scan.saveFirst') : undefined}
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent/10 px-2 py-2 text-[11px] font-medium text-accent hover:bg-accent/15 disabled:opacity-50">
+              <QrCode className="size-3.5 shrink-0" />
+              {t('bots.scan.create')}
+            </button>
+          )}
         </div>
       </div>
 
       {/* Right column: settings content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="min-h-0 min-w-0 flex-1 flex flex-col overflow-hidden">
         {isCompletelyEmpty ? (
           <div className="flex-1 overflow-y-auto p-6">{emptyState}</div>
         ) : (
           <>
             {/* Section tabs */}
-            <div className="flex border-b border-border/50 flex-shrink-0 px-6">
+            <div className="flex flex-wrap border-b border-border/50 shrink-0 px-3">
               {sections.map((section) => (
                 <button
                   key={section.id}
                   onClick={() => onSelectSection(section.id)}
-                  className={`py-2 px-3 text-[11px] font-medium transition-all ${
+                  className={`whitespace-nowrap py-2 px-3 text-[11px] font-medium transition-all ${
                     activeSection === section.id
                       ? 'text-text-primary border-b-2 border-accent'
                       : 'text-text-secondary hover:text-text-primary'
@@ -173,7 +185,7 @@ export default function BotTabShell({
             <div className="flex-1 overflow-y-auto p-6">{children}</div>
 
             {/* Footer */}
-            <div className="flex items-center justify-between px-6 py-4 border-t border-border/50 flex-shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-4 border-t border-border/50 shrink-0">
               {footer}
             </div>
           </>

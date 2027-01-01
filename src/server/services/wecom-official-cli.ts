@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { WECOM_CLI_SERVICES, type WecomCliService, type WecomReadCheck } from '@comate/api-contracts';
 import { randomBytes } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -27,11 +28,28 @@ interface Service extends Method {
 // No arbitrary argv, setup, local downloads, or alternate message delivery
 // around Comate's bot/recipient policy. Only named methods in the pinned CLI
 // catalog can be called. New verbs always require write approval.
-const services = new Set(['calendar', 'chat', 'contact', 'disk', 'doc', 'mail', 'media',
-  'meeting', 'sheet', 'smartpage', 'smartsheet', 'todo', 'slide']);
+const services = new Set<string>(WECOM_CLI_SERVICES);
 const readVerb = /\.(get|list|search|find|query)$/;
 const methodPattern = /^[a-z]+(?:\.[a-z]+){1,4}$/;
 const kind = (method: string) => readVerb.test(method) ? 'query' : 'execute';
+
+// Only fixed, read-only queries are available from settings. Avoid matching
+// business data by searching for a random term or a one-minute window.
+function readCheck(service: WecomReadCheck): [string, Params] {
+  const keywords = ['Comate' + randomBytes(6).toString('hex')];
+  const day = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const range = { begin_time: day + ' 00:00:00', end_time: day + ' 00:01:00' };
+  switch (service) {
+    case 'contact': return ['contact.users.search', { keywords }];
+    case 'doc': return ['doc.search', { keywords, search_scope: 'title', limit: 1 }];
+    case 'disk': return ['disk.files.search', { keywords, limit: 1 }];
+    case 'mail': return ['mail.search', { keywords, only_subject: true, limit: 1 }];
+    case 'todo': return ['todo.list', { keywords, limit: 1 }];
+    case 'calendar': return ['calendar.schedules.list', range];
+    case 'meeting': return ['meeting.list', { ...range, limit: 1 }];
+    case 'chat': return ['chat.groups.list', range];
+  }
+}
 
 function binary(): string {
   const name = process.platform === 'win32' ? 'wecom-cli.exe' : 'wecom-cli';
@@ -41,18 +59,19 @@ function binary(): string {
 
 // Same signed exchange as @wecom/cli auth init. Using its documented token
 // environment keeps the bot secret out of argv and the user's CLI profile.
-async function authenticate(botId: string, secret: string): Promise<string> {
+async function authenticate(botId: string, secret: string, bindSource: 1 | 2 = 1, signal?: AbortSignal): Promise<string> {
   const time = Math.floor(Date.now() / 1000);
   const nonce = `cli_${Date.now()}_${randomBytes(4).toString('hex')}`;
   const signature = sha256Hex(secret + botId + time + nonce);
+  const timeout = AbortSignal.timeout(15_000);
   const response = await fetch('https://qyapi.weixin.qq.com/cgi-bin/aibot/cli/get_cli_config', {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000),
+    method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ bot_id: botId, time, nonce, signature, bind_source: 1 }),
+    body: JSON.stringify({ bot_id: botId, time, nonce, signature, bind_source: bindSource }),
   });
   if (!response.ok) throw new Error(`企微授权失败 (HTTP ${response.status})`);
   const result = await response.json() as { errcode?: number; token?: string };
-  if (result.errcode || !result.token) throw new Error(`企微授权失败 (${result.errcode ?? 'no token'})，请检查机器人配置和企微授权。`);
+  if (result.errcode || typeof result.token !== 'string' || !result.token) throw new Error(`企微授权失败 (${result.errcode ?? 'no token'})，请检查机器人配置和企微授权。`);
   return result.token;
 }
 
@@ -130,9 +149,9 @@ export class WecomOfficialCli {
     return this.catalog;
   }
 
-  async discover(name?: string, definition?: string) {
+  async discover(name?: string, definition?: string, disabled: WecomCliService[] = []) {
     const list = await this.load();
-    if (!name) return list.map(({ name, description }) => ({ name, description }));
+    if (!name) return list.filter(s => !disabled.includes(s.name as WecomCliService)).map(({ name, description }) => ({ name, description }));
     const service = list.find(s => s.name === name);
     if (service) return service.methods.map(m => ({ ...m, tool: kind(m.name) }));
     await this.validate(name);
@@ -149,6 +168,34 @@ export class WecomOfficialCli {
   async validate(method: string, tool?: 'query' | 'execute') {
     if (!(await this.load()).some(s => s.methods.some(m => m.name === method))) throw new Error('未知或未开放的企微方法，请使用 discover 查询。');
     if (tool && tool !== kind(method)) throw new Error(`请使用 ${kind(method)} 调用 ${method}`);
+  }
+
+  // Settings only. CLI "auth show" checks local presence, even for an expired token.
+  async verifyScan(botId: string, secret: string, signal: AbortSignal) {
+    await authenticate(botId, secret, 2, signal);
+  }
+
+  async authorization(botId: string, secret: string) {
+    const token = await authenticate(botId, secret);
+    this.tokens.set(botId, { fingerprint: sha256Hex(secret), token: Promise.resolve(token) });
+    try {
+      const output = await isolated(dir => run(['identity', 'whoami', '--json', '{}'], dir, AbortSignal.timeout(15_000), token));
+      const identity = JSON.parse(output).extra_identity_context;
+      if (typeof identity === 'string') return identity.split(secret).join('[REDACTED]').slice(0, 4096);
+    } catch {
+      // The identity service may be unavailable even if the token exchange succeeded.
+    }
+    return null;
+  }
+
+  async verifyRead(service: WecomReadCheck, botId: string, botSecret: string, checkCurrent: () => void) {
+    const [method, params] = readCheck(service);
+    await this.validate(method, 'query');
+    await this.invoke({
+      botId, botSecret, checkCurrent, signal: AbortSignal.timeout(30_000),
+      resolveFile() { throw new Error('No files in WeCom access checks'); },
+    }, method, params);
+    checkCurrent();
   }
 
   private async token({ botId, botSecret }: WecomCliContext) {

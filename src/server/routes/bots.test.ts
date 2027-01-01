@@ -8,6 +8,8 @@ import { store as workspaceStore } from '../storage/sqlite-store.js';
 import { botService } from '../services/bot-service.js';
 import { chatService } from '../services/chat-service.js';
 import { wecomBotService } from '../services/wecom-bot-service.js';
+import { wecomScans } from '../services/wecom-scan.js';
+import { wecomOfficialCli } from '../services/wecom-official-cli.js';
 import { wecomUserResolver } from '../services/wecom-user-resolver.js';
 import { feishuBotService } from '../services/feishu-bot-service.js';
 import { PluginSettingsService } from '../services/plugin-settings-service.js';
@@ -36,6 +38,7 @@ function createMockRes(): {
   send(): void;
 } {
   const res = {
+    set() { return res; },
     statusCode: 200,
     jsonBody: undefined as unknown,
     status(code: number) {
@@ -131,6 +134,164 @@ describe('bots routes', { concurrency: false }, () => {
     feishuBotService.getBotStatus = originalGetBotStatusFeishu;
 
     chatService.scheduleRebuildsForBot = originalScheduleRebuildsForBot;
+  });
+
+  it('binds a verified scan once, redacts secrets and connects the new bot', async t => {
+    const routes = await importRouteHandlers();
+    let polls = 0;
+    t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+      if (url.startsWith('https://work.weixin.qq.com/ai/qc/generate?source=wecom_cli_external&plat=')) {
+        return Response.json({ data: { scode: 'poll-private', auth_url: 'https://work.weixin.qq.com/ai/qc/c?s=sample' } });
+      }
+      if (url === 'https://work.weixin.qq.com/ai/qc/query_result?scode=poll-private') {
+        return Response.json({ data: polls++ === 0 ? { status: 'init' } : {
+          status: 'success', bot_info: { botid: 'scanned-bot', secret: 'private-secret' },
+        } });
+      }
+      assert.equal(url, 'https://qyapi.weixin.qq.com/cgi-bin/aibot/cli/get_cli_config');
+      const request = JSON.parse(String(options.body));
+      assert.equal(request.bind_source, 2);
+      assert.equal(request.bot_id, 'scanned-bot');
+      return Response.json({ errcode: 0, token: 'private-token' });
+    });
+    const started = createMockRes();
+    await routes['/wecom/scan'].post({ body: {} }, started);
+    const { id } = started.jsonBody as { id: string };
+    assert.ok(id);
+    assert.doesNotMatch(JSON.stringify(started.jsonBody), /poll-private/);
+    const status = createMockRes();
+    await routes['/wecom/scan/status'].post({ body: { id } }, status);
+    assert.deepEqual(status.jsonBody, { state: 'waiting' });
+    await routes['/wecom/scan/status'].post({ body: { id } }, status);
+    assert.deepEqual(status.jsonBody, { state: 'ready', botId: 'scanned-bot' });
+    assert.equal(wecomScans.consume(id, 'different-target'), null);
+    const request = { body: { name: 'Scanned', wecomScanId: id, activeWorkspaceId: 'ws-1' } };
+    const saved = createMockRes();
+    let connected: string | undefined;
+    wecomBotService.connectBot = async bot => { connected = bot.id; };
+    await routes['/'].post(request, saved);
+    const { bot } = saved.jsonBody as { bot: { id: string } };
+    assert.equal(saved.statusCode, 201);
+    assert.equal(connected, bot.id);
+    assert.doesNotMatch(JSON.stringify(saved.jsonBody), /private-secret|private-token|poll-private/);
+    assert.equal(botService.getChannelSettings(bot.id).wecom?.botSecret, 'private-secret');
+    const replay = createMockRes();
+    await routes['/'].post(request, replay);
+    assert.equal(replay.statusCode, 400);
+    assert.equal(botService.listBots().length, 1);
+
+    const check = t.mock.method(wecomOfficialCli, 'authorization', async () => 'Access summary');
+    const access = createMockRes();
+    await routes['/:id/wecom/authorization'].post({ params: { id: bot.id } }, access);
+    assert.deepEqual(access.jsonBody, { verified: true, identity: 'Access summary' });
+    assert.deepEqual(check.mock.calls[0].arguments, ['scanned-bot', 'private-secret']);
+  });
+
+  it('only runs enabled fixed read checks, without returning business data or error details', async t => {
+    const routes = await importRouteHandlers();
+    const bot = createWeComBot();
+    const config = botService.getChannelSettings(bot.id).wecom!;
+    botService.updateChannelSettings(bot.id, 'wecom', { ...config, disabledServices: ['chat'] });
+    const invoke = t.mock.method(wecomOfficialCli, 'invoke', async (ctx, method, params) => {
+      ctx.checkCurrent();
+      if (method === 'mail.search') throw new Error('private error details');
+      if (method === 'todo.list') {
+        botService.updateChannelSettings(bot.id, 'wecom', { ...config, disabledServices: ['todo'] });
+      }
+      return { privateBusinessData: true, params };
+    });
+    async function check(service: string) {
+      const res = createMockRes();
+      await routes['/:id/wecom/authorization'].post({
+        params: { id: bot.id }, body: { service, method: 'mail.send', keywords: ['malicious-input'] },
+      }, res);
+      return res;
+    }
+    for (const service of ['chat', 'mail.send', 'constructor', 'smartsheet']) {
+      assert.equal((await check(service)).statusCode, 400);
+    }
+    assert.equal(invoke.mock.callCount(), 0);
+    const result = await check('contact');
+    assert.deepEqual(result.jsonBody, { verified: true, service: 'contact' });
+    const [ctx, method, params] = invoke.mock.calls[0].arguments;
+    assert.equal(method, 'contact.users.search');
+    assert.equal(ctx.botId, config.botId);
+    assert.doesNotMatch(JSON.stringify(params), /malicious-input/);
+    const failed = await check('mail');
+    assert.equal(failed.statusCode, 502);
+    assert.doesNotMatch(JSON.stringify(failed.jsonBody), /private/);
+    assert.equal((await check('todo')).statusCode, 502);
+  });
+
+  it('retries verification without reusing the QR code or releasing unverified credentials', async t => {
+    let queries = 0;
+    t.mock.method(globalThis, 'fetch', async (url: string) => {
+      if (url.includes('generate?')) {
+        return Response.json({ data: { scode: 'sc', auth_url: 'https://work.weixin.qq.com/ai/qc/c?s=example' } });
+      }
+      queries++;
+      return Response.json({ data: { status: 'success', bot_info: { botid: 'test-bot', secret: 'test-secret' } } });
+    });
+    let attempts = 0;
+    t.mock.method(wecomOfficialCli, 'verifyScan', async () => {
+      if (attempts++ === 0) throw new Error('offline');
+    });
+    const { id } = await wecomScans.create(null);
+    await assert.rejects(wecomScans.poll(id), /offline/);
+    assert.equal(wecomScans.consume(id, null), null);
+    assert.deepEqual(await wecomScans.poll(id), { state: 'ready', botId: 'test-bot' });
+    assert.equal(queries, 1);
+    assert.equal(attempts, 2);
+    assert.equal(wecomScans.consume(id, null)?.botId, 'test-bot');
+  });
+
+  it('rejects a cancelled scan even if an in-flight WeCom request succeeds', async t => {
+    const result = Promise.withResolvers<Response>();
+    t.mock.method(globalThis, 'fetch', async (url: string) => url.includes('generate?')
+      ? Response.json({ data: { scode: 'sc', auth_url: 'https://work.weixin.qq.com/ai/qc/c?s=example' } })
+      : result.promise);
+    const verify = t.mock.method(wecomOfficialCli, 'verifyScan', async () => {});
+    const { id } = await wecomScans.create(null);
+    const polling = wecomScans.poll(id);
+    wecomScans.cancel(id);
+    result.resolve(Response.json({ data: { status: 'success', bot_info: { botid: 'unused', secret: 'secret' } } }));
+    assert.deepEqual(await polling, { state: 'expired' });
+    assert.equal(verify.mock.callCount(), 0);
+    assert.equal(wecomScans.consume(id, null), null);
+  });
+
+  it('rejects QR redirects and never accepts a duplicate remote identity', async t => {
+    t.mock.method(globalThis, 'fetch', async () =>
+      Response.json({ data: { scode: 'poll', auth_url: 'https://example.org/ai/qc/c?s=sample' } }));
+    await assert.rejects(wecomScans.create(null), /Invalid WeCom scan URL/);
+    const original = createWeComBot();
+    const routes = await importRouteHandlers();
+    t.mock.method(wecomScans, 'consume', () => ({ botId: 'wecom-bot-id', botSecret: 'new-secret' }));
+    const result = createMockRes();
+    await routes['/'].post({ body: { name: 'Duplicate', wecomScanId: 'example' } }, result);
+    assert.equal(result.statusCode, 400);
+    assert.equal(botService.listBots().length, 1);
+    assert.equal(botService.getChannelSettings(original.id).wecom?.botSecret, 'wecom-bot-secret');
+  });
+
+  it('adds a scanned channel to an existing bot and retains restrictions when older clients edit credentials', async t => {
+    const routes = await importRouteHandlers();
+    const bot = botService.createBot({ name: 'Existing' });
+    t.mock.method(wecomScans, 'consume', () => ({ botId: 'scanned', botSecret: 'secret' }));
+    const connect = t.mock.method(wecomBotService, 'connectChannel', async () => {});
+    const params = { id: bot.id };
+    const result = createMockRes();
+    await routes['/:id'].put({ params, body: {
+      wecomScanId: 'ticket', channelSettings: { wecom: { disabledServices: ['contact'] } },
+    } }, result);
+    assert.equal(result.statusCode, 200);
+    assert.equal(connect.mock.callCount(), 1);
+    assert.equal(botService.getChannelSettings(bot.id).wecom?.botId, 'scanned');
+    await routes['/:id'].put({ params, body: {
+      channelSettings: { wecom: { botId: 'scanned', botSecret: true, enabled: true } },
+    } }, result);
+    assert.deepEqual(botService.getChannelSettings(bot.id).wecom?.disabledServices, ['contact']);
+    assert.equal(botService.getChannelSettings(bot.id).wecom?.botSecret, 'secret');
   });
 
   it('GET / returns a list of bots with redacted credentials', async () => {

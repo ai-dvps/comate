@@ -7,6 +7,7 @@ export type BotChannel = 'wecom' | 'feishu';
 export type BotRole = 'owner' | 'admin' | 'normal';
 
 export interface WeComChannelConfig {
+  disabledServices?: import('@comate/api-contracts').WecomCliService[];
   enabled?: boolean;
   botId?: string;
   botSecret?: string | true;
@@ -113,6 +114,7 @@ export interface BotUser {
 }
 
 export interface CreateBotInput {
+  wecomScanId?: string;
   name: string;
   activeWorkspaceId?: string;
   channelSettings?: BotChannelSettings;
@@ -122,6 +124,7 @@ export interface CreateBotInput {
 }
 
 export interface UpdateBotInput {
+  wecomScanId?: string;
   name?: string;
   activeWorkspaceId?: string | null;
   channelSettings?: BotChannelSettings;

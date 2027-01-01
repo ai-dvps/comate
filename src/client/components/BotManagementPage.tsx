@@ -17,15 +17,11 @@ import BotChannelsSection from './BotChannelsSection';
 import BotUserList from './BotUserList';
 import BotRolePermissions, { type BotRolePermissionsHandle } from './BotRolePermissions';
 import BotPersonaEditor, { type BotPersonaEditorHandle } from './BotPersonaEditor';
+import WecomScanDialog, { type WecomBinding } from './WecomScanDialog';
 import BotDangerSection from './BotDangerSection';
+import UnsavedChangesDialog from './UnsavedChangesDialog';
 import { emptyForm, botToForm, validateBotForm, buildCreateBotInput, buildUpdateBotInput, type BotFormData } from './bot-form-utils';
 import { filterBotsByName } from '../lib/bot-filter';
-
-const ENCRYPTED_CHANNEL_KEYS = ['botSecret', 'corpSecret', 'appSecret', 'encryptKey', 'verificationToken'];
-
-function getCredentialFieldKey(channelKey: 'wecom' | 'feishu', secretKey: string): string {
-  return channelKey + secretKey[0].toUpperCase() + secretKey.slice(1);
-}
 
 function deriveChannelPendingAction(
   pre: BotFormData | undefined,
@@ -93,7 +89,7 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
       fetchChannelCredentials,
       clearError,
     } = useBotStore();
-    const { workspaces, fetchWorkspaces } = useWorkspaceStore();
+    const { workspaces, activeWorkspaceId, fetchWorkspaces } = useWorkspaceStore();
 
     const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
@@ -106,7 +102,8 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
     const [showUnsavedDialog, setShowUnsavedDialog] = useState(false);
     const [pendingSwitchSource, setPendingSwitchSource] = useState<'manual' | 'filter' | null>(null);
     const [pageError, setPageError] = useState<string | null>(null);
-    const [revealedCredentials, setRevealedCredentials] = useState<Record<string, string>>({});
+    const [scanMode, setScanMode] = useState<'create' | 'channel' | null>(null);
+    const scannedBotId = useRef<string | null>(null);
     // Bumped on save/discard so secret inputs remount and drop their local
     // visibility/edited state instead of leaking it across form resets.
     const [formEpoch, setFormEpoch] = useState(0);
@@ -190,11 +187,11 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
       }
     }, [displayBots, selectedBotId]);
 
-    // Reset to General when switching bots.
+    // After a scan, keep the connection status and access controls in view.
     useEffect(() => {
-      setActiveSection('general');
+      setActiveSection(selectedBotId && selectedBotId === scannedBotId.current ? 'channels' : 'general');
+      if (scannedBotId.current !== selectedBotId) scannedBotId.current = null;
       setPageError(null);
-      setRevealedCredentials({});
       setIsPersonaDirty(false);
       setIsRolesDirty(false);
     }, [selectedBotId]);
@@ -238,37 +235,6 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
       const interval = setInterval(() => void poll(), 5000);
       return () => clearInterval(interval);
     }, [selectedBotId, tempBot, activeSection, fetchStatus, reconcilePendingActions]);
-
-    // Fetch saved channel credentials so secret fields are populated (masked) on open.
-    useEffect(() => {
-      if (!selectedBotId || tempBot?.id.startsWith('temp-') || activeSection !== 'channels') {
-        return;
-      }
-      const bot = selectedBot;
-      if (!bot) return;
-
-      void (async () => {
-        const nextRevealed: Record<string, string> = {};
-        for (const channelKey of ['wecom', 'feishu'] as const) {
-          const channel = bot.channelSettings[channelKey];
-          if (!channel?.enabled) continue;
-          const hasSavedSecret = ENCRYPTED_CHANNEL_KEYS.some(
-            (key) => channel[key as keyof typeof channel] === true,
-          );
-          if (!hasSavedSecret) continue;
-          const config = await fetchChannelCredentials(selectedBotId, channelKey);
-          if (!config) continue;
-          for (const secretKey of ENCRYPTED_CHANNEL_KEYS) {
-            const value = config[secretKey as keyof typeof config];
-            const originalValue = channel[secretKey as keyof typeof channel];
-            if (typeof value === 'string' && value.length > 0 && originalValue === true) {
-              nextRevealed[getCredentialFieldKey(channelKey, secretKey)] = value;
-            }
-          }
-        }
-        setRevealedCredentials(nextRevealed);
-      })();
-    }, [selectedBotId, tempBot, activeSection, selectedBot, fetchChannelCredentials]);
 
     const isBasicDirty = useCallback(() => {
       if (!selectedBotId) return false;
@@ -351,6 +317,7 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
         const input = buildUpdateBotInput(draft, selectedBot);
         const bot = await updateBot(selectedBotId, input);
         if (bot) {
+          scannedBotId.current = null;
           const postForm = botToForm(bot);
           setPendingChannelActions((prev) => ({
             wecom:
@@ -437,7 +404,6 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
         if (typeof value !== 'string') {
           return undefined;
         }
-        setRevealedCredentials((prev) => ({ ...prev, [fieldKey]: value }));
         return value;
       },
       [selectedBotId, fetchChannelCredentials, storeError, t],
@@ -589,16 +555,40 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
     const draft = selectedBotId ? drafts[selectedBotId] : null;
     const isNew = !!tempBot && selectedBotId === tempBot.id;
 
+    const scanTarget = scanMode === 'channel' && !isNew ? selectedBot : undefined;
+    const scanDraft = scanMode === 'channel' && draft ? draft : emptyForm();
+
+    async function bindWecom({ scanId, botId, name, activeWorkspaceId, disabled }: WecomBinding) {
+      const configured = { ...scanDraft, name, activeWorkspaceId, wecomEnabled: true,
+        wecomBotId: botId, wecomBotSecret: '', wecomBotName: scanDraft.wecomBotName || name, wecomDisabledServices: disabled };
+      const saved = scanTarget
+        ? await updateBot(scanTarget.id, { wecomScanId: scanId, channelSettings: { wecom: { disabledServices: disabled } } })
+        : await createBot({ ...buildCreateBotInput(configured), wecomScanId: scanId });
+      if (!saved) throw new Error(useBotStore.getState().error || t('bots.scan.failed'));
+
+      scannedBotId.current = saved.id;
+      setSearchQuery('');
+      setTempBot(null);
+      setSelectedBotId(saved.id);
+      setActiveSection('channels');
+      setFormEpoch(n => n + 1);
+      setSnapshots(prev => ({ ...prev, [saved.id]: botToForm(saved) }));
+      setDrafts(prev => ({ ...prev, [saved.id]: botToForm(saved) }));
+      setPageError(null);
+      setScanMode(null);
+      void fetchStatus(saved.id);
+    }
+
     const footer = (
       <>
-        <span className="text-[11px] text-text-tertiary">
+        <span className="min-w-0 text-[11px] text-text-tertiary [overflow-wrap:anywhere]">
           {pageError ? (
             <span className="text-destructive">{pageError}</span>
           ) : isDirty() ? (
             t('unsavedDialog.message')
           ) : null}
         </span>
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={handleDiscardAll}
@@ -670,7 +660,13 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
               pendingActions={pendingChannelActions}
               onReconnect={handleReconnectChannel}
               onRevealCredential={handleRevealCredential}
-              revealedCredentials={revealedCredentials}
+              onScan={() => {
+                const invalid = isNew && validateBotForm({ ...draft, name: draft.name || 'WeCom', wecomEnabled: false }, false, t);
+                if (invalid) setPageError(invalid);
+                else setScanMode('channel');
+              }}
+              scanDisabled={!isNew && isDirty()}
+              justScanned={selectedBotId === scannedBotId.current}
               secretsResetKey={`${selectedBot.id}:${formEpoch}`}
             />
           )}
@@ -734,9 +730,14 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
           selectedBotId={selectedBotId}
           onSelectBot={handleSelectBot}
           onCreateBot={handleCreateBot}
+          onScanWecom={() => setScanMode('create')}
+          scanDisabled={isDirty() || isSaving}
           sections={sections}
           activeSection={activeSection}
-          onSelectSection={(id) => setActiveSection(id as BotSectionId)}
+          onSelectSection={(id) => {
+            if (id !== 'channels') scannedBotId.current = null;
+            setActiveSection(id as BotSectionId);
+          }}
           footer={footer}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
@@ -753,53 +754,29 @@ const BotManagementPage = forwardRef<BotManagementPageHandle, BotManagementPageP
           {renderContent()}
         </BotTabShell>
 
-        {showUnsavedDialog && (
-          <div className="fixed top-11 inset-x-0 bottom-0 z-[60] flex items-center justify-center">
-            <div className="absolute inset-0 bg-overlay/60 backdrop-blur-sm" onClick={handleDialogKeepEditing} />
-            <div className="relative bg-surface border border-border rounded-xl shadow-2xl p-6 max-w-sm w-full mx-4">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
-                <div>
-                  <h3 className="text-sm font-medium text-text-primary">{t('unsavedDialog.title')}</h3>
-                  <p className="text-xs text-text-secondary mt-1">{t('unsavedDialog.message')}</p>
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 mt-5">
-                {pendingSwitchSource !== 'filter' && (
-                  <button
-                    type="button"
-                    onClick={handleDialogKeepEditing}
-                    className="px-4 py-2 text-xs font-medium text-text-secondary hover:text-text-primary bg-surface-hover hover:bg-surface-active rounded-lg transition-colors"
-                  >
-                    {t('unsavedDialog.keepEditing')}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleDialogDiscard}
-                  className="px-4 py-2 text-xs font-medium text-text-secondary hover:text-text-primary bg-surface-hover hover:bg-surface-active rounded-lg transition-colors"
-                >
-                  {t('unsavedDialog.discard')}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDialogSave}
-                  disabled={isSaving}
-                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-accent hover:bg-accent-hover disabled:opacity-50 text-accent-foreground rounded-lg transition-colors"
-                >
-                  {isSaving ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      {t('unsavedDialog.saving')}
-                    </>
-                  ) : (
-                    t('unsavedDialog.saveChanges')
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
+        {scanMode && (
+          <WecomScanDialog
+            target={scanTarget ?? undefined}
+            bots={storeBots}
+            workspaces={workspaces}
+            initialName={scanDraft.name}
+            initialWorkspace={scanDraft.activeWorkspaceId || activeWorkspaceId || ''}
+            initialDisabled={scanDraft.wecomDisabledServices}
+            onBind={bindWecom}
+            onClose={() => setScanMode(null)}
+          />
         )}
+
+        <UnsavedChangesDialog
+          isOpen={showUnsavedDialog}
+          title={t('unsavedDialog.title')}
+          message={t('unsavedDialog.message')}
+          onKeepEditing={handleDialogKeepEditing}
+          onDiscard={handleDialogDiscard}
+          onSave={handleDialogSave}
+          isSaving={isSaving}
+          showKeepEditing={pendingSwitchSource !== 'filter'}
+        />
       </>
     );
   },

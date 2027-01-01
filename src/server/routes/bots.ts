@@ -1,7 +1,10 @@
 import { Router } from 'express';
+import { WECOM_READ_CHECKS } from '@comate/api-contracts';
 import { botService } from '../services/bot-service.js';
 import { chatService } from '../services/chat-service.js';
 import { wecomBotService } from '../services/wecom-bot-service.js';
+import { wecomScans } from '../services/wecom-scan.js';
+import { wecomOfficialCli } from '../services/wecom-official-cli.js';
 import { feishuBotService } from '../services/feishu-bot-service.js';
 import { BotMigrationService } from '../services/bot-migration-service.js';
 import { createDefaultBotRolePolicy } from '../services/bot-access-policy.js';
@@ -115,6 +118,8 @@ function resolveSentinelCredentials(
     if (!incoming) continue;
     const current = existing[channel] ?? {};
     const merged: Record<string, unknown> = {};
+    // Older desktop clients do not include the per-service limits.
+    if (channel === 'wecom' && existing.wecom?.disabledServices) merged.disabledServices = existing.wecom.disabledServices;
     for (const [key, value] of Object.entries(incoming)) {
       if (ENCRYPTED_CHANNEL_KEYS.includes(key) && value === true) {
         merged[key] = (current as Record<string, unknown>)[key];
@@ -127,10 +132,91 @@ function resolveSentinelCredentials(
   return result;
 }
 
+// Only the desktop settings UI can start/claim scans. Never send the poll code,
+// CLI token or channel secret to the renderer as part of the scan response.
+router.post('/wecom/scan', async (req, res) => {
+  const target = req.body?.target ?? null;
+  if (target !== null && (typeof target !== 'string' || !botService.getBot(target))) {
+    res.status(404).json({ error: 'Bot not found' });
+    return;
+  }
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json(await wecomScans.create(target));
+  } catch {
+    res.status(502).json({ error: 'WeCom QR unavailable' });
+  }
+});
+
+router.post('/wecom/scan/status', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json(await wecomScans.poll(req.body?.id));
+  } catch {
+    res.status(502).json({ error: 'WeCom scan check failed' });
+  }
+});
+
+router.delete('/wecom/scan', (req, res) => {
+  wecomScans.cancel(req.body?.id);
+  res.sendStatus(204);
+});
+
+router.post('/:id/wecom/authorization', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const config = botService.getChannelSettings(req.params.id).wecom;
+  if (!config?.enabled || !config.botId || !config.botSecret) {
+    res.status(409).json({ error: 'WeCom is not configured' });
+    return;
+  }
+  if (req.body?.service !== undefined) {
+    const service = WECOM_READ_CHECKS.find(key => key === req.body.service);
+    if (!service || config.disabledServices?.includes(service)) {
+      res.status(400).json({ error: 'Unavailable WeCom read check' });
+      return;
+    }
+    const checkCurrent = () => {
+      const current = botService.getChannelSettings(req.params.id).wecom;
+      if (!current?.enabled || current.botId !== config.botId || current.botSecret !== config.botSecret ||
+          current.disabledServices?.includes(service)) throw new Error('WeCom settings changed');
+    };
+    try {
+      await wecomOfficialCli.verifyRead(service, config.botId, config.botSecret, checkCurrent);
+      res.json({ verified: true, service });
+    } catch {
+      // The CLI response and any business errors may contain private data.
+      res.status(502).json({ error: 'WeCom read check failed' });
+    }
+    return;
+  }
+  try {
+    const identity = await wecomOfficialCli.authorization(config.botId, config.botSecret);
+    res.json({ verified: true, identity });
+  } catch {
+    res.status(502).json({ error: 'Could not verify WeCom credentials' });
+  }
+});
+
+function applyWecomScan(scanId: unknown, target: string | null, channels: BotChannelSettings | undefined) {
+  if (scanId === undefined) return channels;
+  const credentials = typeof scanId === 'string' && wecomScans.consume(scanId, target);
+  if (!credentials) throw new BotValidationError('WeCom scan expired or invalid');
+  const current = target ? botService.getChannelSettings(target).wecom : undefined;
+  if (current?.botId && current.botId !== credentials.botId) {
+    throw new BotValidationError('This channel already belongs to a different WeCom bot');
+  }
+  if (botService.listBots().some(b => b.id !== target &&
+      botService.getChannelSettings(b.id).wecom?.botId === credentials.botId)) {
+    throw new BotValidationError('WeCom bot already linked');
+  }
+  return { ...channels, wecom: { ...current, ...channels?.wecom, ...credentials, enabled: true } };
+}
+
 // POST /api/bots
 router.post('/', async (req, res) => {
   try {
     const body = req.body as CreateBotInput & {
+      wecomScanId?: string;
       channelSettings?: BotChannelSettings;
       rolePolicy?: import('../models/bot.js').BotRolePolicy;
       rolePersonas?: Partial<Record<import('../models/bot.js').BotRoleKey, import('../models/bot.js').BotPersona>>;
@@ -140,7 +226,8 @@ router.post('/', async (req, res) => {
       return;
     }
 
-    const { channelSettings, rolePolicy, rolePersonas, ...botInput } = body;
+    const { channelSettings: inputChannels, wecomScanId, rolePolicy, rolePersonas, ...botInput } = body;
+    const channelSettings = applyWecomScan(wecomScanId, null, inputChannels);
 
     if (channelSettings) {
       const errors = botService.validateCredentials(channelSettings);
@@ -198,11 +285,13 @@ router.get('/:id', (req, res) => {
 router.put('/:id', async (req, res) => {
   try {
     const body = req.body as UpdateBotInput & {
+      wecomScanId?: string;
       channelSettings?: BotChannelSettings;
       rolePolicy?: import('../models/bot.js').BotRolePolicy;
       rolePersonas?: Partial<Record<import('../models/bot.js').BotRoleKey, import('../models/bot.js').BotPersona>> | null;
     };
-    const { channelSettings, rolePolicy, rolePersonas, ...botInput } = body;
+    const { channelSettings: inputChannels, wecomScanId, rolePolicy, rolePersonas, ...botInput } = body;
+    const channelSettings = applyWecomScan(wecomScanId, req.params.id, inputChannels);
 
     let preUpdateSettingsSnapshot: BotChannelSettings | undefined;
     let preUpdateActiveWorkspaceIdSnapshot: string | null | undefined;

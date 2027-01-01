@@ -1,10 +1,12 @@
 import type { Bot, CreateBotInput, UpdateBotInput } from '../stores/bot-store';
 import type { TFunction } from 'i18next';
+import type { WecomCliService } from '@comate/api-contracts';
 
 export interface BotFormData {
   name: string;
   activeWorkspaceId: string;
   wecomEnabled: boolean;
+  wecomDisabledServices?: WecomCliService[];
   wecomBotId: string;
   wecomBotSecret: string;
   wecomBotName: string;
@@ -46,6 +48,7 @@ export function botToForm(bot: Bot): BotFormData {
     name: bot.name,
     activeWorkspaceId: bot.activeWorkspaceId || '',
     wecomEnabled: !!wecom?.enabled,
+    wecomDisabledServices: wecom?.disabledServices ?? [],
     wecomBotId: typeof wecom?.botId === 'string' ? wecom.botId : '',
     wecomBotSecret: typeof wecom?.botSecret === 'string' ? wecom.botSecret : '',
     wecomBotName: typeof wecom?.botName === 'string' ? wecom.botName : '',
@@ -80,6 +83,7 @@ export function buildCreateBotInput(form: BotFormData): CreateBotInput {
   if (form.wecomEnabled) {
     channelSettings.wecom = {
       enabled: true,
+      disabledServices: form.wecomDisabledServices,
       botId: form.wecomBotId.trim(),
       botName: form.wecomBotName.trim() || undefined,
       corpId: form.wecomCorpId.trim() || undefined,
@@ -131,6 +135,7 @@ export function buildUpdateBotInput(
   if (form.wecomEnabled) {
     channelSettings.wecom = {
       enabled: true,
+      disabledServices: form.wecomDisabledServices,
       botId: form.wecomBotId.trim(),
       botName: form.wecomBotName.trim() || undefined,
       corpId: form.wecomCorpId.trim() || undefined,
@@ -146,6 +151,7 @@ export function buildUpdateBotInput(
   } else if (original?.channelSettings.wecom?.enabled) {
     channelSettings.wecom = {
       enabled: false,
+      disabledServices: form.wecomDisabledServices,
       botId: original.channelSettings.wecom.botId,
       botName: original.channelSettings.wecom.botName,
       corpId: original.channelSettings.wecom.corpId,

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { isSecretSet } from './bot-form-utils';
 
 interface SecretInputProps {
@@ -13,7 +14,9 @@ interface SecretInputProps {
 }
 
 export default function SecretInput({ id, label, value, placeholder, original, onChange, onReveal }: SecretInputProps) {
+  const { t } = useTranslation('settings');
   const [show, setShow] = useState(false);
+  const toggleLabel = t(show ? 'bots.hideSecret' : 'bots.showSecret', { label });
   const [revealed, setRevealed] = useState<string | null>(null);
   const [isRevealing, setIsRevealing] = useState(false);
   // Once the user edits the field, the draft value is shown verbatim — including
@@ -35,8 +38,8 @@ export default function SecretInput({ id, label, value, placeholder, original, o
           setRevealed(plaintext);
           setEdited(false);
           setShow(true);
-          return;
         }
+          return;
       } finally {
         setIsRevealing(false);
       }
@@ -45,8 +48,8 @@ export default function SecretInput({ id, label, value, placeholder, original, o
   };
 
   return (
-    <div>
-      <label className="block text-[11px] font-medium text-text-tertiary mb-1">{label}</label>
+    <div className="min-w-0">
+      <label htmlFor={id} className="block text-[11px] font-medium text-text-tertiary mb-1">{label}</label>
       <div className="flex gap-2">
         <input
           id={id}
@@ -58,13 +61,15 @@ export default function SecretInput({ id, label, value, placeholder, original, o
             onChange(e.target.value);
           }}
           placeholder={isSet ? '••••••••' : placeholder}
-          className="flex-1 px-3 py-2 text-sm bg-bg border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
+          className="min-w-0 flex-1 px-3 py-2 text-sm bg-bg border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary"
         />
         <button
           type="button"
+          aria-label={toggleLabel}
+          title={toggleLabel}
           onClick={() => void handleToggle()}
           disabled={isRevealing}
-          className="p-2 rounded-lg border border-border hover:bg-surface-hover text-text-tertiary transition-colors disabled:opacity-50"
+          className="shrink-0 p-2 rounded-lg border border-border hover:bg-surface-hover text-text-tertiary transition-colors disabled:opacity-50"
         >
           {isRevealing ? (
             <Loader2 className="w-4 h-4 animate-spin" />

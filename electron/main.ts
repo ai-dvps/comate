@@ -667,6 +667,9 @@ function registerIpcHandlers(): void {
     }
   });
 
+  // Fixed application launcher; do not accept arbitrary external protocols.
+  ipcMain.handle('comate:open-wecom', () => shell.openExternal('wxwork://'));
+
   // lib.rs open_url: http(s) only, system browser.
   ipcMain.handle('comate:open-url', async (_event, url: unknown) => {
     if (typeof url !== 'string' || (!url.startsWith('http://') && !url.startsWith('https://'))) {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import ModalOverlay from './ModalOverlay'
 
 import type { PromptImageDraft } from '../lib/image-input'
 
@@ -137,7 +138,7 @@ export default function PromptImageRail({
         </div>
       )}
       {preview && (
-        <div
+        <ModalOverlay
           role="dialog"
           aria-modal="true"
           aria-label={preview.name}
@@ -148,7 +149,7 @@ export default function PromptImageRail({
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closePreview()
           }}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-6 outline-none"
+          className="z-[100] flex items-center justify-center bg-black/75 p-6 outline-none"
           ref={(element) => element?.focus()}
         >
           <img
@@ -165,7 +166,7 @@ export default function PromptImageRail({
           >
             <X className="h-5 w-5" />
           </button>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   )

@@ -451,7 +451,7 @@ const BotRolePermissions = forwardRef<BotRolePermissionsHandle, BotRolePermissio
                       setDuplicateRejected(false);
                     }}
                     placeholder={t('bots.rolePermissions.passlistAddPlaceholder')}
-                    className="flex-1 px-3 py-1.5 text-sm bg-bg border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary font-mono text-[12px]"
+                    className="min-w-0 flex-1 px-3 py-1.5 text-sm bg-bg border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary placeholder:text-text-tertiary font-mono text-[12px]"
                   />
                   <button
                     type="button"
@@ -657,7 +657,7 @@ const BotRolePermissions = forwardRef<BotRolePermissionsHandle, BotRolePermissio
                   value={disableSelection}
                   onChange={(e) => setDisableSelection(e.target.value)}
                   aria-label={t('bots.rolePermissions.skillsDisablePlaceholder')}
-                  className="flex-1 px-3 py-1.5 text-sm bg-bg border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary"
+                  className="min-w-0 flex-1 px-3 py-1.5 text-sm bg-bg border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary"
                 >
                   <option value="">{t('bots.rolePermissions.skillsDisablePlaceholder')}</option>
                   {disableCandidates.map((name) => (

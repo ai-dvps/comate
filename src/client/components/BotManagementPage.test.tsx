@@ -251,8 +251,7 @@ describe('BotManagementPage', () => {
     await waitFor(() => expect(screen.getByText('WeCom')).toBeInTheDocument());
 
     // Enable WeCom.
-    const toggles = screen.getAllByRole('button', { name: /WeCom|Feishu/i });
-    fireEvent.click(toggles[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Enable WeCom' }));
 
     await waitFor(() => expect(screen.getByPlaceholderText('your-bot-id')).toBeInTheDocument());
 
@@ -280,7 +279,7 @@ describe('BotManagementPage', () => {
     vi.unstubAllGlobals();
   });
 
-  it('populates saved WeCom credentials when opening the Channels section', async () => {
+  it('only fetches a saved WeCom secret on explicit reveal', async () => {
     const fetchChannelCredentials = vi.fn().mockResolvedValue({ botSecret: 'saved-wecom-secret' });
     (useBotStore as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
       ...mockState,
@@ -300,13 +299,12 @@ describe('BotManagementPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Channels/i }));
 
-    await waitFor(() => {
-      expect(fetchChannelCredentials).toHaveBeenCalledWith('bot-1', 'wecom');
-    });
-
-    const secretInput = screen.getByDisplayValue('saved-wecom-secret') as HTMLInputElement;
-    expect(secretInput).toBeInTheDocument();
-    expect(secretInput.type).toBe('password');
+    expect(fetchChannelCredentials).not.toHaveBeenCalled();
+    const input = screen.getByLabelText('Bot Secret');
+    expect(input).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show Bot Secret' }));
+    expect(await screen.findByDisplayValue('saved-wecom-secret')).toHaveAttribute('type', 'text');
+    expect(fetchChannelCredentials).toHaveBeenCalledWith('bot-1', 'wecom');
   });
 
   it('clears the reconnecting hint after save even when the polled status is unchanged', async () => {

@@ -106,6 +106,28 @@ it('binds the real bot credentials and passes structured arguments to the offici
   assert.deepEqual(input, params);
 });
 
+it('enforces per-bot CLI service limits before approval, during approval and for exports', async t => {
+  const invoke = t.mock.method(wecomOfficialCli, 'invoke', async () => ({}));
+  const config = botService.getChannelSettings(botId).wecom!;
+  function restrict() {
+    botService.updateChannelSettings(botId, 'wecom', { ...config, disabledServices: ['contact', 'smartsheet'] });
+  }
+  const contact = { method: 'contact.users.search', params: { keywords: ['person'] } };
+  onApproval = restrict;
+  assert.equal((await post('query', contact)).result.isError, true);
+  onApproval = () => {};
+  const services = JSON.parse((await post('discover')).text);
+  assert.equal(services.some((service: { name: string }) => service.name === 'contact'), false);
+  assert.equal((await post('discover', { name: 'contact.users.search' })).result.isError, true);
+  assert.equal((await post('export_excel', { docid: 'fixture' })).result.isError, true);
+  assert.equal((await post('execute', { method: 'smartsheet.records.add', params: {} })).result.isError, true);
+  assert.equal((await post('query', contact)).result.isError, true);
+  assert.equal(invoke.mock.callCount(), 0);
+  botService.updateChannelSettings(botId, 'wecom', config);
+  await post('query', contact);
+  assert.equal(invoke.mock.callCount(), 1);
+});
+
 it('uses the authenticated sender, sends to self and queues cross-user messages', async t => {
   const send = t.mock.method(wecomBotService, 'sendDirectMessage', async () => {});
   const bob = participant('bob');

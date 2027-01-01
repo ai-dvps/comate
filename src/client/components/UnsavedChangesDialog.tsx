@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Save, AlertTriangle, Loader2 } from 'lucide-react';
+import ModalOverlay from './ModalOverlay';
 
 interface UnsavedChangesDialogProps {
   isOpen: boolean;
@@ -10,6 +11,7 @@ interface UnsavedChangesDialogProps {
   onDiscard: () => void;
   onKeepEditing: () => void;
   isSaving?: boolean;
+  showKeepEditing?: boolean;
 }
 
 export default function UnsavedChangesDialog({
@@ -20,6 +22,7 @@ export default function UnsavedChangesDialog({
   onDiscard,
   onKeepEditing,
   isSaving = false,
+  showKeepEditing = true,
 }: UnsavedChangesDialogProps) {
   const { t } = useTranslation('settings');
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -45,7 +48,7 @@ export default function UnsavedChangesDialog({
     if (e.key === 'Escape') {
       e.stopPropagation();
       onKeepEditing();
-    } else if (e.key === 'Enter' && !isSaving) {
+    } else if (e.key === 'Enter' && e.target === e.currentTarget && !isSaving) {
       e.stopPropagation();
       void onSave();
     }
@@ -56,7 +59,7 @@ export default function UnsavedChangesDialog({
   };
 
   return (
-    <div data-modal-overlay="" className="fixed inset-0 z-[60] flex items-center justify-center">
+    <ModalOverlay className="z-[60] flex items-center justify-center">
       <div className="absolute inset-0 bg-overlay/60 backdrop-blur-sm" onClick={onKeepEditing} />
       <div
         ref={dialogRef}
@@ -75,20 +78,22 @@ export default function UnsavedChangesDialog({
             <p className="text-xs text-text-secondary mt-1">{message}</p>
           </div>
         </div>
-        <div className="flex justify-end gap-2 mt-5">
-          <button
-            type="button"
-            onClick={onKeepEditing}
-            disabled={isSaving}
-            className="px-4 py-2 text-xs font-medium text-text-secondary hover:text-text-primary bg-surface-hover hover:bg-surface-active disabled:opacity-50 rounded-lg transition-colors"
-          >
-            {t('unsavedDialog.keepEditing')}
-          </button>
+        <div className="flex flex-wrap justify-end gap-2 mt-5">
+          {showKeepEditing && (
+            <button
+              type="button"
+              onClick={onKeepEditing}
+              disabled={isSaving}
+              className="px-3 py-2 text-xs font-medium text-text-secondary hover:text-text-primary bg-surface-hover hover:bg-surface-active disabled:opacity-50 rounded-lg transition-colors"
+            >
+              {t('unsavedDialog.keepEditing')}
+            </button>
+          )}
           <button
             type="button"
             onClick={onDiscard}
             disabled={isSaving}
-            className="px-4 py-2 text-xs font-medium text-text-secondary hover:text-text-primary bg-surface-hover hover:bg-surface-active disabled:opacity-50 rounded-lg transition-colors"
+            className="px-3 py-2 text-xs font-medium text-text-secondary hover:text-text-primary bg-surface-hover hover:bg-surface-active disabled:opacity-50 rounded-lg transition-colors"
           >
             {t('unsavedDialog.discard')}
           </button>
@@ -96,7 +101,7 @@ export default function UnsavedChangesDialog({
             type="button"
             onClick={() => void onSave()}
             disabled={isSaving}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-accent hover:bg-accent-hover disabled:opacity-50 text-accent-foreground rounded-lg transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-accent hover:bg-accent-hover disabled:opacity-50 text-accent-foreground rounded-lg transition-colors"
           >
             {isSaving ? (
               <>
@@ -112,6 +117,6 @@ export default function UnsavedChangesDialog({
           </button>
         </div>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }

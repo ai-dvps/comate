@@ -6,6 +6,7 @@ export type BotChannelKey = 'wecom' | 'feishu';
 export type BotRoleKey = 'owner' | 'admin' | 'normal';
 
 export interface WeComChannelConfig {
+  disabledServices?: import('@comate/api-contracts').WecomCliService[];
   botId?: string;
   botSecret?: string;
   botName?: string;

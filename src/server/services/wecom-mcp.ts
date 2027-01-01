@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { WecomCliService } from '@comate/api-contracts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -37,12 +38,16 @@ async function resolveSession(auth: ResolvedAudienceToken) {
   const privileged = isOwnerOrAdmin(role);
   const paths = createPathPolicyContext(workspace, userId, [], privileged,
     ['.credentials.json', ...(workspace.settings.sensitiveFileDenylist ?? [])]);
-  function checkCurrent() {
+  function checkCurrent(method?: string) {
     const current = binding(auth);
     if (!current || current.owner.id !== owner.id || current.userId !== userId || current.role !== role ||
         current.config.botId !== config.botId || current.config.botSecret !== config.botSecret) {
       throw new Error('企微会话或权限已变更，请重新发起操作');
     }
+    if (method && current.config.disabledServices?.includes(method.split('.')[0] as WecomCliService)) {
+      throw new Error('此机器人已在 Comate 中禁用该企微能力。');
+    }
+    return current.config.disabledServices;
   }
 
   function resolveFile(file: string) {
@@ -90,8 +95,9 @@ async function resolveSession(auth: ResolvedAudienceToken) {
   function caller(signal: AbortSignal) {
     return (method: string, params: Params) => {
       if (!config.botId || !config.botSecret) throw new Error('请先在 Comate 中配置企微机器人');
+      checkCurrent(method);
       return wecomOfficialCli.invoke({
-        botId: config.botId, botSecret: config.botSecret, checkCurrent, resolveFile, signal,
+        botId: config.botId, botSecret: config.botSecret, checkCurrent: () => checkCurrent(method), resolveFile, signal,
       }, method, params);
     };
   }
@@ -103,9 +109,10 @@ async function resolveSession(auth: ResolvedAudienceToken) {
     };
     check();
     const data = await exportSmartsheetWorkbook(caller(signal), docid);
-    checkCurrent();
+    checkCurrent('smartsheet');
     check();
     await mkdir(paths.userDir, { recursive: true });
+    checkCurrent('smartsheet');
     check();
     await writeFile(file, data, { mode: 0o600, flag: 'wx', signal });
     return { filePath: path.relative(paths.workspaceFolder, file), bytes: data.length };
@@ -136,8 +143,10 @@ export function createWecomMcpRouter(authorize: Authorize) {
             try {
               const args = input as z.infer<z.ZodObject<T>>;
               if (name === 'query' || name === 'execute') {
+                session.checkCurrent(String(input.method));
                 await wecomOfficialCli.validate(String(input.method), name);
               }
+              if (name === 'export_excel') session.checkCurrent('smartsheet');
               await authorize(id, name, args, signal);
               signal.throwIfAborted();
               session.checkCurrent();
@@ -160,7 +169,7 @@ export function createWecomMcpRouter(authorize: Authorize) {
       }, ({ docid }, signal) => session.exportExcel(docid, signal));
       tool('discover', '不传 name 列出企微服务。传服务名如 doc 列出方法，传方法如 doc.contents.get 查看参数，传 definition 展开嵌套的 $ref。', {
         name: required.optional(), definition: required.optional(),
-      }, ({ name, definition }) => wecomOfficialCli.discover(name, definition));
+      }, ({ name, definition }) => wecomOfficialCli.discover(name, definition, session.checkCurrent(name)));
       for (const name of ['query', 'execute'] as const) {
         tool(name, (name === 'query' ? '只读查询' : '执行写入') + '企微官方方法。method 和 params 见 discover，参数名用 snake_case。', {
           method: required, params: z.record(z.string(), z.unknown()),

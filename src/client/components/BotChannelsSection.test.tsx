@@ -245,10 +245,9 @@ describe('BotChannelsSection', () => {
       />,
     );
 
-    const buttons = screen.getAllByRole('button');
-    // The first eye button belongs to the WeCom Bot Secret input.
-    fireEvent.click(buttons[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Show Bot Secret' }));
     expect(onRevealCredential).toHaveBeenCalledWith('wecomBotSecret');
+    expect(await screen.findByDisplayValue('plain-secret')).toHaveAttribute('type', 'text');
   });
 
   it('preserves secret visibility and input focus across parent re-renders', () => {

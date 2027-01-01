@@ -1,5 +1,4 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Check, CheckCircle2, ChevronDown, Eye, EyeOff, Loader2, Plus, RefreshCw, Save, Server, Trash2, XCircle } from 'lucide-react'
 import { useProviderStore, type Provider, type ProviderAuthTokenRevealResult, type ProviderConfiguration, type ProviderFormData, type ProviderPreset } from '../stores/provider-store'
@@ -685,18 +684,16 @@ function ProviderEditor({ existing, draft, onChange, onDone, locked, setBusy }: 
           {store.isSaving ? t('providers.checkingHealth') : t('actions.save')}
         </button>
       </footer>
-      {createPortal(<>
-        <ConfirmDialog isOpen={Boolean(pendingPreset)} title={t('providers.discardPresetTitle')}
-          message={t('providers.discardPresetMessage')} confirmLabel={t('providers.applyPreset')} cancelLabel={t('actions.cancel')}
-          onConfirm={() => pendingPreset && applyPreset(pendingPreset)} onCancel={() => setPendingPreset(null)} />
-        <ConfirmDialog isOpen={Boolean(saveFailure)} title={t('providers.saveAnywayTitle')}
-          message={t('providers.saveAnywayNamedMessage', { reason: saveFailure })} confirmLabel={t('providers.saveAnywayConfirm')}
-          cancelLabel={t('actions.cancel')} onConfirm={() => { setSaveFailure(null); void save(true) }} onCancel={() => setSaveFailure(null)} />
-        <ConfirmDialog isOpen={deleteImpact !== null} title={t('providers.deleteConfirmTitle')}
-          message={t('providers.deleteConfirmAffectedMessage', { count: deleteImpact ?? 0 })}
-          confirmLabel={t('providers.delete')} cancelLabel={t('actions.cancel')}
-          onConfirm={() => void deleteProvider()} onCancel={() => setDeleteImpact(null)} />
-      </>, document.body)}
+      <ConfirmDialog isOpen={Boolean(pendingPreset)} title={t('providers.discardPresetTitle')}
+        message={t('providers.discardPresetMessage')} confirmLabel={t('providers.applyPreset')} cancelLabel={t('actions.cancel')}
+        onConfirm={() => pendingPreset && applyPreset(pendingPreset)} onCancel={() => setPendingPreset(null)} />
+      <ConfirmDialog isOpen={Boolean(saveFailure)} title={t('providers.saveAnywayTitle')}
+        message={t('providers.saveAnywayNamedMessage', { reason: saveFailure })} confirmLabel={t('providers.saveAnywayConfirm')}
+        cancelLabel={t('actions.cancel')} onConfirm={() => { setSaveFailure(null); void save(true) }} onCancel={() => setSaveFailure(null)} />
+      <ConfirmDialog isOpen={deleteImpact !== null} title={t('providers.deleteConfirmTitle')}
+        message={t('providers.deleteConfirmAffectedMessage', { count: deleteImpact ?? 0 })}
+        confirmLabel={t('providers.delete')} cancelLabel={t('actions.cancel')}
+        onConfirm={() => void deleteProvider()} onCancel={() => setDeleteImpact(null)} />
     </>
   )
 }

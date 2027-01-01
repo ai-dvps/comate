@@ -247,8 +247,8 @@ body[style*="col-resize"] :is(#agent-command-center-region,.desk-rail,#context-w
 .settings-content :where(input:not([type=checkbox],[type=range]),textarea,select) { border-radius: 8px }
 
 /* Settings lists and independently scrolling detail panels */
-.settings-page:is([data-settings-tab=backend],[data-settings-tab=providers]) .page-head,
-.settings-content > .settings-split { width: min(960px,100% - clamp(24px,6cqi,64px)); max-width: none }
+.settings-page:is([data-settings-tab=backend],[data-settings-tab=providers],[data-settings-tab=bots],[data-settings-tab=workspace]) .page-head,
+.settings-content > :is(.settings-split,.settings-columns) { width: min(960px,100% - clamp(24px,6cqi,64px)); max-width: none }
 .settings-split { container: settings-split / inline-size }
 .settings-split-grid { display: grid; grid-template-columns: clamp(200px,24%,228px) minmax(0,1fr); min-height: 0; height: 100% }
 .settings-split-list { min-height: 0; overflow-y: auto; border-right: 1px solid var(--line); padding-right: 14px }
@@ -277,6 +277,13 @@ body[style*="col-resize"] :is(#agent-command-center-region,.desk-rail,#context-w
   .settings-choice { justify-content: center; padding: 12px 0 }
   .settings-choice-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
   .settings-choice:has(.settings-default-tag)::after { content: ''; position: absolute; right: 5px; top: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--brand) }
+}
+
+.settings-column-list { width: clamp(160px,24%,228px); border-right-width: 1px }
+.bot-channel-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)) }
+@container (max-width: 580px) {
+  .settings-columns { flex-direction: column }
+  .settings-column-list { width: 100%; max-height: 30%; border-right-width: 0; border-bottom-width: 1px }
 }
 
 .provider-settings .settings-choice-copy > :first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }

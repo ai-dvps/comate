@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Trash2, AlertTriangle, Loader2 } from 'lucide-react';
+import ModalOverlay from './ModalOverlay';
 
 interface BotDangerSectionProps {
   botName: string;
@@ -66,11 +67,10 @@ export default function BotDangerSection({ botName, onDelete, isLoading, error }
       </div>
 
       {showDialog && (
-        <div
+        <ModalOverlay
           role="dialog"
           aria-modal="true"
-          data-modal-overlay=""
-          className="fixed top-11 inset-x-0 bottom-0 z-[60] flex items-start justify-center pt-16"
+          className="z-[60] flex items-start justify-center pt-16"
         >
           <div className="absolute inset-0 bg-overlay/60 backdrop-blur-sm" onClick={() => setShowDialog(false)} />
           <div className="relative bg-surface border border-border rounded-xl shadow-2xl w-full max-w-md flex flex-col mx-4">
@@ -134,7 +134,7 @@ export default function BotDangerSection({ botName, onDelete, isLoading, error }
               </button>
             </div>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   );

@@ -27,6 +27,8 @@ const args = process.argv.slice(2);
 const token = process.env.WECOM_CLI_ACCESS_TOKEN;
 if (args[0] === 'schema') {
   console.log(JSON.stringify([{ name:'mail', methods:[{ name:'mail.send' }] }]));
+} else if (args[0] === 'identity' && args[1] === 'whoami') {
+  console.log(JSON.stringify({ extra_identity_context: 'Bot example ' + token + ' bot-secret' }));
 } else if (token === 'fixture-1') {
   console.log(JSON.stringify({ error: { code: 853004 } }));
   process.exitCode = 1;
@@ -80,4 +82,7 @@ if (args[0] === 'schema') {
   assert.equal(authCount, 4);
   await assert.rejects(cli.invoke(ctx, 'mail.send', { attachments: [{ file_path: '../secret' }] }), /forbidden file/);
   await assert.rejects(cli.invoke(ctx, 'mail.send', { output: '/tmp/file' }), /路径/);
+  const summary = await cli.authorization('a', secrets.a);
+  assert.equal(summary, 'Bot example [REDACTED] [REDACTED]');
+  assert.equal(authCount, 5);
 });

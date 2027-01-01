@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { ImageOff, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import ModalOverlay from './ModalOverlay'
 
 import type { RenderablePart } from './chat-message-adapter'
 
@@ -71,7 +72,7 @@ export default function HistoricalImageRail({ images }: { images: HistoricalImag
         })}
       </div>
       {preview && (
-        <div
+        <ModalOverlay
           role="dialog"
           aria-modal="true"
           aria-label={preview.image.name ?? t('imageInput.previewTitle')}
@@ -82,7 +83,7 @@ export default function HistoricalImageRail({ images }: { images: HistoricalImag
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closePreview()
           }}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-6 outline-none"
+          className="z-[100] flex items-center justify-center bg-black/75 p-6 outline-none"
           ref={(element) => element?.focus()}
         >
           <img
@@ -99,7 +100,7 @@ export default function HistoricalImageRail({ images }: { images: HistoricalImag
           >
             <X className="h-5 w-5" />
           </button>
-        </div>
+        </ModalOverlay>
       )}
     </>
   )

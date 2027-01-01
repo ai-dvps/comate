@@ -1,6 +1,19 @@
 import { z } from 'zod';
 export * from './mcp.js';
 
+/** WeCom services exposed through Comate's session-bound MCP, excluding message delivery. */
+export const WECOM_CLI_SERVICES = [
+  'contact', 'chat', 'doc', 'sheet', 'smartsheet', 'smartpage', 'slide',
+  'calendar', 'meeting', 'todo', 'mail', 'disk', 'media',
+] as const;
+export type WecomCliService = typeof WECOM_CLI_SERVICES[number];
+
+/** Read checks that require no user data, document IDs or write access as input. */
+export const WECOM_READ_CHECKS = [
+  'contact', 'doc', 'calendar', 'meeting', 'chat', 'disk', 'mail', 'todo',
+] as const satisfies readonly WecomCliService[];
+export type WecomReadCheck = typeof WECOM_READ_CHECKS[number];
+
 /** The only wire version understood by this release. Unknown versions fail closed. */
 export const CONTRACT_VERSION = 1 as const;
 export const contractVersionSchema = z.literal(CONTRACT_VERSION);

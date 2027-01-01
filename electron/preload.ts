@@ -96,6 +96,7 @@ const api = {
 
   /** Open an http/https URL in the system browser (validated main-side). */
   openUrl: (url: string): Promise<void> => ipcRenderer.invoke('comate:open-url', url),
+  openWecom: (): Promise<void> => ipcRenderer.invoke('comate:open-wecom'),
 
   /** Arms the shell's update quit grace before a relaunch. */
   prepareUpdaterRelaunch: (): Promise<void> =>
