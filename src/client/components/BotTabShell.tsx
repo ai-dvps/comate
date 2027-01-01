@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Bot, Search, X, QrCode } from 'lucide-react';
+import { Bot, Search, X, QrCode } from 'lucide-react';
 import type { Bot as BotType } from '../stores/bot-store';
 
 export interface BotSection {
@@ -12,15 +12,12 @@ interface BotTabShellProps {
   bots: BotType[];
   selectedBotId: string | null;
   onSelectBot: (id: string) => void;
-  onCreateBot: () => void;
-  onScanWecom?: () => void;
-  onScanFeishu?: () => void;
+  onScan: (channel: 'wecom' | 'feishu') => void;
   scanDisabled?: boolean;
   sections: BotSection[];
   activeSection: string;
   onSelectSection: (id: string) => void;
   footer?: React.ReactNode;
-  emptyState: React.ReactNode;
   children: React.ReactNode;
   searchQuery?: string;
   onSearchQueryChange?: (query: string) => void;
@@ -31,15 +28,12 @@ export default function BotTabShell({
   bots,
   selectedBotId,
   onSelectBot,
-  onCreateBot,
-  onScanWecom,
-  onScanFeishu,
+  onScan,
   scanDisabled,
   sections,
   activeSection,
   onSelectSection,
   footer,
-  emptyState,
   children,
   searchQuery = '',
   onSearchQueryChange,
@@ -55,7 +49,7 @@ export default function BotTabShell({
 
   // The right pane shows the empty state only when there are no bots at all.
   // When a filter hides every bot, the current selection stays visible on the right.
-  const isCompletelyEmpty = bots.length === 0 && searchQuery.trim() === '';
+  const isCompletelyEmpty = bots.length === 0 && !selectedBotId;
   const hasInputValue = inputValue.trim() !== '';
   const hasCommittedQuery = searchQuery.trim() !== '';
 
@@ -141,37 +135,26 @@ export default function BotTabShell({
               </div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onCreateBot}
-            className="mt-2 w-full flex items-center justify-center gap-1 px-3 py-2 rounded-lg text-[11px] font-medium text-text-secondary hover:text-text-primary border border-dashed border-border hover:border-border/80 hover:bg-surface-hover transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {t('bots.create')}
-          </button>
-          {onScanWecom && (
-            <button type="button" onClick={onScanWecom} disabled={scanDisabled}
+          {(['wecom', 'feishu'] as const).map((channel) => (
+            <button
+              key={channel}
+              type="button"
+              onClick={() => onScan(channel)}
+              disabled={scanDisabled}
               title={scanDisabled ? t('bots.scan.saveFirst') : undefined}
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent/10 px-2 py-2 text-[11px] font-medium text-accent hover:bg-accent/15 disabled:opacity-50">
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent/10 px-2 py-2 text-[11px] font-medium text-accent hover:bg-accent/15 disabled:opacity-50"
+            >
               <QrCode className="size-3.5 shrink-0" />
-              {t('bots.scan.create')}
+              {t(channel === 'wecom' ? 'bots.scan.create' : 'bots.fs.create')}
             </button>
-          )}
-          {onScanFeishu && (
-            <button type="button" onClick={onScanFeishu} disabled={scanDisabled}
-              title={scanDisabled ? t('bots.scan.saveFirst') : undefined}
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent/10 px-2 py-2 text-[11px] font-medium text-accent hover:bg-accent/15 disabled:opacity-50">
-              <QrCode className="size-3.5 shrink-0" />
-              {t('bots.fs.create')}
-            </button>
-          )}
+          ))}
         </div>
       </div>
 
       {/* Right column: settings content */}
       <div className="min-h-0 min-w-0 flex-1 flex flex-col overflow-hidden">
         {isCompletelyEmpty ? (
-          <div className="flex-1 overflow-y-auto p-6">{emptyState}</div>
+          <div className="flex-1 overflow-y-auto p-6"><BotEmptyState /></div>
         ) : (
           <>
             {/* Section tabs */}
@@ -205,7 +188,7 @@ export default function BotTabShell({
   );
 }
 
-export function BotEmptyState({ onCreateBot }: { onCreateBot: () => void }) {
+function BotEmptyState() {
   const { t } = useTranslation('settings');
 
   return (
@@ -213,15 +196,7 @@ export function BotEmptyState({ onCreateBot }: { onCreateBot: () => void }) {
       <div className="text-center py-12 border border-dashed border-border rounded-lg px-8 max-w-md">
         <Bot className="w-10 h-10 text-text-tertiary mx-auto mb-3" />
         <p className="text-sm text-text-secondary mb-1">{t('bots.emptyTitle')}</p>
-        <p className="text-xs text-text-tertiary mb-4">{t('bots.emptyDescription')}</p>
-        <button
-          type="button"
-          onClick={onCreateBot}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium bg-accent hover:bg-accent-hover text-accent-foreground rounded-lg transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          {t('bots.create')}
-        </button>
+        <p className="text-xs text-text-tertiary leading-relaxed">{t('bots.emptyDescription')}</p>
       </div>
     </div>
   );

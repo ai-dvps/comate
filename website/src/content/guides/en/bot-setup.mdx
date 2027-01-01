@@ -1,17 +1,29 @@
 ---
 title: Choose a platform
-description: Pick the chat app your team uses, connect Comate, check the channel owner and verify the first reply.
+description: Choose WeCom or Feishu in Comate and scan with that app to create and connect a bot.
 ---
+
+import BotScreenshot from '../../../components/BotScreenshot.astro';
+
+## Create a bot by scanning
+
+Open **Settings → Bots** and choose a platform below the bot list. All new bots start with a QR code. Comate saves the credentials and connects automatically after confirmation. Save or cancel any pending edits before starting a scan.
+
+<BotScreenshot name="botnew" alt="The WeCom and Feishu QR options in Bot settings" eager />
+
+To receive messages from both platforms with the same bot, select it and add the other platform under **Channels**. Using a QR button below the list creates a separate bot.
+
+> **Version note.** QR creation is available in development builds. For release 0.4.13, see the legacy steps in each platform guide.
 
 ## WeCom
 
-Create a smart robot in WeCom, choose a long connection in API mode, then enter the Bot ID and Secret in Comate.
+Select **Scan to create a WeCom bot**, choose an active workspace and services, then generate the code and scan it with WeCom. Have the intended owner send the first direct message before sharing the bot.
 
 [Set up a WeCom bot →](/comate/en/usage/bot-wecom/)
 
 ## Feishu
 
-In **Settings → Bots**, choose **Scan to create a Feishu bot**. Confirm in Feishu to connect automatically. Check the owner, review permissions and publish a menu for each teammate. For an existing app or a build without QR setup, enter the App ID and App Secret manually.
+Select **Scan to create a Feishu bot**, choose a workspace, fill in the bot profile and review permissions. Confirm in Feishu, check the owner and grants, then publish personalized menus.
 
 [Set up a Feishu bot →](/comate/en/usage/bot-feishu/)
 

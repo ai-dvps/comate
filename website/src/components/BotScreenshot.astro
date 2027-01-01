@@ -8,6 +8,7 @@ const feishu = (path: string) => `https://open.feishu.cn/document/${path}?lang=$
 const create = feishu('home/message-development-tutorial/turn-on-app-permissions');
 const sources = {
   'botnew': null,
+  'wecom-scan': null,
   'feishu-scan': null,
   'feishu-permissions': null,
   'feishu-menu': null,
@@ -31,7 +32,7 @@ const image = name === 'botnew' ? name : assets[`../assets/bots/${file}.webp`].d
 const source = sources[name];
 const provider = name.startsWith('wecom-') ? (zh ? '企业微信帮助中心' : 'WeCom Help Center') : (zh ? '飞书开放平台' : 'Feishu Open Platform');
 ---
-<figure class:list={{ scan: name === 'feishu-scan' }}>
+<figure class:list={{ scan: name.endsWith('-scan') }}>
   <Screen locale={locale} image={image} alt={alt} eager={eager} />
   <figcaption>
     <span>{alt}</span>

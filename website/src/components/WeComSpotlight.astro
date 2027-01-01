@@ -50,13 +50,13 @@ const examples = [
   <div class="copy">
     <h2 id="wecom" class="display section-title">{zh ? '一个机器人，各自的会话' : 'One bot, separate conversations'}</h2>
     <p>
-      {zh ? '团队共用一个企业微信机器人，Comate 按成员隔离对话上下文。每条私聊消息都会进入发送人当前的会话。你可以随时' : 'Share one WeCom bot across your team. Comate routes each direct message to the sender’s active session. You can '}
+      {zh ? '在 Comate 选好工作区，用企业微信扫码创建机器人。确认后自动接入。团队共用一个机器人，每条私聊消息都会进入发送人自己的会话。你可以随时' : 'Choose a workspace in Comate and scan with WeCom to create a bot. Comate connects it automatically and routes each direct message to the sender’s active session. You can '}
       <a href={getRelativeLocaleUrl(locale, '/usage/bot-chat/')}>{zh ? '新建或切换会话' : 'start or switch sessions'}</a>{zh ? '，同事的对话不受影响。' : ' without changing anyone else’s conversation.'}
     </p>
     <p>{zh ? '你可以让机器人主动提醒同事，也可以让它把文件发回自己的私聊。即使切换了会话，定时任务的结果仍会发给任务发起人。' : 'Review a reminder before the bot sends it to a teammate, or ask for a file in your own chat. Scheduled updates still go to the person who requested them, even after they switch sessions.'}</p>
     <div class="links">
       <a class="link-arrow" href={getRelativeLocaleUrl(locale, '/usage/bot-send/')}>{zh ? '查看发消息示例' : 'Messaging examples'}<Icon name="arrow-right" size={17}/></a>
-      <a class="link-arrow" href={getRelativeLocaleUrl(locale, '/usage/bot-wecom/')}>{zh ? '连接企业微信机器人' : 'Connect a WeCom bot'}<Icon name="arrow-right" size={17}/></a>
+      <a class="link-arrow" href={getRelativeLocaleUrl(locale, '/usage/bot-wecom/')}>{zh ? '扫码创建企微机器人' : 'Scan to create a WeCom bot'}<Icon name="arrow-right" size={17}/></a>
     </div>
   </div>
   <figure>

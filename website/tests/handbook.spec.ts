@@ -28,6 +28,9 @@ for (const lang of ['zh', 'en']) {
     await page.setViewportSize({ width: 375, height: 760 });
     for (const platform of ['wecom', 'feishu']) {
       await page.goto(base + 'bot-setup/');
+      await expect(page.locator('.lesson figure img')).toHaveAttribute('src', '/comate/images/guide/' + lang + '/botnew.webp');
+      await expect(page.locator('.lesson')).toContainText(lang === 'zh' ? '扫码创建企微机器人' : 'Scan to create a WeCom bot');
+      await expect(page.locator('.lesson')).toContainText(lang === 'zh' ? '扫码创建飞书机器人' : 'Scan to create a Feishu bot');
       await page.locator('.lesson a[href="' + base + 'bot-' + platform + '/"]').click();
       const wecom = platform === 'wecom';
       const sources = page.locator('.lesson figcaption a');
@@ -36,9 +39,10 @@ for (const lang of ['zh', 'en']) {
         await expect(source).toHaveAttribute('href', wecom ? /^https:\/\/work\.weixin\.qq\.com\// : /^https:\/\/open\.feishu\.cn\//);
       }
       const images = page.locator('.lesson figure img');
-      await expect(images).toHaveCount(wecom ? 5 : 10);
-      const firstStep = wecom ? 'create' : 'scan';
-      await expect(images.first()).toHaveAttribute('src', new RegExp(`/comate/_astro/${lang}-${platform}-${firstStep}\\.`));
+      await expect(images).toHaveCount(wecom ? 5 : 9);
+      await expect(page.locator('.lesson h2').first()).toHaveText(/扫码创建并自动接入|Scan to create and connect a bot/);
+      await expect(page.locator('.lesson')).not.toContainText(/Bots → Create Bot|设置 → 机器人 → 创建机器人/);
+      await expect(images.first()).toHaveAttribute('src', new RegExp(`/comate/_astro/${lang}-${platform}-scan\\.`));
       for (const image of await images.all()) {
         await image.evaluate((img: HTMLImageElement) => { img.loading = 'eager'; return img.decode(); });
         expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth === Number(img.getAttribute('width')))).toBe(true);

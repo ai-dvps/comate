@@ -195,85 +195,47 @@ describe('BotManagementPage', () => {
     });
   });
 
-  it('stages a new bot and removes it on Cancel', async () => {
-    vi.stubGlobal('crypto', { randomUUID: () => 'temp-uuid' });
-
-    await act(async () => {
-      renderWithI18n(<BotManagementPage />);
-    });
-
-    fireEvent.click(screen.getByText('Create Bot'));
-
-    await waitFor(() => {
-      expect(screen.getByText('New bot')).toBeInTheDocument();
-      expect(screen.getByText('Cancel')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByText('Cancel'));
-
-    await waitFor(() => {
-      expect(screen.queryByText('New bot')).not.toBeInTheDocument();
-      expect(screen.getByText('TeamBot')).toBeInTheDocument();
-    });
-
-    vi.unstubAllGlobals();
+  it.each(['WeCom', 'Feishu'])('offers %s scanning from an empty list and cancels without a draft', async (platform) => {
+    vi.mocked(useBotStore).mockReturnValue({ ...mockState, bots: [] });
+    renderWithI18n(<BotManagementPage />);
+    expect(screen.queryByRole('button', { name: 'Create Bot' })).not.toBeInTheDocument();
+    const action = `Scan to create a ${platform} bot`;
+    fireEvent.click(screen.getByRole('button', { name: action }));
+    const dialog = await screen.findByRole('dialog', { name: action });
+    expect(screen.getByRole('combobox', { name: 'Active workspace' })).toBeInTheDocument();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('No bots yet')).toBeInTheDocument();
+    expect(mockState.createBot).not.toHaveBeenCalled();
   });
 
-  it('creates a manual WeCom bot without requiring a local name or assigning an owner', async () => {
-    vi.stubGlobal('crypto', { randomUUID: () => 'temp-uuid' });
+  it('blocks both QR creation buttons while the selected bot has unsaved edits', () => {
+    vi.mocked(useBotStore).mockReturnValue(mockState);
+    renderWithI18n(<BotManagementPage />);
+    fireEvent.change(screen.getByPlaceholderText('My Bot'), { target: { value: 'Draft' } });
+    const actions = screen.getAllByRole('button', { name: /Scan to create/ });
+    expect(actions).toHaveLength(2);
+    for (const action of actions) expect(action).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    for (const action of actions) expect(action).toBeEnabled();
+  });
 
-    const newBot = makeBot({
-      id: 'new-bot',
-      name: 'WeCom · bot-id',
-      channelSettings: {
-        wecom: { enabled: true, botId: 'wecom-bot-id', botSecret: 'wecom-secret' },
-      },
+  it('saves manual WeCom credentials on an existing bot without creating another bot', async () => {
+    const updated = makeBot({
+      channelSettings: { wecom: { enabled: true, botId: 'wecom-bot-id', botSecret: true } },
     });
-    const createBot = vi.fn().mockResolvedValue(newBot);
-    const addMember = vi.fn().mockResolvedValue(undefined);
-    (useBotStore as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
-      ...mockState,
-      createBot,
-      addMember,
-    });
-
-    await act(async () => {
-      renderWithI18n(<BotManagementPage />);
-    });
-
-    fireEvent.click(screen.getByText('Create Bot'));
-    await waitFor(() => expect(screen.getByText('New bot')).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole('button', { name: /Channels/i }));
-    await waitFor(() => expect(screen.getByText('WeCom')).toBeInTheDocument());
-
-    // Enable WeCom.
+    const updateBot = vi.fn().mockResolvedValue(updated);
+    vi.mocked(useBotStore).mockReturnValue({ ...mockState, updateBot });
+    renderWithI18n(<BotManagementPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Channels' }));
     fireEvent.click(screen.getByRole('button', { name: 'Enable WeCom' }));
-
-    await waitFor(() => expect(screen.getByPlaceholderText('your-bot-id')).toBeInTheDocument());
-
     fireEvent.change(screen.getByPlaceholderText('your-bot-id'), { target: { value: 'wecom-bot-id' } });
     fireEvent.change(screen.getByPlaceholderText('your-bot-secret'), { target: { value: 'wecom-secret' } });
-
-    fireEvent.click(screen.getByText('Save'));
-
-    await waitFor(() => {
-      expect(createBot).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: 'WeCom · bot-id',
-          channelSettings: {
-            wecom: expect.objectContaining({ enabled: true, botId: 'wecom-bot-id' }),
-          },
-        }),
-      );
-    });
-
-    // No owner is assigned at creation time; the encrypted channel user ID is
-    // unknowable before the first inbound message. The first sender of an
-    // owner-less channel is auto-promoted, or an operator transfers ownership.
-    expect(addMember).not.toHaveBeenCalled();
-
-    vi.unstubAllGlobals();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateBot).toHaveBeenCalledWith('bot-1', expect.objectContaining({
+      channelSettings: { wecom: expect.objectContaining({ enabled: true, botId: 'wecom-bot-id', botSecret: 'wecom-secret' }) },
+    })));
+    expect(mockState.createBot).not.toHaveBeenCalled();
   });
 
   it('only fetches a saved WeCom secret on explicit reveal', async () => {

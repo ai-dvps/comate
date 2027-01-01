@@ -374,7 +374,7 @@ it('reopens WeCom setup, copies only the edited drafts and stages local restrict
   expect(await screen.findByRole('alert')).toHaveTextContent('copy it manually')
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   click('Keep only messages and files in Comate')
-  expect(screen.getByText(/Select Save at the bottom/)).toBeVisible()
+  await waitFor(() => expect(screen.getByText(/Select Save at the bottom/)).toBeVisible())
   expect(screen.getByText('0 / 13 enabled in Comate')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
   expect(updateBot).not.toHaveBeenCalled()

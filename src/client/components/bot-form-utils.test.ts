@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import type { TFunction } from 'i18next';
 import {
   botToForm,
-  buildCreateBotInput,
   buildUpdateBotInput,
   emptyForm,
   validateBotForm,
@@ -59,8 +58,8 @@ describe('buildUpdateBotInput', () => {
     form.wecomBotId = 'wecom-bot-id';
     form.wecomBotSecret = 'secret';
     const t = ((key: string) => key) as TFunction;
-    expect(validateBotForm(form, false, t)).toBeNull();
-    expect(buildCreateBotInput(form).name).toBe('WeCom · bot-id');
+    expect(validateBotForm(form, baseBot, t)).toBeNull();
+    expect(buildUpdateBotInput(form, baseBot).channelSettings?.wecom?.botSecret).toBe('secret');
     const previous = { ...baseBot, channelSettings: {
       wecom: { ...baseBot.channelSettings.wecom, botName: 'Legacy alias' },
     } };
@@ -68,7 +67,7 @@ describe('buildUpdateBotInput', () => {
     expect(update).not.toHaveProperty('name');
     expect(update.channelSettings?.wecom).not.toHaveProperty('botName');
     form.wecomEnabled = false;
-    expect(validateBotForm(form, false, t)).toBe('bots.nameRequired');
+    expect(validateBotForm(form, baseBot, t)).toBe('bots.nameRequired');
   });
 
   it('round-trips and trims the Feishu server URL', () => {
@@ -91,15 +90,18 @@ describe('buildUpdateBotInput', () => {
       .toBe('https://new.feishu.internal:8443/');
   });
 
-  it('omits a blank server URL on create and preserves it while disabling Feishu', () => {
-    const createForm = emptyForm();
-    createForm.name = 'Bot';
-    createForm.feishuEnabled = true;
-    createForm.feishuAppId = 'feishu-app';
-    createForm.feishuAppSecret = 'feishu-secret';
-    createForm.feishuServerUrl = '   ';
-    expect(buildCreateBotInput(createForm).channelSettings?.feishu?.serverUrl).toBeUndefined();
+  it('requires a secret only when the channel has no saved credential', () => {
+    const t = ((key: string) => key) as TFunction;
+    const form = botToForm(baseBot);
+    form.wecomBotSecret = '';
+    expect(validateBotForm(form, baseBot, t)).toBeNull();
+    expect(validateBotForm(form, { ...baseBot, channelSettings: {} }, t)).toBe('bots.wecomBotSecretRequired');
+    form.feishuEnabled = true;
+    form.feishuAppId = 'feishu-app';
+    expect(validateBotForm(form, baseBot, t)).toBe('bots.feishuAppSecretRequired');
+  });
 
+  it('preserves the server URL while disabling Feishu', () => {
     const bot = {
       ...baseBot,
       channelSettings: {
@@ -135,7 +137,7 @@ describe('buildUpdateBotInput', () => {
       form.feishuAppId = 'feishu-app';
       form.feishuAppSecret = 'feishu-secret';
       form.feishuServerUrl = feishuServerUrl;
-      expect(validateBotForm(form, false, t)).toBe('bots.feishuServerUrlInvalid');
+      expect(validateBotForm(form, baseBot, t)).toBe('bots.feishuServerUrlInvalid');
     }
   });
 });

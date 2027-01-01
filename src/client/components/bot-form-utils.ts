@@ -1,4 +1,4 @@
-import type { Bot, CreateBotInput, UpdateBotInput } from '../stores/bot-store';
+import type { Bot, UpdateBotInput } from '../stores/bot-store';
 import type { TFunction } from 'i18next';
 import type { WecomCliService } from '@comate/api-contracts';
 
@@ -76,56 +76,6 @@ export function buildSecretValue(
   return undefined;
 }
 
-export function buildCreateBotInput(form: BotFormData): CreateBotInput {
-  const channelSettings: CreateBotInput['channelSettings'] = {};
-
-  if (form.wecomEnabled) {
-    channelSettings.wecom = {
-      enabled: true,
-      disabledServices: form.wecomDisabledServices,
-      botId: form.wecomBotId.trim(),
-      corpId: form.wecomCorpId.trim() || undefined,
-    };
-    channelSettings.wecom.botSecret = buildSecretValue(
-      form.wecomBotSecret,
-      undefined,
-    );
-    channelSettings.wecom.corpSecret = buildSecretValue(
-      form.wecomCorpSecret,
-      undefined,
-    );
-  }
-
-  if (form.feishuEnabled) {
-    channelSettings.feishu = {
-      enabled: true,
-      autoMenu: form.feishuAutoMenu,
-      appId: form.feishuAppId.trim(),
-      serverUrl: form.feishuServerUrl.trim() || undefined,
-      botName: form.feishuBotName.trim() || undefined,
-    };
-    channelSettings.feishu.appSecret = buildSecretValue(
-      form.feishuAppSecret,
-      undefined,
-    );
-    channelSettings.feishu.encryptKey = buildSecretValue(
-      form.feishuEncryptKey,
-      undefined,
-    );
-    channelSettings.feishu.verificationToken = buildSecretValue(
-      form.feishuVerificationToken,
-      undefined,
-    );
-  }
-
-  return {
-    // The create API requires a name before the saved credentials can be used.
-    name: form.wecomEnabled ? 'WeCom · ' + form.wecomBotId.trim().slice(-6) : form.name.trim(),
-    activeWorkspaceId: form.activeWorkspaceId || undefined,
-    channelSettings,
-  };
-}
-
 export function buildUpdateBotInput(
   form: BotFormData,
   original: Bot | null | undefined,
@@ -200,7 +150,7 @@ export function buildUpdateBotInput(
 
 export function validateBotForm(
   form: BotFormData,
-  isEditing: boolean,
+  original: Bot,
   t: TFunction,
 ): string | null {
   if (!form.wecomEnabled && !form.name.trim()) {
@@ -210,13 +160,13 @@ export function validateBotForm(
   if (form.wecomEnabled && !form.wecomBotId.trim()) {
     return t('bots.wecomBotIdRequired');
   }
-  if (form.wecomEnabled && !isEditing && !form.wecomBotSecret.trim()) {
+  if (form.wecomEnabled && !isSecretSet(original.channelSettings.wecom?.botSecret) && !form.wecomBotSecret.trim()) {
     return t('bots.wecomBotSecretRequired');
   }
   if (form.feishuEnabled && !form.feishuAppId.trim()) {
     return t('bots.feishuAppIdRequired');
   }
-  if (form.feishuEnabled && !isEditing && !form.feishuAppSecret.trim()) {
+  if (form.feishuEnabled && !isSecretSet(original.channelSettings.feishu?.appSecret) && !form.feishuAppSecret.trim()) {
     return t('bots.feishuAppSecretRequired');
   }
   if (form.feishuEnabled && !isValidFeishuServerUrl(form.feishuServerUrl)) {

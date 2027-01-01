@@ -28,9 +28,9 @@ const members = [
     <p>{zh ? '在 Comate 选好工作区，用飞书扫码创建机器人。确认后，Comate 自动接入并同步名称和头像。打开「飞书权限」，就能查看授权状态、扫码补充授权或向管理员申请。' : 'Choose a workspace in Comate and scan with Feishu to create a bot. Comate connects it automatically and syncs its name and avatar. Review permissions, scan for additional access or request admin approval.'}</p>
     <p>{zh ? '为每位成员选择常用操作，发布到各自的飞书私聊菜单。成员可以继续自己的会话，只有 Owner 能切换工作空间。' : 'Choose shortcuts for each teammate and publish them to their chat with the bot. Everyone can resume their own sessions. Only the channel owner can switch workspaces.'}</p>
     <a class="link-arrow" href={getRelativeLocaleUrl(locale, '/usage/bot-feishu/')}>
-      {zh ? '查看扫码创建和手动接入指南' : 'Set up Feishu by QR code or manually'}<Icon name="arrow-right" size={17}/>
+      {zh ? '扫码创建飞书机器人' : 'Scan to create a Feishu bot'}<Icon name="arrow-right" size={17}/>
     </a>
-    <small>{zh ? '0.4.13 正式版请使用手动接入。扫码和个人菜单可在开发版体验。' : 'Use manual setup in release 0.4.13. QR setup and personalized menus are available in development builds.'}</small>
+    <small>{zh ? '企微和飞书扫码创建、飞书个人菜单已在开发版提供。0.4.13 正式版的接入步骤见手册。' : 'Development builds include QR setup for both platforms and personal Feishu menus. The guide also covers release 0.4.13.'}</small>
   </div>
   <figure>
     <figcaption><Icon name="robot" size={24}/>{zh ? '研发助手' : 'Development Assistant'}<span>{zh ? '飞书菜单示例' : 'Sample Feishu menu'}</span></figcaption>

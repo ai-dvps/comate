@@ -9,10 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Feishu** — Scan a QR code in Settings → Bots to create and connect a bot, bind its owner and sync its profile. Check permission grants, request approval and publish a personalized menu for each member. Manual setup remains available.
+- **Feishu** — Scan a QR code in Settings → Bots to create and connect a bot, bind its owner and sync its profile. Check permission grants, request approval and publish a personalized menu for each member.
 
 ### Changed
 
+- **Bots** — Choose WeCom or Feishu and scan to create a bot in Settings. The separate blank bot form has been removed. Use Channels on an existing bot to add another channel or update credentials.
 - **WeCom** — Comate now syncs the bot name from WeCom and guides you through editing the profile and visibility after setup.
 
 ### Fixed

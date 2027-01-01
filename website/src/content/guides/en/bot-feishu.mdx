@@ -1,11 +1,11 @@
 ---
 title: Set up a Feishu bot
-description: Scan to create and connect a bot, check the channel owner, manage Feishu permissions and publish personalized menus. You can also connect an existing app manually.
+description: Scan to create and connect a bot, check the channel owner, manage Feishu permissions and publish personalized menus.
 ---
 
 import BotScreenshot from '../../../components/BotScreenshot.astro';
 
-> **Choose a setup method.** QR setup, permission management and personalized menus are available in development builds. Use [manual setup](#manual-setup) if you have an existing Feishu app, run release 0.4.13 or don’t see the QR option. Keep the computer running Comate online for either method.
+> **Version note.** In development builds, all new bots start with a QR code. See [Existing channels and legacy setup](#existing-channels-and-legacy-setup) for release 0.4.13 or to update credentials on an existing Comate bot. Keep the computer running Comate online.
 
 ## Scan to create and connect a bot
 
@@ -15,7 +15,7 @@ import BotScreenshot from '../../../components/BotScreenshot.astro';
 
 <BotScreenshot name="feishu-scan" alt="Choose a workspace, enter bot details and decide whether to publish role-based menus" eager />
 
-If authorization succeeds but saving fails, select **Retry saving** before the code expires. If Feishu already created the app and the code has expired, [connect it manually](#manual-setup) to avoid creating a duplicate.
+If authorization succeeds but saving fails, select **Retry saving** before the code expires. If the code expires, check both Feishu and the Comate bot list before trying again. If you already have a Comate bot, you can enter the app credentials in [Channels](#existing-channels-and-legacy-setup).
 
 ## Check the profile and owner
 
@@ -62,11 +62,11 @@ To give new members a menu automatically, check **After saving, set a role-based
 
 Ask the bot in a direct chat to reply with just “Connected”. When the card arrives, select **My sessions** or send `/resume` and reopen this conversation. Each member switches between their own sessions. Check with the team before switching workspaces as the owner, since this affects everyone’s next tasks. See [Chat with a Bot](/comate/en/usage/bot-chat/).
 
-If the bot replies and your shortcuts work, setup is complete. The remaining steps cover manual setup and troubleshooting.
+If the bot replies and your shortcuts work, setup is complete. The remaining steps cover existing channels, legacy setup and troubleshooting.
 
-## Manual setup
+## Existing channels and legacy setup
 
-If you already have a Feishu app, check its bot feature and permissions. To create one, sign in to the [Feishu Developer Console](https://open.feishu.cn/app) and select **Create custom app**. Enter a name and description, choose an icon and select **Create**.
+Use **Channels → Feishu** on an existing Comate bot to maintain app credentials. If you already have a Feishu app, check its bot feature and permissions. If you use release 0.4.13 and need a new Feishu app, sign in to the [Feishu Developer Console](https://open.feishu.cn/app) and select **Create custom app**. Enter a name and description, choose an icon and select **Create**.
 
 <BotScreenshot name="feishu-create" alt="Enter a name, description and icon for the Feishu app" />
 
@@ -83,10 +83,7 @@ Under **Permissions & Scopes**, request the first three [app permissions](#manag
 ## Connect Comate
 
 1. Under **Credentials & Basic Info** in Feishu, locate the **App ID** and **App Secret**. Keep the secret out of chats.
-2. Check that you can chat in the target [workspace](/comate/en/usage/#workspace). In Comate, open **Settings → Bots → Create Bot** or select an existing bot. Under **General**, name the bot and choose its **Active workspace**.
-
-<BotScreenshot name="botnew" alt="Choose which workspace handles requests in Comate" />
-
+2. In **Settings → Bots**, select an existing bot. For first-time setup on release 0.4.13, start with a blank bot. Under **General**, check the **Active workspace**.
 3. Under **Channels**, enable **Feishu** and enter the App ID and App Secret. Leave **Server URL** blank for the official Feishu service.
 4. Select **Save** and wait for the Feishu channel to show **Connected**.
 

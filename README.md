@@ -22,7 +22,7 @@ The finance data above is synthetic, but the interface is the current Comate des
 - **Work with real project context.** Organize tasks in folder-backed Workspaces, give Agents access to the relevant local files, and keep conversations tied to the work they support.
 - **Complete multi-step work in one place.** Follow multi-Agent activity, use browser-assisted tasks, and review files and results without losing the thread of the request.
 - **Extend the workflow.** Use the built-in skill-manager to find, install, remove and update Skills through conversation across Claude Code, Codex and OpenCode. Apply Skills and MCP servers to repeatable work, and schedule automations when a task should run later or recur.
-- **Operate within organizational boundaries.** Connect enterprise tools such as WeCom and Feishu while retaining visible approvals, workspace permissions, and integration controls.
+- **Bring a bot into your team’s chat.** In Settings → Bots, choose [WeCom](https://ai-dvps.github.io/comate/en/usage/bot-wecom/) or [Feishu](https://ai-dvps.github.io/comate/en/usage/bot-feishu/), select a workspace and scan the QR code with that app. Comate connects the bot automatically. Each teammate has separate sessions. You can still edit an existing bot’s credentials under Channels.
 
 ## Installation
 

@@ -3,7 +3,7 @@ import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../i18n';
-import BotTabShell, { BotEmptyState } from './BotTabShell';
+import BotTabShell from './BotTabShell';
 import type { Bot } from '../stores/bot-store';
 
 function renderWithI18n(ui: React.ReactElement) {
@@ -43,12 +43,11 @@ describe('BotTabShell', () => {
         bots={[makeBot()]}
         selectedBotId="bot-1"
         onSelectBot={vi.fn()}
-        onCreateBot={vi.fn()}
+        onScan={vi.fn()}
         sections={sections}
         activeSection="general"
         onSelectSection={vi.fn()}
         footer={<span data-testid="footer">Footer</span>}
-        emptyState={<div>Empty</div>}
       >
         <div data-testid="content">Content</div>
       </BotTabShell>,
@@ -67,11 +66,10 @@ describe('BotTabShell', () => {
         bots={[makeBot(), makeBot({ id: 'bot-2', name: 'DevOps Bot' })]}
         selectedBotId="bot-2"
         onSelectBot={vi.fn()}
-        onCreateBot={vi.fn()}
+        onScan={vi.fn()}
         sections={sections}
         activeSection="channels"
         onSelectSection={vi.fn()}
-        emptyState={<div>Empty</div>}
       >
         <div>Content</div>
       </BotTabShell>,
@@ -91,11 +89,10 @@ describe('BotTabShell', () => {
         bots={[makeBot(), makeBot({ id: 'bot-2', name: 'DevOps Bot' })]}
         selectedBotId="bot-1"
         onSelectBot={onSelectBot}
-        onCreateBot={vi.fn()}
+        onScan={vi.fn()}
         sections={sections}
         activeSection="general"
         onSelectSection={vi.fn()}
-        emptyState={<div>Empty</div>}
       >
         <div>Content</div>
       </BotTabShell>,
@@ -105,25 +102,26 @@ describe('BotTabShell', () => {
     expect(onSelectBot).toHaveBeenCalledWith('bot-2');
   });
 
-  it('calls onCreateBot when create button is clicked', () => {
-    const onCreateBot = vi.fn();
+  it('starts creation only for the selected QR channel', () => {
+    const onScan = vi.fn();
     renderWithI18n(
       <BotTabShell
         bots={[makeBot()]}
         selectedBotId="bot-1"
         onSelectBot={vi.fn()}
-        onCreateBot={onCreateBot}
+        onScan={onScan}
         sections={sections}
         activeSection="general"
         onSelectSection={vi.fn()}
-        emptyState={<div>Empty</div>}
       >
         <div>Content</div>
       </BotTabShell>,
     );
 
-    fireEvent.click(screen.getByText('Create Bot'));
-    expect(onCreateBot).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Create Bot' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Scan to create a WeCom bot' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Scan to create a Feishu bot' }));
+    expect(onScan.mock.calls).toEqual([['wecom'], ['feishu']]);
   });
 
   it('shows empty state when no bots are provided', () => {
@@ -132,11 +130,10 @@ describe('BotTabShell', () => {
         bots={[]}
         selectedBotId={null}
         onSelectBot={vi.fn()}
-        onCreateBot={vi.fn()}
+        onScan={vi.fn()}
         sections={sections}
         activeSection="general"
         onSelectSection={vi.fn()}
-        emptyState={<BotEmptyState onCreateBot={vi.fn()} />}
       >
         <div>Content</div>
       </BotTabShell>,
@@ -153,11 +150,10 @@ describe('BotTabShell', () => {
           bots={[makeBot()]}
           selectedBotId="bot-1"
           onSelectBot={vi.fn()}
-          onCreateBot={vi.fn()}
+          onScan={vi.fn()}
           sections={sections}
           activeSection="general"
           onSelectSection={vi.fn()}
-          emptyState={<div>Empty</div>}
           searchQuery=""
           onSearchQueryChange={vi.fn()}
         >
@@ -176,11 +172,10 @@ describe('BotTabShell', () => {
           bots={[makeBot()]}
           selectedBotId="bot-1"
           onSelectBot={vi.fn()}
-          onCreateBot={vi.fn()}
+          onScan={vi.fn()}
           sections={sections}
           activeSection="general"
           onSelectSection={vi.fn()}
-          emptyState={<div>Empty</div>}
           searchQuery=""
           onSearchQueryChange={onSearchQueryChange}
         >
@@ -204,11 +199,10 @@ describe('BotTabShell', () => {
           bots={[makeBot()]}
           selectedBotId="bot-1"
           onSelectBot={vi.fn()}
-          onCreateBot={vi.fn()}
+          onScan={vi.fn()}
           sections={sections}
           activeSection="general"
           onSelectSection={vi.fn()}
-          emptyState={<div>Empty</div>}
           searchQuery="dev"
           onSearchQueryChange={onSearchQueryChange}
         >
@@ -234,11 +228,10 @@ describe('BotTabShell', () => {
           bots={[makeBot()]}
           selectedBotId="bot-1"
           onSelectBot={vi.fn()}
-          onCreateBot={vi.fn()}
+          onScan={vi.fn()}
           sections={sections}
           activeSection="general"
           onSelectSection={vi.fn()}
-          emptyState={<div>Empty</div>}
           searchQuery="dev"
           onSearchQueryChange={onSearchQueryChange}
         >
@@ -261,11 +254,10 @@ describe('BotTabShell', () => {
           bots={[makeBot()]}
           selectedBotId="bot-1"
           onSelectBot={vi.fn()}
-          onCreateBot={vi.fn()}
+          onScan={vi.fn()}
           sections={sections}
           activeSection="general"
           onSelectSection={vi.fn()}
-          emptyState={<div>Empty</div>}
           searchQuery=""
           onSearchQueryChange={vi.fn()}
         >
@@ -282,11 +274,10 @@ describe('BotTabShell', () => {
           bots={[makeBot()]}
           selectedBotId="bot-1"
           onSelectBot={vi.fn()}
-          onCreateBot={vi.fn()}
+          onScan={vi.fn()}
           sections={sections}
           activeSection="general"
           onSelectSection={vi.fn()}
-          emptyState={<div>Empty</div>}
           searchQuery="dev"
           matchCount={1}
         >
@@ -303,11 +294,10 @@ describe('BotTabShell', () => {
           bots={[]}
           selectedBotId={null}
           onSelectBot={vi.fn()}
-          onCreateBot={vi.fn()}
+          onScan={vi.fn()}
           sections={sections}
           activeSection="general"
           onSelectSection={vi.fn()}
-          emptyState={<BotEmptyState onCreateBot={vi.fn()} />}
           searchQuery="xyz"
           matchCount={0}
         >
@@ -316,7 +306,7 @@ describe('BotTabShell', () => {
       );
 
       expect(screen.getByText('No bots found')).toBeInTheDocument();
-      expect(screen.getByText('Create Bot')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: /Scan to create/ })).toHaveLength(2);
     });
 
     it('keeps the right pane visible when the filter hides every bot', () => {
@@ -325,11 +315,10 @@ describe('BotTabShell', () => {
           bots={[]}
           selectedBotId="bot-1"
           onSelectBot={vi.fn()}
-          onCreateBot={vi.fn()}
+          onScan={vi.fn()}
           sections={sections}
           activeSection="general"
           onSelectSection={vi.fn()}
-          emptyState={<BotEmptyState onCreateBot={vi.fn()} />}
           searchQuery="xyz"
           matchCount={0}
         >

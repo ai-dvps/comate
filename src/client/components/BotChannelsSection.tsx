@@ -296,7 +296,7 @@ export default function BotChannelsSection({
             <SecretInput
               key={secretKey('wecomBotSecret')}
               id="wecomBotSecret"
-              label={`${t('bots.wecomBotSecret')}${originalBot ? '' : ' *'}`}
+              label={`${t('bots.wecomBotSecret')}${savedWecom?.botSecret ? '' : ' *'}`}
               value={form.wecomBotSecret}
               placeholder={t('bots.wecomBotSecretPlaceholder')}
               original={getOriginal('wecomBotSecret', originalBot?.channelSettings.wecom?.botSecret)}
@@ -412,7 +412,7 @@ export default function BotChannelsSection({
             <SecretInput
               key={secretKey('feishuAppSecret')}
               id="feishuAppSecret"
-              label={`${t('bots.feishuAppSecret')}${originalBot ? '' : ' *'}`}
+              label={`${t('bots.feishuAppSecret')}${savedFeishu?.appSecret ? '' : ' *'}`}
               value={form.feishuAppSecret}
               placeholder={t('bots.feishuAppSecretPlaceholder')}
               original={getOriginal('feishuAppSecret', originalBot?.channelSettings.feishu?.appSecret)}
