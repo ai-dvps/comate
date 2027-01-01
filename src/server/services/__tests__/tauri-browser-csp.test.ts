@@ -7,7 +7,7 @@ import { fileURLToPath } from 'url';
 
 /**
  * Regression coverage for remote content intentionally rendered inside the
- * Electron shell: the local browser viewer and SkillHub Enterprise logos.
+ * Electron shell: the local browser viewer, SkillHub logos and Feishu avatars.
  *
  * U2: with Tauri gone, the CSP is no longer injected from tauri.conf.json —
  * it ships as a <meta http-equiv="Content-Security-Policy"> in index.html so
@@ -34,6 +34,15 @@ function readCspFromIndexHtml(): string {
 }
 
 describe('Electron CSP allows required remote content', () => {
+  it('allows Feishu avatar shards only under the static resource path for images', () => {
+    const directives = readCspFromIndexHtml().split(';').map(part => part.trim().split(/\s+/));
+    const images = directives.find(([name]) => name === 'img-src')!;
+    assert.deepEqual(images.filter(source => source.includes('feishucdn.com')), ['https://*.feishucdn.com/static-resource/']);
+    assert.ok(!images.some(source => ['*', 'https:', 'https://*'].includes(source)));
+    assert.ok(directives.every(([name, ...sources]) => name === 'img-src' ||
+      sources.every(source => !source.includes('feishucdn.com'))));
+  });
+
   it('delivers frame-src and connect-src directives via the index.html meta tag', () => {
     const csp = readCspFromIndexHtml();
 

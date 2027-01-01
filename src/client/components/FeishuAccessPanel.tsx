@@ -189,6 +189,8 @@ export default function FeishuAccessPanel({ identity, scanned, justScanned, auto
 }) {
   const { t } = useTranslation('settings', { keyPrefix: 'bots.fs' });
   const { id, info, failed } = identity;
+  // A fresh profile can retry the same URL after a transient image failure.
+  const [failedAvatar, setFailedAvatar] = useState<FeishuIdentity['info']>();
   const { membersByBotId } = useBotStore();
   const { t: settings } = useTranslation('settings');
   const roleLabels = { owner: settings('bots.roleOwner'), admin: settings('bots.roleAdmin'), normal: settings('bots.roleNormal') };
@@ -202,8 +204,12 @@ export default function FeishuAccessPanel({ identity, scanned, justScanned, auto
   return (
     <div className="min-w-0 text-xs leading-relaxed text-text-secondary">
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-surface p-3">
-        {info?.avatarUrl ? <img className="size-9 rounded-lg" referrerPolicy="no-referrer" alt="" src={info.avatarUrl} /> :
-          <Bot className="size-6 text-accent" />}
+        <div className="flex size-9 shrink-0 items-center justify-center">
+          {info?.avatarUrl && info !== failedAvatar ? (
+            <img className="size-full rounded-lg object-cover" referrerPolicy="no-referrer" alt=""
+              src={info.avatarUrl} onError={() => setFailedAvatar(info)} />
+          ) : <Bot className="size-6 text-accent" />}
+        </div>
         <div className="min-w-0 flex-1 basis-28">
           <div className="break-words text-sm font-medium text-text-primary">{info?.botName || t(failed ? 'syncError' : 'syncing')}</div>
           <div className="break-all text-[11px] text-text-tertiary">{info?.openId || identity.appId}</div>

@@ -166,6 +166,26 @@ it('links Feishu by ticket and manages permissions and per-user menus without ex
   expect(requests['DELETE /api/bots/feishu/scan']).toEqual({ id: 'ticket' })
 }, 15000)
 
+it('shows a fallback for a broken Feishu avatar and retries the same URL on profile refresh', async () => {
+  useBotStore.setState({ bots: [{ ...bot, channelSettings: {
+    feishu: { enabled: true, appId: 'cli_demo', appSecret: true },
+  } }] })
+  vi.mocked(fetch).mockImplementation(async () => Response.json({
+    botName: 'Remote bot', openId: 'ou_profile', avatarUrl: '/feishu-icon.svg', scopes: [],
+  }))
+  const { container } = renderSettings()
+  click('Bots')
+  click('Channels')
+  const avatar = () => container.querySelector<HTMLImageElement>('img[src="/feishu-icon.svg"]')
+  await waitFor(() => expect(avatar()?.naturalWidth).toBeGreaterThan(0))
+  const slot = avatar()!.parentElement!
+  fireEvent.error(avatar()!)
+  expect(avatar()).toBeNull()
+  expect(slot.querySelector('svg')).toBeInTheDocument()
+  click('Sync Feishu profile and permissions')
+  await waitFor(() => expect(avatar()?.naturalWidth).toBeGreaterThan(0))
+})
+
 it('keeps manual names editable and allows explicit owner binding without metadata access', async () => {
   const manual = { ...bot, channelSettings: {
     feishu: { enabled: true, appId: 'cli_manual', appSecret: true as const, botName: 'My alias' },

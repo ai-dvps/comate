@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Feishu avatars** — Bot settings now load profile pictures from Feishu and show a default icon if the image is unavailable. Refresh the profile to retry.
 - **Feishu** — All enabled bots reconnect on startup. Messages, card actions and menu selections use the workspace assigned to the receiving bot.
 
 ## [0.4.13] - 2026-12-31
